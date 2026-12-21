@@ -47,6 +47,7 @@ export function emptyState() {
     settings: { ...DEFAULT_SETTINGS },
     guns: [],
     selection: { gunId: null, loadId: null },
+    meta: { lastBackupAt: null, lastChangeAt: null },
     conditions: { tempF: 59, pressureInHg: 29.92, humidity: 50, source: 'manual' },
     shot: { rangeM: 457.2, lookAngleDeg: 0, windMph: 0, windFromDeg: 90, azimuthDeg: null, spinDrift: true, coriolis: false },
   };
@@ -102,6 +103,7 @@ export function normalize(data) {
     conditions: { ...base.conditions, ...(data.conditions || {}) },
     shot: { ...base.shot, ...(data.shot || {}) },
     selection: { ...base.selection, ...(data.selection || {}) },
+    meta: { ...base.meta, ...(data.meta || {}) },
   };
   out.guns = (Array.isArray(data.guns) ? data.guns : []).map((g) => {
     const gun = { ...newGun(), ...g, optic: { ...newGun().optic, ...(g.optic || {}) } };
@@ -114,21 +116,120 @@ export function normalize(data) {
     });
     return gun;
   });
+  delete out.app;
+  delete out.exportedAt;
   out.version = 1;
   return out;
 }
 
+// The last saved rifle data, per storage, to notice real changes (moving
+// around the app or typing a range is not a change worth a restore point).
+const lastSig = new WeakMap();
+const sigOf = (state) => JSON.stringify(state.guns);
+
 export function load(storage = globalThis.localStorage) {
+  let state;
   try {
     const raw = storage?.getItem(KEY);
-    return normalize(raw ? JSON.parse(raw) : null);
+    state = normalize(raw ? JSON.parse(raw) : null);
   } catch {
-    return emptyState();
+    state = emptyState();
+  }
+  if (storage) lastSig.set(storage, sigOf(state));
+  return state;
+}
+
+export function save(state, storage = globalThis.localStorage, now = new Date()) {
+  if (!storage) return;
+  const sig = sigOf(state);
+  const prev = lastSig.get(storage);
+  if (prev !== undefined && prev !== sig) {
+    state.meta.lastChangeAt = now.toISOString();
+    // Daily restore point holding the data as it was before today's changes.
+    const snaps = snapshots(storage);
+    const latest = snaps[0];
+    if (!latest || now - new Date(latest.at) > DAY_MS) {
+      addSnapshot(storage, JSON.parse(prev), 'Automatic (daily)', now);
+    }
+  }
+  storage.setItem(KEY, JSON.stringify(state));
+  lastSig.set(storage, sig);
+}
+
+// ---------- restore points ----------
+
+const SNAP_KEY = 'ballistic-app/snapshots';
+const MAX_SNAPSHOTS = 15;
+const DAY_MS = 24 * 3600 * 1000;
+
+export function snapshots(storage = globalThis.localStorage) {
+  try {
+    const list = JSON.parse(storage?.getItem(SNAP_KEY) || '[]');
+    return Array.isArray(list) ? list : [];
+  } catch {
+    return [];
   }
 }
 
-export function save(state, storage = globalThis.localStorage) {
-  storage?.setItem(KEY, JSON.stringify(state));
+function addSnapshot(storage, guns, reason, now = new Date()) {
+  if (!guns.length) return;
+  const list = snapshots(storage);
+  const latest = list[0];
+  if (latest && JSON.stringify(latest.guns) === JSON.stringify(guns)) return;
+  list.unshift({ id: newId(), at: now.toISOString(), reason, guns });
+  try {
+    storage.setItem(SNAP_KEY, JSON.stringify(list.slice(0, MAX_SNAPSHOTS)));
+  } catch {
+    // Storage full: keep fewer restore points rather than fail the save.
+    storage.setItem(SNAP_KEY, JSON.stringify(list.slice(0, 3)));
+  }
+}
+
+/** Restore point of the current data, before something destructive. */
+export function snapshot(state, reason, storage = globalThis.localStorage, now = new Date()) {
+  if (storage) addSnapshot(storage, structuredClone(state.guns), reason, now);
+}
+
+/** Put a restore point's rifles back (the current data gets its own point first). */
+export function restoreSnapshot(state, id, storage = globalThis.localStorage) {
+  const snap = snapshots(storage).find((x) => x.id === id);
+  if (!snap) throw new Error('That restore point is gone.');
+  snapshot(state, 'Before restoring an earlier version', storage);
+  const restored = normalize({ ...state, guns: snap.guns });
+  restored.selection = { gunId: null, loadId: null };
+  return restored;
+}
+
+export function counts(guns) {
+  const loads = guns.reduce((n, g) => n + g.loads.length, 0);
+  const dope = guns.reduce((n, g) => n + g.loads.reduce((m, l) => m + l.dope.length, 0), 0);
+  return { rifles: guns.length, loads, dope };
+}
+
+export function countsText(guns, given = null) {
+  const c = given || counts(guns);
+  const p = (n, w) => `${n} ${w}${n === 1 ? '' : 's'}`;
+  return `${p(c.rifles, 'rifle')}, ${p(c.loads, 'load')}, ${p(c.dope, 'DOPE entry').replace('entrys', 'entries')}`;
+}
+
+// ---------- backup status ----------
+
+/** True when rifle data changed since the last backup. */
+export function hasUnbackedChanges(state) {
+  const m = state.meta;
+  if (!state.guns.length || !m.lastChangeAt) return false;
+  return !m.lastBackupAt || new Date(m.lastChangeAt) > new Date(m.lastBackupAt);
+}
+
+/** Nag only when it matters: changes not backed up, and no backup this week. */
+export function shouldRemindBackup(state, now = new Date()) {
+  if (!hasUnbackedChanges(state)) return false;
+  const last = state.meta.lastBackupAt;
+  return !last || now - new Date(last) > 7 * DAY_MS;
+}
+
+export function markBackedUp(state, now = new Date()) {
+  state.meta.lastBackupAt = now.toISOString();
 }
 
 export function findGun(state, gunId) {
@@ -163,39 +264,101 @@ export function dopeNear(load, rangeM, toleranceM = 5) {
 }
 
 export function exportJson(state) {
-  return JSON.stringify({ ...state, exportedAt: new Date().toISOString() }, null, 2);
+  return JSON.stringify({ app: 'ballistic-app', ...state, exportedAt: new Date().toISOString() }, null, 2);
+}
+
+export function backupFileName(now = new Date()) {
+  const pad = (n) => String(n).padStart(2, '0');
+  return `ballistic-app-backup-${now.getFullYear()}-${pad(now.getMonth() + 1)}-${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}.json`;
 }
 
 export function importJson(text) {
-  const data = JSON.parse(text);
+  let data;
+  try {
+    data = JSON.parse(text);
+  } catch {
+    throw new Error('This file is not a Ballistic App backup.');
+  }
   if (!data || !Array.isArray(data.guns)) throw new Error('This file is not a Ballistic App backup.');
   return normalize(data);
 }
 
-/** CSV of one load's DOPE. */
-export function dopeCsv(gun, load, rangeUnit) {
+/**
+ * Add what the backup has and the phone does not, matched by id: rifles,
+ * loads and DOPE entries. Anything already on the phone is kept as it is.
+ */
+export function mergeInto(current, incoming) {
+  const added = { rifles: 0, loads: 0, dope: 0 };
+  const out = structuredClone(current);
+  for (const g of incoming.guns) {
+    const mine = out.guns.find((x) => x.id === g.id);
+    if (!mine) {
+      out.guns.push(structuredClone(g));
+      added.rifles++;
+      added.loads += g.loads.length;
+      added.dope += g.loads.reduce((n, l) => n + l.dope.length, 0);
+      continue;
+    }
+    for (const l of g.loads) {
+      const myLoad = mine.loads.find((x) => x.id === l.id);
+      if (!myLoad) {
+        mine.loads.push(structuredClone(l));
+        added.loads++;
+        added.dope += l.dope.length;
+        continue;
+      }
+      for (const d of l.dope) {
+        if (!myLoad.dope.some((x) => x.id === d.id)) {
+          myLoad.dope.push(structuredClone(d));
+          added.dope++;
+        }
+      }
+    }
+  }
+  return { state: out, added };
+}
+
+/** CSV of one load's DOPE (or, with allGuns, every rifle and load). */
+export function dopeCsv(gun, load, rangeUnit, allGuns = null) {
   const conv = rangeUnit === 'm' ? 1 : 1 / 0.9144;
-  const head = ['Rifle', 'Load', `Range (${rangeUnit})`, 'Elevation', 'Windage', 'Units', 'Calculated elevation', 'Temp F', 'Pressure inHg', 'Humidity %', 'Density alt ft', 'Date', 'Notes'];
+  const head = [
+    'Rifle',
+    'Load',
+    `Range (${rangeUnit})`,
+    'Elevation',
+    'Windage',
+    'Units',
+    'Calculated elevation',
+    'Temp F',
+    'Pressure inHg',
+    'Humidity %',
+    'Density alt ft',
+    'Date',
+    'Notes',
+  ];
   const esc = (v) => {
     const s = v === null || v === undefined ? '' : String(v);
     return /[",\n]/.test(s) ? `"${s.replace(/"/g, '""')}"` : s;
   };
-  const rows = [...load.dope]
-    .sort((a, b) => a.rangeM - b.rangeM)
-    .map((d) => [
-      gunLabel(gun),
-      loadLabel(load),
-      Math.round(d.rangeM * conv),
-      d.elev,
-      d.wind,
-      d.units,
-      d.calcElev,
-      d.conditions?.tempF,
-      d.conditions?.pressureInHg,
-      d.conditions?.humidity,
-      d.conditions?.densityAltitudeFt !== undefined ? Math.round(d.conditions.densityAltitudeFt) : '',
-      d.date,
-      d.notes,
-    ]);
+  const pairs = allGuns ? allGuns.flatMap((g) => g.loads.map((l) => [g, l])) : [[gun, load]];
+  const rows = pairs.flatMap(([g, l]) =>
+    [...l.dope]
+      .sort((a, b) => a.rangeM - b.rangeM)
+      .map((d) => [
+        gunLabel(g),
+        loadLabel(l),
+        Math.round(d.rangeM * conv),
+        d.elev,
+        d.wind,
+        d.units,
+        d.calcElev,
+        d.conditions?.tempF,
+        d.conditions?.pressureInHg,
+        d.conditions?.humidity,
+        d.conditions?.densityAltitudeFt !== undefined ? Math.round(d.conditions.densityAltitudeFt) : '',
+        d.date,
+        d.notes,
+      ]),
+  );
   return [head, ...rows].map((r) => r.map(esc).join(',')).join('\n');
 }

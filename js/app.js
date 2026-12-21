@@ -9,13 +9,15 @@ let state = store.load();
 const app = document.getElementById('app');
 const tabs = document.getElementById('tabs');
 let pendingDope = null; // prefilled entry when coming from the Shoot screen
+let pendingImport = null; // a backup file read and waiting for merge / replace
+let storagePersisted = null; // true when Chrome promised not to clear our data
+let offlineReady = false; // service worker installed, app cached
 
 const persist = () => store.save(state);
 
 // ---------- helpers ----------
 
-const esc = (v) =>
-  String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
+const esc = (v) => String(v ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' })[c]);
 
 const fmt = (v, d = 1) => {
   if (!Number.isFinite(v)) return '–';
@@ -144,8 +146,10 @@ function solutionHtml() {
   const warn = [];
   if (row.mach < 1.2 && row.mach >= 0.9) warn.push('Transonic: bullet is near the speed of sound here, so expect more spread and less accurate predictions.');
   if (row.mach < 0.9) warn.push('Subsonic at this range.');
-  if (res.stability !== null && res.stability < 1.4) warn.push(`Stability factor ${fmt(res.stability, 2)} is marginal (under 1.4). Check bullet length and twist.`);
-  if (Number.isFinite(maxElev) && elev > maxElev) warn.push(`Needs ${fmt(elev, d)} ${tu}, past your scope's ${maxElev} ${tu} of travel. Hold over for the rest.`);
+  if (res.stability !== null && res.stability < 1.4)
+    warn.push(`Stability factor ${fmt(res.stability, 2)} is marginal (under 1.4). Check bullet length and twist.`);
+  if (Number.isFinite(maxElev) && elev > maxElev)
+    warn.push(`Needs ${fmt(elev, d)} ${tu}, past your scope's ${maxElev} ${tu} of travel. Hold over for the rest.`);
   if (o.focalPlane === 'SFP') {
     const mag = num(o.calibratedMag);
     warn.push(`Second focal plane: reticle holds are true only at ${Number.isFinite(mag) ? mag + '×' : 'the calibrated power'}.`);
@@ -184,6 +188,19 @@ function solutionHtml() {
     </div>`;
 }
 
+function backupBanner() {
+  if (!store.shouldRemindBackup(state)) return '';
+  const last = state.meta.lastBackupAt;
+  return `<div class="card banner no-print">
+    <div><b>Back up your data</b><div class="muted small">${
+      last
+        ? `Changes since your last backup on ${esc(new Date(last).toLocaleDateString())}.`
+        : 'Your rifles and DOPE are only on this phone and have never been backed up.'
+    }</div></div>
+    <button class="btn primary small" data-action="share-backup">Back up</button>
+  </div>`;
+}
+
 // ---------- views ----------
 
 function viewShoot() {
@@ -201,7 +218,7 @@ function viewShoot() {
   const clock = degToClock(num(sh.windFromDeg) || 0);
   const az = num(sh.azimuthDeg);
 
-  return `
+  return `${backupBanner()}
     <div class="card">
       <label class="full">Rifle · load ${profileSelect()}</label>
     </div>
@@ -277,13 +294,23 @@ function safeAir() {
   return `Density altitude <b>${fmt(a.densityAltitudeFt, 0)} ft</b> · air ${fmt(a.density, 3)} kg/m³`;
 }
 
+function ago(iso) {
+  const min = Math.round((Date.now() - new Date(iso)) / 60000);
+  if (min < 1) return 'just now';
+  if (min < 60) return `${min} min ago`;
+  const h = Math.round(min / 60);
+  if (h < 48) return `${h} h ago`;
+  return new Date(iso).toLocaleDateString();
+}
+
 function conditionsSource() {
   const c = state.conditions;
+  const off = navigator.onLine === false ? ' No signal now: enter changes by hand.' : '';
   if (c.source === 'weather' && c.fetchedAt) {
-    const t = new Date(c.fetchedAt);
-    return `From Open-Meteo at ${t.toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}${Number.isFinite(num(c.elevationFt)) ? `, ground elevation ${Math.round(c.elevationFt)} ft` : ''}. Edit any value with your own readings.`;
+    const old = Date.now() - new Date(c.fetchedAt) > 3 * 3600 * 1000 ? ' These may be out of date.' : '';
+    return `From Open-Meteo ${ago(c.fetchedAt)}${Number.isFinite(num(c.elevationFt)) ? `, ground elevation ${Math.round(c.elevationFt)} ft` : ''}.${old} Edit any value with your own readings.${off}`;
   }
-  return 'Entered by hand. Pressure must be station pressure (not the sea-level number on a forecast).';
+  return `Entered by hand. Pressure must be station pressure (not the sea-level number on a forecast).${off}`;
 }
 
 function refreshDerived() {
@@ -339,7 +366,11 @@ function cardTable() {
   if (!ranges.length) return '<p class="muted">Set from, to and step.</p>';
   let res;
   try {
-    res = computeAt(ranges.map((r) => rangeToM(r, ru())), gun, load);
+    res = computeAt(
+      ranges.map((r) => rangeToM(r, ru())),
+      gun,
+      load,
+    );
   } catch (e) {
     return `<p class="bad">${esc(e.message)}</p>`;
   }
@@ -401,7 +432,7 @@ function viewGuns() {
       </div>`;
     })
     .join('');
-  return `${list || noProfiles()}${state.guns.length ? '<a class="btn primary wide" href="#gun/new">Add a rifle</a>' : ''}`;
+  return `${backupBanner()}${list || noProfiles()}${state.guns.length ? '<a class="btn primary wide" href="#gun/new">Add a rifle</a>' : ''}`;
 }
 
 function field(label, name, value, attrs = '', help = '') {
@@ -428,17 +459,29 @@ function viewGunForm(id) {
       ${field('Model', 'model', g.model)}
       ${field('Barrel length (in)', 'barrelLength', g.barrelLength, NUM)}
       ${field('Twist (in per turn)', 'twist', g.twist, NUM, 'e.g. 8 for 1:8')}
-      ${select('Twist direction', 'twistDir', g.twistDir, [['R', 'Right hand'], ['L', 'Left hand']])}
+      ${select('Twist direction', 'twistDir', g.twistDir, [
+        ['R', 'Right hand'],
+        ['L', 'Left hand'],
+      ])}
       ${field('Zero range (yd)', 'zeroRange', g.zeroRange, `${NUM} required`)}
       ${field('Sight height (in)', 'sightHeight', g.sightHeight, `${NUM} required`, 'Center of bore to center of scope')}
     </div>
     <h3>Optic</h3>
     <div class="grid">
       ${field('Scope', 'optic.name', o.name, 'placeholder="e.g. Vortex Razor HD Gen III 6-36x56"')}
-      ${select('Turret units', 'optic.turretUnits', o.turretUnits, [['MIL', 'MIL (MRAD)'], ['MOA', 'MOA']])}
+      ${select('Turret units', 'optic.turretUnits', o.turretUnits, [
+        ['MIL', 'MIL (MRAD)'],
+        ['MOA', 'MOA'],
+      ])}
       ${field('Click value', 'optic.clickValue', o.clickValue, `${NUM} required`, '0.1 MIL, 0.25 MOA, 0.125 MOA ...')}
-      ${select('Reticle units', 'optic.reticleUnits', o.reticleUnits, [['MIL', 'MIL'], ['MOA', 'MOA']])}
-      ${select('Focal plane', 'optic.focalPlane', o.focalPlane, [['FFP', 'First (FFP)'], ['SFP', 'Second (SFP)']])}
+      ${select('Reticle units', 'optic.reticleUnits', o.reticleUnits, [
+        ['MIL', 'MIL'],
+        ['MOA', 'MOA'],
+      ])}
+      ${select('Focal plane', 'optic.focalPlane', o.focalPlane, [
+        ['FFP', 'First (FFP)'],
+        ['SFP', 'Second (SFP)'],
+      ])}
       ${field('SFP calibrated power', 'optic.calibratedMag', o.calibratedMag, NUM, 'Only for SFP')}
       ${field('Elevation travel (turret units)', 'optic.maxElevation', o.maxElevation, NUM, 'Optional: warns when a shot needs more')}
     </div>
@@ -465,7 +508,10 @@ function viewLoadForm(gunId, loadId) {
       ${field('Weight (gr)', 'weight', l.weight, `${NUM} required`)}
       ${field('Diameter (in)', 'diameter', l.diameter, NUM, '.264 for 6.5 mm, .308 for .30 cal')}
       ${field('Bullet length (in)', 'length', l.length, NUM, 'Needed for spin drift and stability')}
-      ${select('Drag model', 'dragModel', l.dragModel, [['G7', 'G7 (boat-tail, long range)'], ['G1', 'G1']])}
+      ${select('Drag model', 'dragModel', l.dragModel, [
+        ['G7', 'G7 (boat-tail, long range)'],
+        ['G1', 'G1'],
+      ])}
       ${field('Ballistic coefficient', 'bc', l.bc, `${NUM} required`, 'For the drag model above, from the box or maker')}
       ${field('Muzzle velocity (fps)', 'muzzleVelocity', l.muzzleVelocity, `${NUM} required`, 'Chronograph it in your rifle')}
       ${field('MV measured at temp (°F)', 'mvTempF', l.mvTempF, NUM, 'Optional')}
@@ -540,7 +586,7 @@ function viewDope(gunId, loadId) {
     })
     .join('');
   const today = new Date().toISOString().slice(0, 10);
-  return `
+  return `${backupBanner()}
     <div class="card">
       <label class="full">Rifle · load ${profileSelect()}</label>
       <p class="muted">DOPE is saved for this rifle and this load only. Record what you actually dialed to hit, with the day's conditions.</p>
@@ -586,27 +632,119 @@ function viewSettings() {
     <div class="card">
       <h2>Units</h2>
       <div class="grid">
-        <label>Range${opt('rangeUnit', s.rangeUnit, [['yd', 'Yards'], ['m', 'Meters']])}</label>
-        <label>Temperature${opt('tempUnit', s.tempUnit, [['F', '°F'], ['C', '°C']])}</label>
-        <label>Pressure${opt('pressureUnit', s.pressureUnit, [['inHg', 'inHg'], ['hPa', 'hPa / mbar']])}</label>
-        <label>Wind${opt('windUnit', s.windUnit, [['mph', 'mph'], ['m/s', 'm/s']])}</label>
+        <label>Range${opt('rangeUnit', s.rangeUnit, [
+          ['yd', 'Yards'],
+          ['m', 'Meters'],
+        ])}</label>
+        <label>Temperature${opt('tempUnit', s.tempUnit, [
+          ['F', '°F'],
+          ['C', '°C'],
+        ])}</label>
+        <label>Pressure${opt('pressureUnit', s.pressureUnit, [
+          ['inHg', 'inHg'],
+          ['hPa', 'hPa / mbar'],
+        ])}</label>
+        <label>Wind${opt('windUnit', s.windUnit, [
+          ['mph', 'mph'],
+          ['m/s', 'm/s'],
+        ])}</label>
       </div>
       <label class="check"><input type="checkbox" data-setting="night" ${s.night ? 'checked' : ''}> Night mode (red display)</label>
     </div>
-    <div class="card">
-      <h2>Backup</h2>
-      <p class="muted">Your rifles, loads and DOPE live only on this phone. Export a backup now and then, and to move to a new phone.</p>
-      <div class="row">
-        <button class="btn" data-action="export">Export backup</button>
-        <label class="btn">Import backup<input type="file" accept="application/json,.json" data-action="import" hidden></label>
-      </div>
-    </div>
+    ${backupCard()}
+    ${restoreCard()}
     <div class="card">
       <h2>About</h2>
       <p class="muted">Point-mass solver with standard G1/G7 drag tables, spin drift (Litz), Coriolis, and air density from temperature, station pressure and humidity. Weather from Open-Meteo.</p>
       <p class="muted">A calculator is a starting point. Confirm your DOPE on paper or steel before relying on it, and always know your target and what is beyond it.</p>
       <button class="btn danger" data-action="wipe">Delete all data</button>
     </div>`;
+}
+
+function backupCard() {
+  const m = state.meta;
+  const unbacked = store.hasUnbackedChanges(state);
+  const canShare = !!navigator.canShare;
+  const status = [
+    state.guns.length ? `On this phone: ${esc(store.countsText(state.guns))}.` : 'Nothing saved yet.',
+    m.lastBackupAt
+      ? `Last backup ${esc(new Date(m.lastBackupAt).toLocaleString())}${unbacked ? ', with changes since' : ', up to date'}.`
+      : state.guns.length
+        ? '<b>Never backed up.</b>'
+        : '',
+    storagePersisted === true
+      ? 'Storage is protected: Chrome will not clear it to free space.'
+      : storagePersisted === false
+        ? 'Storage is not protected yet: install the app to the home screen (Chrome usually protects installed apps).'
+        : '',
+    offlineReady ? 'Works offline: the app is saved on this phone.' : '',
+  ].filter(Boolean);
+  const imp = pendingImport
+    ? `<div class="import-box">
+        <p><b>${esc(pendingImport.name)}</b>: ${esc(store.countsText(pendingImport.data.guns))}${pendingImport.data.exportedAtShown ? `, saved ${esc(pendingImport.data.exportedAtShown)}` : ''}.</p>
+        <div class="row tight">
+          <button class="btn primary small" data-action="import-merge">Merge</button>
+          <button class="btn small danger" data-action="import-replace">Replace all</button>
+          <button class="btn small" data-action="import-cancel">Cancel</button>
+        </div>
+        <p class="hint">Merge adds the rifles, loads and DOPE entries the phone does not have, and keeps everything already here. Replace makes the phone match the backup exactly (a restore point of the current data is kept).</p>
+      </div>`
+    : '';
+  return `<div class="card" id="backup">
+      <h2>Backup</h2>
+      <p class="muted small">${status.join('<br>')}</p>
+      <div class="row">
+        <button class="btn primary" data-action="share-backup" ${state.guns.length ? '' : 'disabled'}>${canShare ? 'Back up (share)' : 'Back up'}</button>
+        ${canShare ? `<button class="btn" data-action="export" ${state.guns.length ? '' : 'disabled'}>Save file</button>` : ''}
+        <label class="btn">Restore from file<input type="file" accept="application/json,.json,text/plain" data-action="import" hidden></label>
+      </div>
+      ${imp}
+      <p class="hint">${canShare ? "<b>Back up (share)</b> opens Android's share menu: pick Google Drive, Gmail or another app to keep a copy off the phone. <b>Save file</b> puts it in Downloads." : 'Saves a backup file to Downloads. Copy it somewhere off the phone (Google Drive, email, a computer).'} To move to a new phone, install the app there and use <b>Restore from file</b>.</p>
+      <div class="row"><button class="btn small" data-action="all-dope-csv" ${store.counts(state.guns).dope ? '' : 'disabled'}>Export all DOPE as CSV</button></div>
+    </div>`;
+}
+
+function restoreCard() {
+  const snaps = store.snapshots();
+  if (!snaps.length) return '';
+  return `<div class="card">
+    <h2>Restore points</h2>
+    <p class="muted small">Kept automatically on this phone: one a day while you make changes, and one before every delete, restore or muzzle velocity change. They protect against mistakes, not a lost phone: that is what backups are for.</p>
+    <ul class="snap-list">${snaps
+      .map(
+        (x) => `<li><div><b>${esc(new Date(x.at).toLocaleString())}</b><div class="muted small">${esc(x.reason)} · ${esc(store.countsText(x.guns))}</div></div>
+        <button class="btn small" data-action="restore-snapshot" data-snap="${esc(x.id)}">Restore</button></li>`,
+      )
+      .join('')}</ul>
+  </div>`;
+}
+
+async function shareBackup() {
+  const name = store.backupFileName();
+  const text = store.exportJson(state);
+  const file = typeof File === 'function' ? new File([text], name, { type: 'application/json' }) : null;
+  if (file && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: 'Ballistic App backup', text: `Ballistic App backup: ${store.countsText(state.guns)}` });
+      store.markBackedUp(state);
+      persist();
+      toast('Backup shared.');
+      rerender();
+      return;
+    } catch (err) {
+      if (err?.name === 'AbortError') return; // closed the share menu
+      // Some targets refuse files: fall back to a download.
+    }
+  }
+  saveBackupFile();
+}
+
+function saveBackupFile() {
+  download(store.backupFileName(), store.exportJson(state), 'application/json');
+  store.markBackedUp(state);
+  persist();
+  toast('Backup saved to Downloads.');
+  rerender();
 }
 
 // ---------- routing ----------
@@ -728,14 +866,15 @@ app.addEventListener('change', async (e) => {
     return;
   }
   if (el.dataset.action === 'import' && el.files?.[0]) {
+    const f = el.files[0];
+    el.value = '';
     try {
-      const text = await el.files[0].text();
-      const incoming = store.importJson(text);
-      if (!confirm(`Replace everything on this phone with the backup (${incoming.guns.length} rifles)?`)) return;
-      state = incoming;
-      persist();
-      toast('Backup restored.');
+      const data = store.importJson(await f.text());
+      const raw = JSON.parse(await f.text());
+      if (raw.exportedAt) data.exportedAtShown = new Date(raw.exportedAt).toLocaleString();
+      pendingImport = { name: f.name, data };
       rerender();
+      document.getElementById('backup')?.scrollIntoView({ block: 'center' });
     } catch (err) {
       toast(err.message || 'Could not read that file.', true);
     }
@@ -806,6 +945,7 @@ app.addEventListener('click', async (e) => {
       const g = store.findGun(state, btn.dataset.gun);
       const dopeCount = g.loads.reduce((n, l) => n + l.dope.length, 0);
       if (!confirm(`Delete ${store.gunLabel(g)}, its ${g.loads.length} loads and ${dopeCount} DOPE entries?`)) return;
+      store.snapshot(state, `Before deleting ${store.gunLabel(g)}`);
       state.guns = state.guns.filter((x) => x.id !== g.id);
       ensureSelection();
       location.hash = '#guns';
@@ -815,6 +955,7 @@ app.addEventListener('click', async (e) => {
       const g = store.findGun(state, btn.dataset.gun);
       const l = g.loads.find((x) => x.id === btn.dataset.load);
       if (!confirm(`Delete ${store.loadLabel(l)} and its ${l.dope.length} DOPE entries?`)) return;
+      store.snapshot(state, `Before deleting ${store.loadLabel(l)}`);
       g.loads = g.loads.filter((x) => x.id !== l.id);
       ensureSelection();
       location.hash = '#guns';
@@ -823,6 +964,7 @@ app.addEventListener('click', async (e) => {
     case 'delete-dope': {
       const { load } = selected();
       if (!confirm('Delete this DOPE entry?')) return;
+      store.snapshot(state, 'Before deleting a DOPE entry');
       load.dope = load.dope.filter((d) => d.id !== btn.dataset.dope);
       rerender();
       break;
@@ -839,11 +981,71 @@ app.addEventListener('click', async (e) => {
       window.print();
       break;
     case 'export':
-      download(`ballistic-app-backup-${new Date().toISOString().slice(0, 10)}.json`, store.exportJson(state), 'application/json');
+      saveBackupFile();
       break;
+    case 'share-backup':
+      await shareBackup();
+      break;
+    case 'all-dope-csv':
+      download(`All DOPE ${new Date().toISOString().slice(0, 10)}.csv`, store.dopeCsv(null, null, ru(), state.guns), 'text/csv');
+      break;
+    case 'import-cancel':
+      pendingImport = null;
+      rerender();
+      break;
+    case 'import-merge': {
+      const { state: merged, added } = store.mergeInto(state, pendingImport.data);
+      store.snapshot(state, 'Before merging a backup');
+      merged.meta.lastChangeAt = new Date().toISOString();
+      state = merged;
+      pendingImport = null;
+      persist();
+      toast(
+        added.rifles + added.loads + added.dope
+          ? `Added ${store.countsText(null, added)}.`
+          : 'Nothing new in that backup: the phone already has all of it.',
+      );
+      rerender();
+      break;
+    }
+    case 'import-replace': {
+      if (!confirm(`Replace everything on this phone with the backup (${store.countsText(pendingImport.data.guns)})?`)) return;
+      store.snapshot(state, 'Before replacing with a backup');
+      const incoming = pendingImport.data;
+      delete incoming.exportedAtShown;
+      incoming.meta = { ...incoming.meta, lastChangeAt: new Date().toISOString() };
+      state = incoming;
+      pendingImport = null;
+      ensureSelection();
+      persist();
+      toast('Backup restored.');
+      rerender();
+      break;
+    }
+    case 'restore-snapshot': {
+      const snap = store.snapshots().find((x) => x.id === btn.dataset.snap);
+      if (!snap || !confirm(`Go back to ${new Date(snap.at).toLocaleString()} (${store.countsText(snap.guns)})? The current data gets a restore point first.`))
+        return;
+      try {
+        state = store.restoreSnapshot(state, snap.id);
+        state.meta.lastChangeAt = new Date().toISOString();
+        ensureSelection();
+        persist();
+        toast('Restored.');
+        rerender();
+      } catch (err) {
+        toast(err.message, true);
+      }
+      break;
+    }
     case 'wipe':
-      if (!confirm('Delete every rifle, load and DOPE entry on this phone? Export a backup first if you might want them.')) return;
+      if (
+        !confirm('Delete every rifle, load and DOPE entry on this phone? A restore point is kept, but back up first if you might want them on another phone.')
+      )
+        return;
+      store.snapshot(state, 'Before deleting all data');
       state = store.emptyState();
+      state.meta.lastChangeAt = null;
       persist();
       location.hash = '#guns';
       rerender();
@@ -923,15 +1125,30 @@ async function getWeather(btn) {
   btn.disabled = true;
   const old = btn.textContent;
   btn.textContent = 'Getting location…';
+  let pos;
   try {
-    const pos = await getPosition();
+    pos = await getPosition();
+    // GPS works without signal: keep the latitude for Coriolis either way.
+    state.conditions.latitude = Number(pos.latitude.toFixed(4));
+    persist();
+  } catch (err) {
+    toast(err.message || 'Could not get your location.', true);
+    btn.disabled = false;
+    btn.textContent = old;
+    return;
+  }
+  if (navigator.onLine === false) {
+    toast('No signal: latitude updated, enter temperature, pressure and wind by hand.', true);
+    rerender();
+    return;
+  }
+  try {
     btn.textContent = 'Getting weather…';
     const w = await fetchConditions(pos.latitude, pos.longitude);
     Object.assign(state.conditions, {
       tempF: Number(w.tempF.toFixed(1)),
       pressureInHg: Number(w.pressureInHg.toFixed(2)),
       humidity: w.humidity,
-      latitude: Number(pos.latitude.toFixed(4)),
       elevationFt: w.elevationFt,
       weatherWindMph: w.windMph,
       weatherWindFromDeg: w.windFromDeg,
@@ -941,12 +1158,15 @@ async function getWeather(btn) {
     });
     persist();
     toast('Conditions updated.');
-    rerender();
   } catch (err) {
-    toast(err.message || 'Could not get the weather.', true);
-    btn.disabled = false;
-    btn.textContent = old;
+    toast(
+      navigator.onLine === false || err instanceof TypeError
+        ? 'No signal: latitude updated, enter the rest by hand.'
+        : err.message || 'Could not get the weather.',
+      true,
+    );
   }
+  rerender();
 }
 
 function trueMv(dopeId) {
@@ -970,7 +1190,12 @@ function trueMv(dopeId) {
     toast('This entry already matches the calculator.');
     return;
   }
-  if (confirm(`Change ${store.loadLabel(load)} muzzle velocity from ${load.muzzleVelocity} to ${newMv} fps so the calculator matches ${d.elev} ${d.units} at ${fmt(mToRange(d.rangeM, ru()), 0)} ${ru()}?`)) {
+  if (
+    confirm(
+      `Change ${store.loadLabel(load)} muzzle velocity from ${load.muzzleVelocity} to ${newMv} fps so the calculator matches ${d.elev} ${d.units} at ${fmt(mToRange(d.rangeM, ru()), 0)} ${ru()}?`,
+    )
+  ) {
+    store.snapshot(state, `Before truing ${store.loadLabel(load)} MV (${load.muzzleVelocity} fps)`);
     load.muzzleVelocity = newMv;
     persist();
     toast(`Muzzle velocity set to ${newMv} fps.`);
@@ -998,6 +1223,40 @@ window.addEventListener('hashchange', () => {
 
 route();
 
-if ('serviceWorker' in navigator && location.protocol === 'https:') {
-  navigator.serviceWorker.register('./sw.js').catch(() => {});
+// Ask Chrome not to clear our storage when the phone runs low on space.
+// Installed apps are usually granted this without a prompt.
+(async () => {
+  try {
+    if (navigator.storage?.persisted) {
+      storagePersisted = (await navigator.storage.persisted()) || (await navigator.storage.persist());
+      if (location.hash === '#settings') rerender();
+    }
+  } catch {
+    /* not supported: data is still kept, just not guaranteed */
+  }
+})();
+
+const secure = location.protocol === 'https:' || location.hostname === 'localhost' || location.hostname === '127.0.0.1';
+if ('serviceWorker' in navigator && secure) {
+  navigator.serviceWorker
+    .register('./sw.js')
+    .then(() => navigator.serviceWorker.ready)
+    .then(() => {
+      offlineReady = true;
+      if (location.hash === '#settings') rerender();
+    })
+    .catch(() => {});
 }
+
+function showNetwork() {
+  document.getElementById('offline').hidden = navigator.onLine !== false;
+}
+window.addEventListener('online', () => {
+  showNetwork();
+  if (!location.hash || location.hash === '#shoot') rerender();
+});
+window.addEventListener('offline', () => {
+  showNetwork();
+  if (!location.hash || location.hash === '#shoot') rerender();
+});
+showNetwork();

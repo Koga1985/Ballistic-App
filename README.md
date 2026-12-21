@@ -72,12 +72,43 @@ Weather comes from a forecast model for your area, and wind measured
 10 m up is often stronger than the wind along your bullet's path. The
 calculator is a starting point: confirm your DOPE before you rely on it.
 
-## Backups
+## Keeping your data safe
 
-Rifles, loads and DOPE live in the phone's browser storage for this app.
-**Settings → Export backup** saves a JSON file; **Import backup** restores
-it (on the same or a new phone). Uninstalling the app or clearing Chrome's
-site data deletes them, so export now and then.
+Rifles, loads and DOPE are stored on the phone, in this app's storage.
+
+- **Protected storage:** the app asks Chrome to protect its storage so it is
+  not cleared when the phone runs low on space. Installed apps usually get
+  this; Settings → Backup says whether it was granted.
+- **Backups:** Settings → **Back up (share)** opens Android's share menu,
+  so you can send the backup file to Google Drive, Gmail, Files or any
+  other app. **Save file** puts it in Downloads. A banner on the main
+  screens reminds you when you have changes that are not backed up and no
+  backup in the last week.
+- **Restoring:** **Restore from file** reads a backup and lets you
+  **Merge** (add the rifles, loads and DOPE entries the phone does not
+  have, keep everything already there) or **Replace all**. Use it to move
+  to a new phone.
+- **Restore points:** the app keeps up to 15 earlier versions on the
+  phone: one a day while you make changes, and one before every delete,
+  restore, merge or muzzle velocity change. Settings → Restore points puts
+  one back. They live on the phone, so they protect against mistakes, not
+  against losing the phone: that is what backups are for.
+- **Export all DOPE as CSV** for a spreadsheet or to print.
+
+Uninstalling the app or clearing Chrome's data for the site deletes
+everything on the phone, restore points included. Keep a backup off the
+phone.
+
+## Offline
+
+After the first visit the whole app is stored on the phone and opens with
+no signal (an **Offline** badge shows in the corner). Everything works
+offline except fetching weather: *Get weather here* still fills in your
+latitude from GPS, and you enter temperature, pressure and wind by hand.
+The conditions card says how old the last weather is.
+
+Updates arrive the next time the app opens with signal, and are used from
+the launch after that.
 
 ## Development
 

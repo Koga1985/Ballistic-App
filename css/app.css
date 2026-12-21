@@ -46,7 +46,14 @@ html, body {
   background: var(--bg);
   border-bottom: 1px solid var(--line);
 }
+.top { display: flex; align-items: center; justify-content: space-between; }
 .brand { font-weight: 700; letter-spacing: 0.02em; color: var(--accent); }
+.badge { font-size: 0.75rem; font-weight: 700; padding: 3px 10px; border-radius: 999px; border: 1px solid var(--warn); color: var(--warn); }
+.banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; border-color: var(--warn); }
+.import-box { margin-top: 12px; padding: 10px 12px; border: 1px solid var(--accent); border-radius: 10px; }
+.import-box p { margin: 0 0 8px; }
+.snap-list { list-style: none; margin: 8px 0 0; padding: 0; }
+.snap-list li { display: flex; justify-content: space-between; align-items: center; gap: 8px; padding: 8px 0; border-top: 1px solid var(--line); }
 
 main {
   max-width: 720px;
@@ -107,7 +114,7 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); bo
   text-decoration: none;
   cursor: pointer;
 }
-.btn.small { min-height: 36px; padding: 0 10px; font-size: 0.85rem; }
+.btn.small { min-height: 36px; padding: 0 10px; font-size: 0.85rem; white-space: nowrap; }
 .btn.primary { background: var(--accent); border-color: var(--accent); color: var(--accent-text); }
 .btn.danger { color: var(--bad); }
 .btn.wide { width: 100%; }

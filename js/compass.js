@@ -12,7 +12,7 @@ export function readHeading(timeoutMs = 4000) {
       clearTimeout(timer);
       fn(v);
     };
-    const screenAngle = () => (screen.orientation?.angle ?? window.orientation ?? 0);
+    const screenAngle = () => screen.orientation?.angle ?? window.orientation ?? 0;
     const onAbs = (e) => {
       if (typeof e.alpha === 'number') finish(resolve, norm(360 - e.alpha + screenAngle()));
     };

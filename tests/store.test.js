@@ -67,7 +67,15 @@ test('weather parsing converts hPa to station inHg', async () => {
       ok: true,
       json: async () => ({
         elevation: 1600,
-        current: { time: 't', temperature_2m: 50, relative_humidity_2m: 30, surface_pressure: 838.6, wind_speed_10m: 8, wind_direction_10m: 200, wind_gusts_10m: 15 },
+        current: {
+          time: 't',
+          temperature_2m: 50,
+          relative_humidity_2m: 30,
+          surface_pressure: 838.6,
+          wind_speed_10m: 8,
+          wind_direction_10m: 200,
+          wind_gusts_10m: 15,
+        },
       }),
     };
   };
@@ -75,4 +83,113 @@ test('weather parsing converts hPa to station inHg', async () => {
   assert.ok(Math.abs(w.pressureInHg - 24.76) < 0.01);
   assert.ok(Math.abs(w.elevationFt - 5249) < 1);
   assert.equal(w.windFromDeg, 200);
+});
+
+test('restore points: one a day automatically, holding the data before the change', () => {
+  const mem = memStorage();
+  const s = store.load(mem);
+  s.guns.push({ ...store.newGun(), name: 'A' });
+  const t0 = new Date('2026-12-01T10:00:00Z');
+  store.save(s, mem, t0); // first rifle: nothing before it worth keeping
+  assert.equal(store.snapshots(mem).length, 0);
+  assert.equal(s.meta.lastChangeAt, t0.toISOString());
+  s.guns[0].name = 'B';
+  store.save(s, mem, new Date('2026-12-01T11:00:00Z'));
+  assert.equal(store.snapshots(mem).length, 1);
+  assert.equal(store.snapshots(mem)[0].guns[0].name, 'A');
+  s.guns[0].name = 'C';
+  store.save(s, mem, new Date('2026-12-01T12:00:00Z')); // same day: no new point
+  assert.equal(store.snapshots(mem).length, 1);
+  s.guns[0].name = 'D';
+  store.save(s, mem, new Date('2026-12-02T13:00:00Z'));
+  assert.equal(store.snapshots(mem).length, 2);
+  assert.equal(store.snapshots(mem)[0].guns[0].name, 'C');
+});
+
+test('saving without changing rifle data does not count as a change', () => {
+  const mem = memStorage();
+  const s = store.load(mem);
+  s.guns.push(store.newGun());
+  store.save(s, mem);
+  const at = s.meta.lastChangeAt;
+  s.shot.rangeM = 900;
+  store.save(s, mem, new Date(Date.now() + 1000));
+  assert.equal(s.meta.lastChangeAt, at);
+});
+
+test('explicit restore point and restoring it', () => {
+  const mem = memStorage();
+  const s = store.load(mem);
+  const g = store.newGun();
+  g.loads.push({ ...store.newLoad(), dope: [{ id: 'd1', rangeM: 500 }] });
+  s.guns.push(g);
+  store.save(s, mem);
+  store.snapshot(s, 'Before deleting', mem);
+  s.guns = [];
+  store.save(s, mem);
+  const snap = store.snapshots(mem).find((x) => x.reason === 'Before deleting');
+  const back = store.restoreSnapshot(s, snap.id, mem);
+  assert.equal(back.guns[0].loads[0].dope[0].id, 'd1');
+  assert.equal(store.countsText(back.guns), '1 rifle, 1 load, 1 DOPE entry');
+});
+
+test('restore points are capped', () => {
+  const mem = memStorage();
+  const s = store.load(mem);
+  s.guns.push(store.newGun());
+  for (let i = 0; i < 30; i++) {
+    s.guns[0].name = `n${i}`;
+    store.snapshot(s, 'x', mem);
+  }
+  assert.equal(store.snapshots(mem).length, 15);
+});
+
+test('backup reminder: only for unbacked changes with no backup this week', () => {
+  const s = store.emptyState();
+  assert.equal(store.shouldRemindBackup(s), false);
+  s.guns.push(store.newGun());
+  s.meta.lastChangeAt = '2026-12-10T00:00:00Z';
+  assert.equal(store.shouldRemindBackup(s, new Date('2026-12-10T01:00:00Z')), true, 'never backed up');
+  store.markBackedUp(s, new Date('2026-12-10T02:00:00Z'));
+  assert.equal(store.hasUnbackedChanges(s), false);
+  s.meta.lastChangeAt = '2026-12-11T00:00:00Z';
+  assert.equal(store.hasUnbackedChanges(s), true);
+  assert.equal(store.shouldRemindBackup(s, new Date('2026-12-12T00:00:00Z')), false, 'backed up two days ago');
+  assert.equal(store.shouldRemindBackup(s, new Date('2026-12-20T00:00:00Z')), true, 'over a week');
+});
+
+test('merge adds missing rifles, loads and DOPE, and keeps the phone\'s versions', () => {
+  const phone = store.emptyState();
+  const g = { ...store.newGun(), id: 'g1', name: 'Phone name' };
+  g.loads.push({ ...store.newLoad(), id: 'l1', dope: [{ id: 'd1', rangeM: 100 }] });
+  phone.guns.push(g);
+  const backup = structuredClone(phone);
+  backup.guns[0].name = 'Old name';
+  backup.guns[0].loads[0].dope.push({ id: 'd2', rangeM: 200 });
+  backup.guns[0].loads.push({ ...store.newLoad(), id: 'l2', dope: [{ id: 'd3' }] });
+  backup.guns.push({ ...store.newGun(), id: 'g2', loads: [] });
+  const { state, added } = store.mergeInto(phone, backup);
+  assert.deepEqual(added, { rifles: 1, loads: 1, dope: 2 });
+  assert.equal(state.guns[0].name, 'Phone name');
+  assert.deepEqual(state.guns[0].loads[0].dope.map((d) => d.id), ['d1', 'd2']);
+  assert.equal(phone.guns.length, 1, 'the original is untouched');
+  assert.deepEqual(store.mergeInto(state, backup).added, { rifles: 0, loads: 0, dope: 0 });
+});
+
+test('a backup round-trips through export and import', () => {
+  const s = store.emptyState();
+  s.guns.push({ ...store.newGun(), name: 'R', loads: [{ ...store.newLoad(), dope: [{ id: 'x', rangeM: 1 }] }] });
+  const back = store.importJson(store.exportJson(s));
+  assert.equal(back.guns[0].loads[0].dope[0].id, 'x');
+  assert.equal(back.app, undefined);
+  assert.throws(() => store.importJson('not json'), /not a Ballistic App backup/);
+  assert.match(store.backupFileName(new Date(2026, 0, 5, 9, 7)), /^ballistic-app-backup-2026-01-05-0907\.json$/);
+});
+
+test('CSV of every rifle and load', () => {
+  const a = { ...store.newGun(), name: 'A', loads: [{ ...store.newLoad(), weight: 140, dope: [{ rangeM: 91.44, elev: 0, units: 'MIL' }] }] };
+  const b = { ...store.newGun(), name: 'B', loads: [{ ...store.newLoad(), weight: 175, dope: [{ rangeM: 182.88, elev: 1, units: 'MOA' }] }] };
+  const lines = store.dopeCsv(null, null, 'yd', [a, b]).split('\n');
+  assert.equal(lines.length, 3);
+  assert.match(lines[2], /^B,175 gr,200,1,/);
 });

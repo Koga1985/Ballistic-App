@@ -46,7 +46,7 @@ test('bullet is on the line of sight at the zero range', () => {
 test('hold directions: dial up at long range; wind from the right drifts left, so correct right', () => {
   const [row] = solve(gun, load, std, { windMph: 10, windFromDeg: 90, spinDrift: false }, yards(600)).rows;
   assert.ok(row.elevRad > 0, 'long shot needs up');
-  assert.ok(row.windM < 0, 'wind from 3 o\'clock pushes left');
+  assert.ok(row.windM < 0, "wind from 3 o'clock pushes left");
   assert.ok(row.windRad > 0, 'so the correction is right');
 });
 
