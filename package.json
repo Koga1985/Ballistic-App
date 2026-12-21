@@ -6,6 +6,7 @@
   "description": "Installable ballistic calculator with rifle profiles, live weather and saved DOPE.",
   "scripts": {
     "test": "node --test",
-    "start": "python3 -m http.server 8080"
+    "start": "python3 -m http.server 8080",
+    "e2e": "node tests/e2e/run.cjs"
   }
 }
