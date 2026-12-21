@@ -1,5 +1,8 @@
 import * as store from './store.js';
-import { solve, trueMuzzleVelocity } from './solver.js';
+import { solve, trueMuzzleVelocity, applyZeroShift } from './solver.js';
+import { pointBlank, ethicalRange, leadRad } from './hunting.js';
+import { reticleSvg } from './reticle.js';
+import { parseChrono, guessUnit, stats as chronoStats, tempSensitivity } from './chrono.js';
 import { airProperties, standardAt } from './atmosphere.js';
 import { getPosition, fetchConditions, relativeWindDeg, degToClock } from './weather.js';
 import { readHeading, readTilt } from './compass.js';
@@ -108,8 +111,28 @@ function computeAt(rangesM, gun, load, shot = state.shot, env = envFromCondition
     coriolis: !!shot.coriolis,
     windBracketsMph: shot.windBracketsMph || bracketSpeedsMph(),
   };
-  return solve(gun, load, env, s, rangesM);
+  const res = solve(gun, load, env, s, rangesM);
+  const shift = activeShift(gun);
+  return shift ? { ...res, rows: applyZeroShift(res.rows, shift), shift } : res;
 }
+
+/** The point-of-impact setup in use on this rifle (suppressor etc.), or null. */
+function activeShift(gun) {
+  return (gun?.zeroShifts || []).find((z) => z.id === gun.activeShift) || null;
+}
+
+function shiftSelect(gun) {
+  if (!gun?.zeroShifts?.length) return '';
+  return `<label class="full">Setup<select data-action="select-shift">
+    <option value="">As zeroed</option>
+    ${gun.zeroShifts.map((z) => `<option value="${z.id}" ${z.id === gun.activeShift ? 'selected' : ''}>${esc(z.name)} (${fmtSigned(z.upIn)} up, ${fmtSigned(z.rightIn)} right @100 yd)</option>`).join('')}
+  </select></label>`;
+}
+
+const fmtSigned = (v) => {
+  const n = Number(v) || 0;
+  return `${n > 0 ? '+' : ''}${n}"`;
+};
 
 /** Wind bracket speeds from Settings, in mph (entered in the user's wind unit). */
 function bracketSpeedsMph() {
@@ -176,6 +199,30 @@ function solutionHtml() {
   }
   if (state.shot.coriolis && !res.coriolisApplied) warn.push('Coriolis is on but needs your latitude and shot direction.');
 
+  const minV = num(load.minVelocity);
+  const minE = num(load.minEnergy);
+  if (minV > 0 && row.velocityFps < minV) warn.unshift(`Below this load's minimum velocity (${minV} fps): the bullet may not expand.`);
+  if (minE > 0 && row.energyFtLb < minE) warn.unshift(`Below your minimum energy for this load (${minE} ft-lb).`);
+  if (res.shift) warn.push(`Setup "${res.shift.name}" applied (${fmtSigned(res.shift.upIn)} up, ${fmtSigned(res.shift.rightIn)} right at 100 yd).`);
+
+  const tMph = (num(state.shot.targetMph) || 0) * (state.shot.targetDir === 'L' ? -1 : 1);
+  const lead = leadRad(tMph, row.time, rangeM);
+  const leadHold = radTo(rtu, lead);
+  const totalWind = radTo(rtu, row.windRad + lead);
+  const holdElev = !!state.shot.holdElev;
+  const leadHtml = lead
+    ? `<div class="lead"><b>Lead ${dirLabel(lead, 'R', 'L')} ${fmt(Math.abs(leadHold), rd)} ${rtu}</b> (${fmt((Math.abs(Math.tan(lead)) * rangeM) / 0.3048, 1)} ft ahead, ${fmt(Math.abs(tMph), 0)} mph target).
+        Wind + lead: <b>${dirLabel(row.windRad + lead, 'R', 'L')} ${fmt(Math.abs(totalWind), rd)} ${rtu}</b> — hold it, don't dial it.</div>`
+    : '';
+  const reticle = `<div class="reticle-box">
+      ${reticleSvg({ units: rtu, elev: holdElev ? elevHold : 0, wind: totalWind })}
+      <div class="reticle-side">
+        <div class="lbl">Put the target on the circle</div>
+        <p class="small muted">${holdElev ? 'Holding elevation and wind in the reticle.' : `Dial ${row.elevRad >= 0 ? 'U' : 'D'} ${fmt(Math.abs(elev), d)} ${tu}, then hold wind${lead ? ' and lead' : ''}.`}</p>
+        <label class="check small"><input type="checkbox" data-action="hold-elev" ${holdElev ? 'checked' : ''}> Hold elevation too (no dialing)</label>
+      </div>
+    </div>`;
+
   const wdir = dirLabel(row.windRad, 'R', 'L');
   return `
     <div class="sol">
@@ -190,7 +237,9 @@ function solutionHtml() {
         <div class="sub">${windClicks} clicks ${wdir === 'R' ? 'right' : wdir === 'L' ? 'left' : ''} · hold ${fmt(Math.abs(windHold), rd)} ${rtu}</div>
       </div>
     </div>
+    ${leadHtml}
     ${bracketsLine(row, rtu, rd)}
+    ${reticle}
     <div class="facts">
       <span>Each 1 ${S().windUnit} full value: <b>${fmt(perMph * (S().windUnit === 'm/s' ? 2.23694 : 1), rd + 1)} ${rtu}</b></span>
       <span>Drop ${fmt(row.dropM / 0.0254, 1)} in · drift ${fmt(Math.abs(row.windM) / 0.0254, 1)} in ${dirLabel(row.windM, 'R', 'L')}</span>
@@ -258,6 +307,7 @@ function viewShoot() {
   return `${backupBanner()}
     <div class="card">
       <label class="full">Rifle · load ${profileSelect()}</label>
+      ${shiftSelect(gun)}
     </div>
 
     <div class="card">
@@ -305,6 +355,26 @@ function viewShoot() {
         <label class="check"><input type="checkbox" data-bind="shot.spinDrift" ${sh.spinDrift !== false ? 'checked' : ''}> Spin drift</label>
         <label class="check"><input type="checkbox" data-bind="shot.coriolis" ${sh.coriolis ? 'checked' : ''}> Coriolis</label>
       </div>
+      <details class="mover" ${num(sh.targetMph) > 0 ? 'open' : ''}>
+        <summary>Moving target</summary>
+        <div class="grid">
+          <label>Target speed (mph)<input inputmode="decimal" data-bind="shot.targetMph" value="${esc(fmtIn(num(sh.targetMph) || 0, 1))}"></label>
+          <label>Moving<div class="seg">
+            <button class="${sh.targetDir === 'L' ? 'on' : ''}" data-action="target-dir" data-dir="L">← Left</button>
+            <button class="${sh.targetDir !== 'L' ? 'on' : ''}" data-action="target-dir" data-dir="R">Right →</button>
+          </div></label>
+        </div>
+        <div class="row tight">
+          ${[
+            ['Stop', 0],
+            ['Walk 3', 3],
+            ['Trot 8', 8],
+            ['Run 15', 15],
+          ]
+            .map(([t, v]) => `<button class="btn small" data-action="target-speed" data-mph="${v}">${t}</button>`)
+            .join('')}
+        </div>
+      </details>
     </div>
 
     <div class="card solution" id="solution">${solutionHtml()}</div>`;
@@ -382,7 +452,44 @@ function viewCard() {
     <div class="card">
       <h2 class="print-only">${esc(store.gunLabel(gun))} · ${esc(store.loadLabel(load))}</h2>
       <div id="card-table">${cardTable()}</div>
-    </div>`;
+    </div>
+    ${huntingCard(gun, load)}`;
+}
+
+function huntingCard(gun, load) {
+  const vital = num(load.vitalIn);
+  const hasMin = num(load.minVelocity) > 0 || num(load.minEnergy) > 0;
+  if (!(vital > 0) && !hasMin) {
+    return `<div class="card no-print"><h2>Hunting</h2><p class="muted small">Set a vital zone size and minimum velocity or energy on the load (Rifles → Edit load → Hunting) to see point-blank range and your maximum ethical range here.</p><a class="btn small" href="#load/${gun.id}/${load.id}">Edit load</a></div>`;
+  }
+  const env = envFromConditions();
+  const yd = (v) => `${fmt(mToRange(v * 0.9144, ru()), 0)} ${ru()}`;
+  const parts = [];
+  try {
+    if (vital > 0) {
+      const pb = pointBlank(gun, load, env, vital);
+      const r = vital / 2;
+      parts.push(`<p><b>Point-blank range, ${vital}" vital zone</b></p>
+        <ul class="facts-list">
+          <li>With your ${Number(load.zeroRange) || Number(gun.zeroRange) || 100} yd zero: hold dead-on from ${yd(pb.current.near ?? 0)} to <b>${yd(pb.current.far ?? 0)}</b>.</li>
+          <li>Best zero: <b>${yd(pb.best.zeroYd)}</b> (${fmt(pb.best.heightAt100, 1)}" high at 100 yd). Then dead-on to <b>${yd(pb.best.far)}</b>, never more than ${fmt(r, 1)}" high (peak at ${yd(pb.best.peak.yd)}).</li>
+        </ul>`);
+    }
+    if (hasMin) {
+      const er = ethicalRange(gun, load, env);
+      const lim = [num(load.minVelocity) > 0 ? `${load.minVelocity} fps` : '', num(load.minEnergy) > 0 ? `${load.minEnergy} ft-lb` : '']
+        .filter(Boolean)
+        .join(' and ');
+      parts.push(
+        er
+          ? `<p><b>Maximum ethical range: ${yd(er.yd)}</b> <span class="muted">(${er.limitedBy} drops below your minimum of ${esc(lim)})</span></p>`
+          : `<p><b>Meets your minimums (${esc(lim)}) past 1,500 yd.</b></p>`,
+      );
+    }
+  } catch (e) {
+    parts.push(`<p class="bad">${esc(e.message)}</p>`);
+  }
+  return `<div class="card"><h2>Hunting</h2>${parts.join('')}<p class="hint">Uses today's conditions, no wind. Range card rows past your ethical range are struck through.</p></div>`;
 }
 
 function cardRanges() {
@@ -418,6 +525,12 @@ function cardTable() {
   const d = tu === 'MIL' ? 1 : 2;
   const rd = rtu === 'MIL' ? 1 : 2;
   const windMph = num(state.shot.windMph) || 0;
+  let limitYd = null;
+  try {
+    limitYd = ethicalRange(gun, load, envFromConditions())?.yd ?? null;
+  } catch {
+    /* shown elsewhere */
+  }
   const fv = fullValueBrackets(
     ranges.map((r) => rangeToM(r, ru())),
     gun,
@@ -428,7 +541,8 @@ function cardTable() {
       const e = radTo(tu, r.elevRad);
       const w = radTo(rtu, r.windRad);
       const dope = store.dopeNear(load, r.rangeM, 2);
-      const cls = r.mach < 0.9 ? 'sub' : r.mach < 1.2 ? 'trans' : '';
+      const beyond = limitYd !== null && r.rangeM / 0.9144 > limitYd + 0.5;
+      const cls = `${r.mach < 0.9 ? 'sub' : r.mach < 1.2 ? 'trans' : ''}${beyond ? ' beyond' : ''}`;
       return `<tr class="${cls}">
         <td>${fmt(mToRange(r.rangeM, ru()), 0)}</td>
         <td><b>${fmt(e, d)}</b></td>
@@ -589,12 +703,13 @@ function viewGuns() {
             <div class="row tight">
               <button class="btn small" data-action="use-load" data-gun="${g.id}" data-load="${l.id}">Use</button>
               <a class="btn small" href="#dope/${g.id}/${l.id}">DOPE</a>
+              <a class="btn small" href="#chrono/${g.id}/${l.id}">Chrono</a>
               <a class="btn small" href="#load/${g.id}/${l.id}">Edit</a>
             </div></li>`,
         )
         .join('');
       return `<div class="card">
-        <div class="row space"><h2>${esc(store.gunLabel(g))}</h2><a class="btn small" href="#gun/${g.id}">Edit rifle</a></div>
+        <div class="row space"><h2>${esc(store.gunLabel(g))}</h2><div class="row tight"><a class="btn small" href="#log/${g.id}">Log · ${store.roundCount(g)} rds</a><a class="btn small" href="#gun/${g.id}">Edit rifle</a></div></div>
         <p class="muted">${esc([g.caliber, g.barrelLength && g.barrelLength + '" bbl', g.twist && `1:${g.twist} ${g.twistDir === 'L' ? 'LH' : 'RH'}`, `zero ${g.zeroRange} yd`].filter(Boolean).join(' · '))}<br>
         ${esc([o.name, `${o.turretUnits} turrets, ${o.clickValue}/click`, o.focalPlane, `sight height ${g.sightHeight}"`].filter(Boolean).join(' · '))}</p>
         <ul class="loads">${loads || '<li class="muted">No loads yet.</li>'}</ul>
@@ -655,6 +770,24 @@ function viewGunForm(id) {
       ${field('SFP calibrated power', 'optic.calibratedMag', o.calibratedMag, NUM, 'Only for SFP')}
       ${field('Elevation travel (turret units)', 'optic.maxElevation', o.maxElevation, NUM, 'Optional: warns when a shot needs more')}
     </div>
+    <h3>Barrel</h3>
+    <div class="grid">
+      ${field('Expected barrel life (rounds)', 'barrelLife', g.barrelLife, NUM, 'e.g. 3000 for 6.5 Creedmoor')}
+      ${field('Rounds fired before the log', 'roundsBeforeLog', g.roundsBeforeLog, NUM, 'Starting count')}
+    </div>
+    <h3>Setups that move the point of impact</h3>
+    <p class="hint">E.g. suppressor on: shoot a group at 100 yd and enter how far impact moved from your zero (+ up / + right). Pick the setup on the Shoot tab.</p>
+    ${[0, 1, 2]
+      .map((i) => {
+        const z = g.zeroShifts[i] || {};
+        return `<div class="grid three shift-row">
+          <input type="hidden" name="shift_${i}_id" value="${esc(z.id || '')}">
+          <label>Name<input name="shift_${i}_name" value="${esc(z.name || '')}" placeholder="${i === 0 ? 'Suppressor' : ''}"></label>
+          <label>Up (in)<input name="shift_${i}_up" inputmode="decimal" value="${esc(z.upIn ?? '')}"></label>
+          <label>Right (in)<input name="shift_${i}_right" inputmode="decimal" value="${esc(z.rightIn ?? '')}"></label>
+        </div>`;
+      })
+      .join('')}
     <label class="full">Notes<textarea name="notes" rows="3">${esc(g.notes)}</textarea></label>
     <div class="row">
       <button class="btn primary" type="submit">Save</button>
@@ -692,6 +825,13 @@ function viewLoadForm(gunId, loadId) {
       ${field('MV measured at temp (°F)', 'mvTempF', l.mvTempF, NUM, 'Optional')}
       ${field('MV change per °F (fps)', 'mvTempSensitivity', l.mvTempSensitivity, NUM, 'Optional, e.g. 1.0')}
     </div>
+    <h3>Hunting (optional)</h3>
+    <div class="grid">
+      ${field('Vital zone (in)', 'vitalIn', l.vitalIn, NUM, 'e.g. 6 for deer, 8 for elk')}
+      ${field('Minimum velocity (fps)', 'minVelocity', l.minVelocity, NUM, "Bullet maker's expansion minimum")}
+      ${field('Minimum energy (ft-lb)', 'minEnergy', l.minEnergy, NUM, 'Your own limit, e.g. 1000 for deer')}
+    </div>
+    ${existing ? `<p class="hint">Chronograph sessions: <a href="#chrono/${gun.id}/${l.id}">${l.chrono.length} saved</a>.</p>` : ''}
     <h3>Zero for this load</h3>
     <div class="grid">
       ${field('Zero range (yd)', 'zeroRange', l.zeroRange, NUM, `Blank = rifle's ${gun.zeroRange} yd`)}
@@ -745,6 +885,7 @@ function fillLoadForm(entry) {
 function readForm(form, target) {
   const fd = new FormData(form);
   for (const [k, raw] of fd.entries()) {
+    if (k.startsWith('shift_')) continue;
     const v = typeof raw === 'string' ? raw.trim() : raw;
     const input = form.elements[k];
     const numeric = input?.getAttribute?.('inputmode') === 'decimal';
@@ -764,6 +905,150 @@ function validateNumbers(form) {
     }
   }
   return null;
+}
+
+// ---------- rifle log ----------
+
+const LOG_TYPES = [
+  ['rounds', 'Range session'],
+  ['cold', 'Cold-bore shot'],
+  ['clean', 'Cleaned'],
+  ['zero', 'Zero check / change'],
+  ['note', 'Note'],
+];
+
+function viewLog(gunId) {
+  const gun = store.findGun(state, gunId);
+  if (!gun) return '<div class="card">Rifle not found.</div>';
+  const total = store.roundCount(gun);
+  const since = store.roundsSinceClean(gun);
+  const life = num(gun.barrelLife);
+  const pct = life > 0 ? Math.min(100, (total / life) * 100) : null;
+  const today = new Date().toISOString().slice(0, 10);
+  const entries = [...gun.log].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const label = Object.fromEntries(LOG_TYPES);
+  return `
+    <div class="card">
+      <div class="row space"><h2>${esc(store.gunLabel(gun))} log</h2><a class="btn small" href="#guns">Rifles</a></div>
+      <div class="stats">
+        <div><b>${total}</b><small>rounds fired</small></div>
+        <div><b>${since === null ? '–' : since}</b><small>since cleaning</small></div>
+        <div><b>${pct === null ? '–' : `${fmt(pct, 0)}%`}</b><small>${life > 0 ? `of ${life} barrel life` : 'set barrel life on the rifle'}</small></div>
+      </div>
+      ${pct !== null ? `<div class="gauge"><span style="width:${pct}%"></span></div>` : ''}
+    </div>
+    <form class="card" data-form="log" data-gun="${gun.id}">
+      <h2>Add entry</h2>
+      <div class="grid">
+        <label>Date<input name="date" type="date" value="${today}"></label>
+        <label>Type<select name="type">${LOG_TYPES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>
+        <label>Rounds fired<input name="rounds" inputmode="decimal" placeholder="0"></label>
+      </div>
+      <label class="full">Note<input name="text" placeholder="e.g. cold bore 0.1 MIL high, new load workup, 40 rds"></label>
+      <button class="btn primary" type="submit">Add</button>
+    </form>
+    <div class="card">
+      <h2>History</h2>
+      ${
+        entries.length
+          ? `<ul class="log-list">${entries
+              .map(
+                (
+                  e,
+                ) => `<li><div><b>${esc(label[e.type] || e.type)}</b>${Number(e.rounds) ? ` · ${esc(e.rounds)} rds` : ''}<div class="muted small">${esc(e.date)}${e.text ? ` · ${esc(e.text)}` : ''}</div></div>
+                <button class="btn small danger" data-action="delete-log" data-gun="${gun.id}" data-entry="${e.id}">✕</button></li>`,
+              )
+              .join('')}</ul>`
+          : '<p class="muted">No entries yet.</p>'
+      }
+    </div>`;
+}
+
+// ---------- chronograph ----------
+
+let chronoDraft = null; // { velocities (fps), unit, source }
+
+function viewChrono(gunId, loadId) {
+  const gun = store.findGun(state, gunId);
+  const load = gun?.loads.find((l) => l.id === loadId);
+  if (!load) return '<div class="card">Load not found.</div>';
+  state.selection = { gunId, loadId };
+  const today = new Date().toISOString().slice(0, 10);
+  const sessions = [...load.chrono].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const ts = tempSensitivity(load.chrono);
+  const t = num(state.conditions.tempF);
+  return `
+    <div class="card">
+      <div class="row space"><h2>Chronograph</h2><a class="btn small" href="#guns">Rifles</a></div>
+      <p class="muted">${esc(store.gunLabel(gun))} · ${esc(store.loadLabel(load))} · MV now ${esc(load.muzzleVelocity)} fps${load.mvTempF !== '' ? ` at ${esc(load.mvTempF)} °F` : ''}</p>
+    </div>
+    <form class="card" data-form="chrono" data-gun="${gun.id}" data-load="${load.id}">
+      <h2>Add a session</h2>
+      <label class="btn">Import chronograph file (CSV)<input type="file" accept=".csv,.txt,text/csv,text/plain" data-action="chrono-file" hidden></label>
+      <p class="hint">Garmin Xero, LabRadar and most others export CSV. Or type / paste the speeds, one per line:</p>
+      <textarea name="paste" rows="4" data-chrono-paste placeholder="2701&#10;2695&#10;2704"></textarea>
+      <div class="grid">
+        <label>Units<select name="unit" data-chrono-unit><option value="fps">fps</option><option value="m/s">m/s</option></select></label>
+        <label>Temperature (°F)<input name="tempF" inputmode="decimal" value="${esc(Number.isFinite(t) ? fmtIn(t, 0) : '')}"></label>
+        <label>Date<input name="date" type="date" value="${today}"></label>
+        <label>Notes<input name="notes" placeholder="e.g. new lot, 25 in barrel"></label>
+      </div>
+      <div id="chrono-preview">${chronoPreview()}</div>
+      <button class="btn primary" type="submit">Save session</button>
+    </form>
+    ${
+      ts
+        ? `<div class="card"><h2>Temperature sensitivity</h2>
+            <p>From ${ts.sessions} sessions: <b>${fmt(ts.fpsPerF, 2)} fps per °F</b> (${fmt(ts.fpsPerF * 10, 0)} fps per 10 °F).</p>
+            <button class="btn" data-action="chrono-use-ts" data-gun="${gun.id}" data-load="${load.id}">Use for this load</button>
+            <p class="hint">The calculator then adjusts muzzle velocity for the day's temperature. Powder temperature follows air temperature only roughly: keep ammo out of the sun.</p></div>`
+        : load.chrono.length
+          ? '<p class="hint card">Save sessions on days at least 15 °F apart to work out temperature sensitivity.</p>'
+          : ''
+    }
+    <div class="card">
+      <h2>Sessions</h2>
+      ${
+        sessions.length
+          ? `<ul class="log-list">${sessions
+              .map(
+                (x) => `<li><div><b>${fmt(x.avg, 0)} fps</b> · SD ${fmt(x.sd, 1)} · ES ${fmt(x.es, 0)} · ${x.n} shots
+                  <div class="muted small">${esc(x.date)}${Number.isFinite(x.tempF) ? ` · ${fmt(x.tempF, 0)} °F` : ''}${x.notes ? ` · ${esc(x.notes)}` : ''}</div></div>
+                  <div class="row tight">
+                    <button class="btn small" data-action="chrono-use" data-gun="${gun.id}" data-load="${load.id}" data-session="${x.id}">Use as MV</button>
+                    <button class="btn small danger" data-action="chrono-delete" data-gun="${gun.id}" data-load="${load.id}" data-session="${x.id}">✕</button>
+                  </div></li>`,
+              )
+              .join('')}</ul>`
+          : '<p class="muted">No sessions yet.</p>'
+      }
+    </div>`;
+}
+
+function chronoPreview() {
+  if (!chronoDraft?.velocities.length) return '<p class="hint">Speeds will be summarised here.</p>';
+  const st = chronoStats(chronoDraft.velocities);
+  return `<div class="stats">
+      <div><b>${fmt(st.avg, 0)}</b><small>avg fps</small></div>
+      <div><b>${fmt(st.sd, 1)}</b><small>SD</small></div>
+      <div><b>${fmt(st.es, 0)}</b><small>ES</small></div>
+      <div><b>${st.n}</b><small>shots</small></div>
+    </div><p class="hint">Read ${st.n} speeds (${esc(chronoDraft.source)}${chronoDraft.unit === 'm/s' ? ', converted from m/s' : ''}).</p>`;
+}
+
+function updateChronoDraft(text, unitOverride) {
+  const parsed = parseChrono(text);
+  const unitSel = document.querySelector('[data-chrono-unit]');
+  const unit = unitOverride || parsed.unit || guessUnit(parsed.velocities);
+  if (unitSel && !unitOverride) unitSel.value = unit;
+  chronoDraft = {
+    raw: text,
+    unit,
+    source: parsed.source,
+    velocities: parsed.velocities.map((v) => (unit === 'm/s' ? v / 0.3048 : v)),
+  };
+  const pv = document.getElementById('chrono-preview');
+  if (pv) pv.innerHTML = chronoPreview();
 }
 
 // ---------- DOPE ----------
@@ -987,6 +1272,15 @@ function route() {
     case 'dope':
       html = viewDope(a, b);
       break;
+    case 'log':
+      html = viewLog(a);
+      tab = 'guns';
+      break;
+    case 'chrono':
+      if (name !== route.last) chronoDraft = null;
+      html = viewChrono(a, b);
+      tab = 'guns';
+      break;
     case 'settings':
       html = viewSettings();
       break;
@@ -996,6 +1290,7 @@ function route() {
   }
   document.body.classList.toggle('night', !!S().night);
   document.body.classList.toggle('printing-minicard', name === 'minicard');
+  route.last = name;
   app.innerHTML = html;
   for (const t of tabs.querySelectorAll('a')) t.classList.toggle('on', t.dataset.tab === tab);
   persist();
@@ -1011,6 +1306,10 @@ function rerender() {
 
 app.addEventListener('input', (e) => {
   const el = e.target;
+  if (el.hasAttribute('data-chrono-paste')) {
+    updateChronoDraft(el.value);
+    return;
+  }
   if (el.hasAttribute('data-lib-search')) {
     document.getElementById('lib-results').innerHTML = libResultsHtml(el.value);
     return;
@@ -1055,6 +1354,9 @@ app.addEventListener('input', (e) => {
     case 'shot.azimuth':
       sh.azimuthDeg = Number.isFinite(n) ? n : null;
       break;
+    case 'shot.targetMph':
+      sh.targetMph = Number.isFinite(n) && n >= 0 ? n : 0;
+      break;
     case 'shot.look':
       sh.lookAngleDeg = Number.isFinite(n) ? n : 0;
       break;
@@ -1084,6 +1386,31 @@ app.addEventListener('change', async (e) => {
     pendingDope = null;
     if (location.hash.startsWith('#dope/')) location.hash = `#dope/${gunId}/${loadId}`;
     else rerender();
+    return;
+  }
+  if (el.dataset.action === 'select-shift') {
+    const { gun } = selected();
+    gun.activeShift = el.value || null;
+    rerender();
+    return;
+  }
+  if (el.dataset.action === 'hold-elev') {
+    state.shot.holdElev = el.checked;
+    persist();
+    refreshDerived();
+    return;
+  }
+  if (el.hasAttribute('data-chrono-unit')) {
+    if (chronoDraft) updateChronoDraft(chronoDraft.raw, el.value);
+    return;
+  }
+  if (el.dataset.action === 'chrono-file' && el.files?.[0]) {
+    const text = await el.files[0].text();
+    el.value = '';
+    const ta = document.querySelector('[data-chrono-paste]');
+    updateChronoDraft(text);
+    if (ta) ta.value = chronoDraft.velocities.map((v) => fmtIn(chronoDraft.unit === 'm/s' ? v * 0.3048 : v, 1)).join('\n');
+    if (!chronoDraft.velocities.length) toast('No speeds found in that file.', true);
     return;
   }
   if (el.dataset.minicard) {
@@ -1144,6 +1471,51 @@ app.addEventListener('click', async (e) => {
       const c = state.conditions;
       sh.windMph = Number(c.weatherWindMph) || 0;
       sh.windFromDeg = Math.round(relativeWindDeg(Number(c.weatherWindFromDeg), Number(sh.azimuthDeg)));
+      rerender();
+      break;
+    }
+    case 'target-dir':
+      sh.targetDir = btn.dataset.dir;
+      rerender();
+      break;
+    case 'target-speed':
+      sh.targetMph = Number(btn.dataset.mph);
+      rerender();
+      break;
+    case 'delete-log': {
+      const g = store.findGun(state, btn.dataset.gun);
+      if (!confirm('Delete this log entry?')) return;
+      store.snapshot(state, 'Before deleting a log entry');
+      g.log = g.log.filter((x) => x.id !== btn.dataset.entry);
+      rerender();
+      break;
+    }
+    case 'chrono-use':
+    case 'chrono-use-ts':
+    case 'chrono-delete': {
+      const l = store.findLoad(state, btn.dataset.gun, btn.dataset.load);
+      if (a === 'chrono-delete') {
+        if (!confirm('Delete this chronograph session?')) return;
+        store.snapshot(state, 'Before deleting a chrono session');
+        l.chrono = l.chrono.filter((x) => x.id !== btn.dataset.session);
+      } else if (a === 'chrono-use') {
+        const x = l.chrono.find((c) => c.id === btn.dataset.session);
+        if (!confirm(`Set muzzle velocity to ${Math.round(x.avg)} fps${Number.isFinite(x.tempF) ? ` at ${Math.round(x.tempF)} °F` : ''}?`)) return;
+        store.snapshot(state, `Before setting MV from chrono (${l.muzzleVelocity} fps)`);
+        l.muzzleVelocity = Math.round(x.avg);
+        if (Number.isFinite(x.tempF)) l.mvTempF = Math.round(x.tempF);
+        toast(`Muzzle velocity ${l.muzzleVelocity} fps.`);
+      } else {
+        const ts = tempSensitivity(l.chrono);
+        store.snapshot(state, 'Before setting temperature sensitivity');
+        l.mvTempSensitivity = Number(ts.fpsPerF.toFixed(2));
+        if (l.mvTempF === '' || !Number.isFinite(num(l.mvTempF))) {
+          l.mvTempF = Math.round(ts.refTempF);
+          l.muzzleVelocity = Math.round(ts.refFps);
+        }
+        toast(`Temperature sensitivity ${l.mvTempSensitivity} fps/°F.`);
+      }
+      persist();
       rerender();
       break;
     }
@@ -1256,7 +1628,9 @@ app.addEventListener('click', async (e) => {
       pendingImport = null;
       persist();
       toast(
-        added.rifles + added.loads + added.dope ? `Added ${store.countsText(null, added)}.` : 'Nothing new in that backup: the phone already has all of it.',
+        added.rifles + added.loads + added.dope + added.log + added.chrono
+          ? `Added ${store.countsText(null, added)}.`
+          : 'Nothing new in that backup: the phone already has all of it.',
       );
       rerender();
       break;
@@ -1319,6 +1693,16 @@ app.addEventListener('submit', (e) => {
     const id = form.dataset.id;
     let gun = id === 'new' ? store.newGun() : store.findGun(state, id);
     readForm(form, gun);
+    const fd = new FormData(form);
+    gun.zeroShifts = [0, 1, 2]
+      .map((i) => ({
+        id: fd.get(`shift_${i}_id`) || store.newId(),
+        name: String(fd.get(`shift_${i}_name`) || '').trim(),
+        upIn: num(fd.get(`shift_${i}_up`)) || 0,
+        rightIn: num(fd.get(`shift_${i}_right`)) || 0,
+      }))
+      .filter((z) => z.name);
+    if (!gun.zeroShifts.some((z) => z.id === gun.activeShift)) gun.activeShift = null;
     if (id === 'new') {
       state.guns.push(gun);
       toast('Rifle saved. Now add a load.');
@@ -1338,6 +1722,50 @@ app.addEventListener('submit', (e) => {
     persist();
     toast('Load saved.');
     location.hash = '#guns';
+  } else if (kind === 'log') {
+    const gun = store.findGun(state, form.dataset.gun);
+    const fd = new FormData(form);
+    const rounds = num(fd.get('rounds'));
+    const text = String(fd.get('text') || '').trim();
+    if (!(rounds > 0) && !text && fd.get('type') !== 'clean') {
+      toast('Enter rounds fired or a note.', true);
+      return;
+    }
+    gun.log.push({
+      id: store.newId(),
+      date: fd.get('date') || new Date().toISOString().slice(0, 10),
+      type: fd.get('type'),
+      rounds: rounds > 0 ? rounds : 0,
+      text,
+    });
+    persist();
+    toast('Logged.');
+    rerender();
+  } else if (kind === 'chrono') {
+    const load = store.findLoad(state, form.dataset.gun, form.dataset.load);
+    const fd = new FormData(form);
+    if (!chronoDraft || chronoDraft.raw !== fd.get('paste')) updateChronoDraft(String(fd.get('paste') || ''), fd.get('unit'));
+    const st = chronoStats(chronoDraft.velocities);
+    if (!st) {
+      toast('No speeds to save.', true);
+      return;
+    }
+    const t = num(fd.get('tempF'));
+    load.chrono.push({
+      id: store.newId(),
+      date: fd.get('date') || new Date().toISOString().slice(0, 10),
+      n: st.n,
+      avg: Number(st.avg.toFixed(1)),
+      sd: Number(st.sd.toFixed(1)),
+      es: Number(st.es.toFixed(1)),
+      tempF: Number.isFinite(t) ? t : null,
+      notes: String(fd.get('notes') || '').trim(),
+      velocities: chronoDraft.velocities.map((v) => Number(v.toFixed(1))),
+    });
+    chronoDraft = null;
+    persist();
+    toast('Session saved.');
+    rerender();
   } else if (kind === 'dope') {
     const { gun, load } = selected();
     const fd = new FormData(form);
@@ -1365,6 +1793,7 @@ app.addEventListener('submit', (e) => {
       units: tu,
       calcElev,
       conditions: conditionsSnapshot(),
+      setup: activeShift(gun) ? { name: activeShift(gun).name, upIn: activeShift(gun).upIn, rightIn: activeShift(gun).rightIn } : null,
       notes: String(fd.get('notes') || '').trim(),
     });
     pendingDope = null;
@@ -1432,7 +1861,8 @@ function trueMv(dopeId) {
     pressureInHg: num(c.pressureInHg) > 0 ? num(c.pressureInHg) : 29.92,
     humidity: num(c.humidity) || 0,
   };
-  const elevRad = toRad(d.units, num(d.elev));
+  // An entry shot with a setup (suppressor...) dialed less: undo that shift.
+  const elevRad = toRad(d.units, num(d.elev)) + (d.setup ? Math.atan2(Number(d.setup.upIn) || 0, 3600) : 0);
   const mv = trueMuzzleVelocity(gun, load, env, { lookAngleDeg: 0, windMph: 0, spinDrift: false }, d.rangeM, elevRad);
   if (!mv) {
     toast('No muzzle velocity within 25% matches that entry. Check the BC, sight height and zero.', true);

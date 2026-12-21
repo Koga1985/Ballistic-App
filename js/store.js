@@ -69,6 +69,11 @@ export function newGun() {
     zeroRange: 100,
     optic: { name: '', turretUnits: 'MIL', clickValue: 0.1, reticleUnits: 'MIL', focalPlane: 'FFP', calibratedMag: '', maxElevation: '' },
     notes: '',
+    barrelLife: '', // expected rounds, for the log's barrel-life gauge
+    roundsBeforeLog: '', // rounds already fired when the log started
+    log: [], // { id, date, type: 'rounds'|'clean'|'zero'|'cold'|'note', rounds, text }
+    zeroShifts: [], // { id, name, upIn, rightIn } impact shift at 100 yd
+    activeShift: null, // id of the setup in use, or null (as zeroed)
     loads: [],
   };
 }
@@ -90,6 +95,10 @@ export function newLoad() {
     zeroTempF: '',
     zeroPressureInHg: '',
     notes: '',
+    vitalIn: '', // hunting: vital zone diameter, inches
+    minVelocity: '', // hunting: lowest velocity the bullet expands at
+    minEnergy: '', // hunting: lowest energy you accept, ft-lb
+    chrono: [], // { id, date, n, avg, sd, es, tempF, notes, velocities }
     dope: [],
   };
 }
@@ -110,10 +119,13 @@ export function normalize(data) {
   out.guns = (Array.isArray(data.guns) ? data.guns : []).map((g) => {
     const gun = { ...newGun(), ...g, optic: { ...newGun().optic, ...(g.optic || {}) } };
     gun.id = gun.id || newId();
+    gun.log = (Array.isArray(g.log) ? g.log : []).map((d) => ({ ...d, id: d.id || newId() }));
+    gun.zeroShifts = (Array.isArray(g.zeroShifts) ? g.zeroShifts : []).map((d) => ({ ...d, id: d.id || newId() }));
     gun.loads = (Array.isArray(g.loads) ? g.loads : []).map((l) => {
       const load = { ...newLoad(), ...l };
       load.id = load.id || newId();
       load.dope = (Array.isArray(l.dope) ? l.dope : []).map((d) => ({ ...d, id: d.id || newId() }));
+      load.chrono = (Array.isArray(l.chrono) ? l.chrono : []).map((d) => ({ ...d, id: d.id || newId() }));
       return load;
     });
     return gun;
@@ -285,15 +297,31 @@ export function importJson(text) {
   return normalize(data);
 }
 
+function addMissing(target, key, items) {
+  let n = 0;
+  target[key] = target[key] || [];
+  for (const x of items || []) {
+    if (!target[key].some((y) => y.id === x.id)) {
+      target[key].push(structuredClone(x));
+      n++;
+    }
+  }
+  return n;
+}
+
 /**
  * Add what the backup has and the phone does not, matched by id: rifles,
  * loads and DOPE entries. Anything already on the phone is kept as it is.
  */
 export function mergeInto(current, incoming) {
-  const added = { rifles: 0, loads: 0, dope: 0 };
+  const added = { rifles: 0, loads: 0, dope: 0, log: 0, chrono: 0 };
   const out = structuredClone(current);
   for (const g of incoming.guns) {
     const mine = out.guns.find((x) => x.id === g.id);
+    if (mine) {
+      added.log = (added.log || 0) + addMissing(mine, 'log', g.log);
+      addMissing(mine, 'zeroShifts', g.zeroShifts);
+    }
     if (!mine) {
       out.guns.push(structuredClone(g));
       added.rifles++;
@@ -309,6 +337,7 @@ export function mergeInto(current, incoming) {
         added.dope += l.dope.length;
         continue;
       }
+      added.chrono = (added.chrono || 0) + addMissing(myLoad, 'chrono', l.chrono);
       for (const d of l.dope) {
         if (!myLoad.dope.some((x) => x.id === d.id)) {
           myLoad.dope.push(structuredClone(d));
@@ -363,4 +392,22 @@ export function dopeCsv(gun, load, rangeUnit, allGuns = null) {
       ]),
   );
   return [head, ...rows].map((r) => r.map(esc).join(',')).join('\n');
+}
+
+// ---------- rifle log ----------
+
+export function roundCount(gun) {
+  const logged = (gun.log || []).reduce((n, e) => n + (Number(e.rounds) || 0), 0);
+  return (Number(gun.roundsBeforeLog) || 0) + logged;
+}
+
+/** Rounds fired since the most recent cleaning entry (null if never cleaned). */
+export function roundsSinceClean(gun) {
+  const log = [...(gun.log || [])].sort((a, b) => String(a.date).localeCompare(String(b.date)));
+  let since = null;
+  for (const e of log) {
+    if (e.type === 'clean') since = 0;
+    else if (since !== null) since += Number(e.rounds) || 0;
+  }
+  return since;
 }

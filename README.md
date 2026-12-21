@@ -35,6 +35,23 @@ screen like an app, works offline, and keeps everything on the phone.
 - **Small DOPE cards:** print real-size cards for a scope cap, the stock,
   a wrist coach or an index card, for today's conditions or with columns for
   density altitudes 0 / 2,500 / 5,000 / 7,500 ft. Print at 100% scale.
+- **Reticle picture:** a plain MIL/MOA grid showing where to put the
+  target: wind (and lead) only when you dial elevation, or everything held.
+- **Moving targets:** lead from target speed and time of flight, combined
+  with the wind hold.
+- **Hunting:** per-load vital zone and minimum velocity / energy. The Card
+  tab shows point-blank range (with your zero and the best zero) and your
+  maximum ethical range; range card rows past it are struck through, and
+  the Shoot tab warns.
+- **Chronograph sessions:** import a CSV export (Garmin Xero, LabRadar,
+  others) or paste speeds; average, SD and ES; set the muzzle velocity from
+  a session, and get temperature sensitivity from sessions on days at
+  least 15 °F apart.
+- **Rifle log:** round count, rounds since cleaning, barrel-life gauge,
+  cold-bore and zero notes.
+- **Setups that move the point of impact** (suppressor on/off...): enter the
+  shift at 100 yd and pick the setup on the Shoot tab; holds and saved DOPE
+  account for it.
 - Spin drift (Litz), Coriolis, uphill/downhill angle, wind by clock face,
   shot direction from the phone's compass, and a red night mode.
 

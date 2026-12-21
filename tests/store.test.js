@@ -169,14 +169,14 @@ test("merge adds missing rifles, loads and DOPE, and keeps the phone's versions"
   backup.guns[0].loads.push({ ...store.newLoad(), id: 'l2', dope: [{ id: 'd3' }] });
   backup.guns.push({ ...store.newGun(), id: 'g2', loads: [] });
   const { state, added } = store.mergeInto(phone, backup);
-  assert.deepEqual(added, { rifles: 1, loads: 1, dope: 2 });
+  assert.deepEqual(added, { rifles: 1, loads: 1, dope: 2, log: 0, chrono: 0 });
   assert.equal(state.guns[0].name, 'Phone name');
   assert.deepEqual(
     state.guns[0].loads[0].dope.map((d) => d.id),
     ['d1', 'd2'],
   );
   assert.equal(phone.guns.length, 1, 'the original is untouched');
-  assert.deepEqual(store.mergeInto(state, backup).added, { rifles: 0, loads: 0, dope: 0 });
+  assert.deepEqual(store.mergeInto(state, backup).added, { rifles: 0, loads: 0, dope: 0, log: 0, chrono: 0 });
 });
 
 test('a backup round-trips through export and import', () => {
@@ -195,4 +195,29 @@ test('CSV of every rifle and load', () => {
   const lines = store.dopeCsv(null, null, 'yd', [a, b]).split('\n');
   assert.equal(lines.length, 3);
   assert.match(lines[2], /^B,175 gr,200,1,/);
+});
+
+test('rifle log: round count and rounds since cleaning', () => {
+  const g = { ...store.newGun(), roundsBeforeLog: 200 };
+  assert.equal(store.roundsSinceClean(g), null);
+  g.log.push({ id: 'a', date: '2026-01-01', type: 'rounds', rounds: 50 });
+  g.log.push({ id: 'b', date: '2026-01-05', type: 'clean' });
+  g.log.push({ id: 'c', date: '2026-01-10', type: 'rounds', rounds: 40 });
+  g.log.push({ id: 'd', date: '2026-01-12', type: 'cold', rounds: 1 });
+  assert.equal(store.roundCount(g), 291);
+  assert.equal(store.roundsSinceClean(g), 41);
+});
+
+test('merge brings in log entries and chrono sessions missing on the phone', () => {
+  const phone = store.emptyState();
+  const g = { ...store.newGun(), id: 'g', log: [{ id: 'l1' }] };
+  g.loads.push({ ...store.newLoad(), id: 'L', chrono: [{ id: 'c1' }] });
+  phone.guns.push(g);
+  const backup = structuredClone(phone);
+  backup.guns[0].log.push({ id: 'l2' });
+  backup.guns[0].loads[0].chrono.push({ id: 'c2' });
+  const { state, added } = store.mergeInto(phone, backup);
+  assert.equal(added.log, 1);
+  assert.equal(added.chrono, 1);
+  assert.deepEqual(state.guns[0].log.map((x) => x.id), ['l1', 'l2']);
 });

@@ -291,3 +291,26 @@ export function trueMuzzleVelocity(gun, load, env, shot, rangeM, elevRad) {
   }
   return (lo + hi) / 2;
 }
+
+/**
+ * Point-of-impact shift for a setup such as a suppressor: impact moves
+ * upIn / rightIn inches at 100 yd compared with the zero. Returns rows with
+ * the holds corrected (impact moving up means dialing less up).
+ */
+export function applyZeroShift(rows, shift) {
+  const up = Number(shift?.upIn) || 0;
+  const right = Number(shift?.rightIn) || 0;
+  if (!up && !right) return rows;
+  const a = Math.atan2(up, 3600); // 100 yd = 3600 in
+  const b = Math.atan2(right, 3600);
+  return rows.map((r) =>
+    r.rangeM > 0
+      ? {
+          ...r,
+          elevRad: r.elevRad - a,
+          windRad: r.windRad - b,
+          windBrackets: (r.windBrackets || []).map((w) => ({ ...w, windRad: w.windRad - b })),
+        }
+      : r,
+  );
+}
