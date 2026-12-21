@@ -173,3 +173,135 @@ test('saved targets: stages, order, merge and backup reminder', async () => {
   assert.equal(added.targets, 3);
   assert.equal(store.normalize({ guns: [], targets: [{ rangeM: 0 }, null] }).targets.length, 0);
 });
+
+test('wind zones: uniform zones match plain wind; far wind matters less than near wind', async () => {
+  const { zonesForRange } = await import('../js/solver.js');
+  const r = 914.4;
+  const plain = solve(gun, load, std, { windMph: 10, windFromDeg: 90, spinDrift: false }, [r]).rows[0];
+  const same = solve(
+    gun,
+    load,
+    std,
+    {
+      windZones: zonesForRange(
+        [
+          { mph: 10, fromDeg: 90 },
+          { mph: 10, fromDeg: 90 },
+          { mph: 10, fromDeg: 90 },
+        ],
+        r,
+      ),
+      spinDrift: false,
+    },
+    [r],
+  ).rows[0];
+  assert.ok(Math.abs(plain.windRad - same.windRad) < 1e-9);
+  const nearOnly = solve(gun, load, std, { windZones: zonesForRange([{ mph: 10, fromDeg: 90 }, { mph: 0 }, { mph: 0 }], r), spinDrift: false }, [r]).rows[0];
+  const farOnly = solve(gun, load, std, { windZones: zonesForRange([{ mph: 0 }, { mph: 0 }, { mph: 10, fromDeg: 90 }], r), spinDrift: false }, [r]).rows[0];
+  assert.ok(nearOnly.windRad > 0 && farOnly.windRad > 0, "wind from 3 o'clock: hold right");
+  assert.ok(Math.abs(nearOnly.windRad) > Math.abs(farOnly.windRad), 'near wind moves the bullet more');
+  const sum = nearOnly.windRad + farOnly.windRad;
+  const mid = solve(gun, load, std, { windZones: zonesForRange([{ mph: 0 }, { mph: 10, fromDeg: 90 }, { mph: 0 }], r), spinDrift: false }, [r]).rows[0];
+  assert.ok(Math.abs(sum + mid.windRad - plain.windRad) < Math.abs(plain.windRad) * 0.02, 'zones add up to the full wind');
+  assert.equal(zonesForRange([], r), null);
+});
+
+test('load development finds the flat stretch, best SD and smallest group', async () => {
+  const { analyze, groupMoa, chartSvg } = await import('../js/loaddev.js');
+  const v = [2600, 2632, 2661, 2668, 2672, 2701, 2733];
+  const test = {
+    rows: v.map((avg, i) => ({
+      id: `r${i}`,
+      value: Number((40 + i * 0.3).toFixed(1)),
+      avg,
+      n: 5,
+      sd: [12, 10, 8, 5, 7, 11, 13][i],
+      groupIn: [1.2, 1, 0.9, 0.5, 0.8, 1.1, 1.3][i],
+    })),
+  };
+  const a = analyze(test);
+  assert.equal(a.flat.start, 'r2');
+  assert.equal(a.flat.middle, 'r3');
+  assert.equal(a.flat.spread, 11);
+  assert.equal(a.bestSd, 'r3');
+  assert.equal(a.bestGroup, 'r3');
+  // A straight ladder has no node.
+  const straight = { rows: [0, 1, 2, 3, 4].map((i) => ({ id: `s${i}`, value: i, avg: 2600 + 30 * i })) };
+  assert.equal(analyze(straight).flat, null);
+  assert.ok(Math.abs(groupMoa(1.047, 100) - 1) < 0.001);
+  assert.match(chartSvg(test), /ld-flat/);
+});
+
+test('share a rifle: round trip, no private extras, fits a QR code', async () => {
+  const { encodeGun, decodeGun, sharedGun, shareUrl, gunFileJson, QR_COMFORTABLE } = await import('../js/share.js');
+  const store = await import('../js/store.js');
+  const g = { ...store.newGun(), name: 'Tikka CTR', caliber: '6.5 Creedmoor', twist: 8 };
+  g.log.push({ id: 'x', type: 'rounds', rounds: 100 });
+  g.loads.push({
+    ...store.newLoad(),
+    name: 'Hornady Match',
+    weight: 140,
+    bc: 0.326,
+    muzzleVelocity: 2710,
+    dope: Array.from({ length: 12 }, (_, i) => ({
+      id: `d${i}`,
+      rangeM: 100 * (i + 1),
+      elev: i * 0.8,
+      units: 'MIL',
+      date: '2026-12-01',
+      conditions: { tempF: 50, pressureInHg: 25.1, humidity: 30, densityAltitudeFt: 4200 },
+    })),
+    chrono: [{ id: 'c', avg: 2700, velocities: [2700, 2701] }],
+  });
+  const code = await encodeGun(g, { includeDope: true });
+  assert.match(code, /^[A-Za-z0-9_-]+$/, 'URL-safe');
+  const url = shareUrl('https://example.github.io/Ballistic-App/', code);
+  assert.ok(url.length < QR_COMFORTABLE, `link is ${url.length} chars`);
+  const back = await decodeGun(code);
+  assert.equal(back.name, 'Tikka CTR');
+  assert.equal(back.loads[0].dope.length, 12);
+  assert.equal(back.log, undefined);
+  assert.equal(back.loads[0].chrono, undefined);
+  const noDope = await decodeGun(await encodeGun(g));
+  assert.equal(noDope.loads[0].dope.length, 0);
+  // It goes back into the app's shape.
+  const n = store.normalize({ guns: [back] });
+  assert.equal(n.guns[0].loads[0].muzzleVelocity, 2710);
+  assert.deepEqual(n.guns[0].log, []);
+  await assert.rejects(decodeGun('not-a-real-code'), /damaged/);
+  assert.equal(JSON.parse(gunFileJson(g)).guns.length, 1);
+  assert.equal(sharedGun(g).loads[0].dope.length, 0);
+});
+
+test('map ranging: distance, bearing, slant range and angle', async () => {
+  const { distanceBearing, slant, compassPoint, fetchElevations } = await import('../js/geo.js');
+  // 0.01 deg of latitude at 45 N is 1111.5 m on WGS84.
+  const n = distanceBearing({ lat: 44.995, lon: -110 }, { lat: 45.005, lon: -110 });
+  assert.ok(Math.abs(n.distanceM - 1111.5) < 0.5, `${n.distanceM}`);
+  assert.ok(Math.abs(n.bearingDeg) < 1e-6);
+  // 0.01 deg of longitude at 45 N is 788.47 m on WGS84 (parallel radius 4,517,590 m), due east.
+  const e = distanceBearing({ lat: 45, lon: -110.005 }, { lat: 45, lon: -109.995 });
+  assert.ok(Math.abs(e.distanceM - 788.47) < 0.05, `${e.distanceM}`);
+  assert.ok(Math.abs(e.bearingDeg - 90) < 1e-3);
+  assert.ok(Math.abs(distanceBearing({ lat: 45, lon: -110 }, { lat: 44.99, lon: -110.01 }).bearingDeg - 215.3) < 0.5);
+  assert.equal(compassPoint(247), 'WSW');
+  assert.equal(compassPoint(359), 'N');
+  const s = slant(500, 1000, 1051, 1);
+  assert.ok(Math.abs(s.angleDeg - 5.71) < 0.01);
+  assert.ok(Math.abs(s.rangeM - 502.49) < 0.01);
+  assert.equal(slant(500, NaN, 3).angleDeg, null);
+  const fake = async (url) => {
+    assert.match(url, /latitude=45\.00000%2C45\.01000&longitude=-110\.00000%2C-110\.00000/);
+    return { ok: true, json: async () => ({ elevation: [1000, 1051] }) };
+  };
+  assert.deepEqual(
+    await fetchElevations(
+      [
+        { lat: 45, lon: -110 },
+        { lat: 45.01, lon: -110 },
+      ],
+      fake,
+    ),
+    [1000, 1051],
+  );
+});

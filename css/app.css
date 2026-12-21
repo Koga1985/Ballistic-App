@@ -352,3 +352,34 @@ tr.sub td { background: var(--sub); }
 #targets > .btn.small { margin-top: 8px; }
 .warn-dot { color: var(--warn); }
 ol.hint { margin: 4px 0 8px 18px; padding: 0; }
+.zones { display: grid; gap: 6px; margin-bottom: 8px; }
+.zone-row { display: grid; grid-template-columns: 5.5em 1fr 1.4fr; gap: 8px; align-items: end; }
+.zone-name { font-weight: 600; padding-bottom: 12px; }
+.guide-table { width: 100%; border-collapse: collapse; font-size: 0.85rem; margin-bottom: 8px; }
+.guide-table th, .guide-table td { text-align: left; padding: 6px 4px; border-bottom: 1px solid var(--line); vertical-align: top; }
+.guide-table td:first-child { white-space: nowrap; }
+.guide ul.hint { margin: 6px 0 0 18px; padding: 0; }
+details.card > summary { cursor: pointer; list-style: none; }
+details.card > summary::-webkit-details-marker { display: none; }
+details.card > summary h2 { display: inline; }
+details.card > summary::before { content: '▸ '; color: var(--muted); }
+details.card[open] > summary::before { content: '▾ '; }
+.seg-end { align-self: end; }
+.ld-chart { width: 100%; height: auto; margin: 6px 0 10px; }
+.ld-line { fill: none; stroke: var(--accent); stroke-width: 2; }
+.ld-dot { fill: var(--accent); }
+.ld-flat { fill: var(--trans); }
+.ld-txt { fill: var(--muted); font-size: 10px; }
+.ld-table tr.ld-node td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
+.ld-table td.ld-best { color: var(--accent); font-weight: 700; }
+.ld-table tr.ld-note td { border-top: none; padding-top: 0; }
+.ld-notes p { margin: 6px 0; }
+.share-qr { background: #fff; border-radius: 8px; padding: 8px; margin: 10px auto; max-width: 320px; }
+.share-qr svg { width: 100%; height: auto; display: block; }
+.share-qr p { color: #333; }
+.map { height: 55vh; min-height: 300px; border-radius: 8px; overflow: hidden; margin: 8px 0; background: var(--bg); }
+.map-facts span b { font-size: 1.05rem; }
+body.night .leaflet-tile-pane { filter: brightness(0.45) sepia(1) hue-rotate(-50deg) saturate(4); }
+.leaflet-container { font: inherit; }
+.map { position: relative; z-index: 0; }
+.leaflet-control-attribution { font-size: 10px; line-height: 1.3; }

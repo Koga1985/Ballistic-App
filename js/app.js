@@ -1,7 +1,10 @@
 import * as store from './store.js';
-import { solve, trueMuzzleVelocity, trueBallisticCoefficient, trackingPercent, applyZeroShift } from './solver.js';
+import { solve, zonesForRange, trueMuzzleVelocity, trueBallisticCoefficient, trackingPercent, applyZeroShift } from './solver.js';
 import { pointBlank, ethicalRange, leadRad } from './hunting.js';
 import { reticleSvg } from './reticle.js';
+import { distanceBearing, slant, compassPoint, fetchElevations } from './geo.js';
+import { encodeGun, decodeGun, shareUrl, gunFileJson, QR_COMFORTABLE, QR_MAX } from './share.js';
+import { analyze as analyzeDev, chartSvg as devChartSvg, groupMoa } from './loaddev.js';
 import { parseChrono, guessUnit, stats as chronoStats, tempSensitivity } from './chrono.js';
 import { airProperties, standardAt } from './atmosphere.js';
 import { getPosition, fetchConditions, relativeWindDeg, degToClock } from './weather.js';
@@ -111,6 +114,7 @@ function computeAt(rangesM, gun, load, shot = state.shot, env = envFromCondition
     coriolis: !!shot.coriolis,
     windBracketsMph: shot.windBracketsMph || bracketSpeedsMph(),
   };
+  if (shot.windZonesOn) s.windZones = zonesForRange(shot.windZones, num(shot.rangeM)) || undefined;
   const res = solve(gun, load, env, s, rangesM);
   const shift = activeShift(gun);
   return shift ? { ...res, rows: applyZeroShift(res.rows, shift), shift } : res;
@@ -160,7 +164,7 @@ const windLabel = (mph) => `${fmt(showWind(mph), S().windUnit === 'm/s' ? 1 : 0)
 
 /** Full-value (90°) crosswind holds for the bracket speeds: pure wind, no spin drift. */
 function fullValueBrackets(rangesM, gun, load, env = envFromConditions()) {
-  const res = computeAt(rangesM, gun, load, { ...state.shot, windMph: 0, windFromDeg: 90, spinDrift: false, coriolis: false }, env);
+  const res = computeAt(rangesM, gun, load, { ...state.shot, windMph: 0, windZonesOn: false, windFromDeg: 90, spinDrift: false, coriolis: false }, env);
   return res.rows.map((r) => r.windBrackets.map((b) => ({ mph: b.mph, rad: Math.abs(b.windRad) })));
 }
 
@@ -215,6 +219,11 @@ function solutionHtml() {
   const minE = num(load.minEnergy);
   if (minV > 0 && row.velocityFps < minV) warn.unshift(`Below this load's minimum velocity (${minV} fps): the bullet may not expand.`);
   if (minE > 0 && row.energyFtLb < minE) warn.unshift(`Below your minimum energy for this load (${minE} ft-lb).`);
+  if (state.shot.windZonesOn && Array.isArray(state.shot.windZones)) {
+    warn.push(
+      `Wind by distance: ${state.shot.windZones.map((z, i) => `${ZONE_NAMES[i].toLowerCase()} ${windLabel(num(z.mph) || 0)} from ${degToClock(num(z.fromDeg) || 0)} o'clock`).join(', ')} (${S().windUnit}). Brackets below are for one wind all the way.`,
+    );
+  }
   if (trackingOf(gun) !== 1) warn.push(`Elevation dial corrected for your turret's ${fmt(trackingOf(gun) * 100, 1)}% tracking.`);
   if (res.shift) warn.push(`Setup "${res.shift.name}" applied (${fmtSigned(res.shift.upIn)} up, ${fmtSigned(res.shift.rightIn)} right at 100 yd).`);
 
@@ -314,7 +323,6 @@ function viewShoot() {
   const c = state.conditions;
   const sh = state.shot;
   const air = safeAir();
-  const clock = degToClock(num(sh.windFromDeg) || 0);
   const az = num(sh.azimuthDeg);
 
   return `${backupBanner()}
@@ -349,18 +357,11 @@ function viewShoot() {
           <button class="btn" data-action="range-step" data-step="50">+50</button>
         </div>
       </label>
+      ${sh.windZonesOn ? windZonesHtml() : windSingleHtml()}
+      <label class="check"><input type="checkbox" data-action="wind-zones" ${sh.windZonesOn ? 'checked' : ''}> Wind changes along the way (near / middle / at target)</label>
+      ${windGuideHtml(!sh.windZonesOn)}
       <div class="grid">
-        <label>Wind ${S().windUnit}<input inputmode="decimal" data-bind="shot.wind" value="${esc(fmtIn(showWind(num(sh.windMph) || 0), 1))}"></label>
-        <label>Wind from (°, 0 = head-on)<input inputmode="decimal" data-bind="shot.windFrom" value="${esc(fmtIn(num(sh.windFromDeg), 0))}"></label>
-      </div>
-      <div class="clock" aria-label="Wind from clock direction">
-        ${[12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
-          .map((h) => `<button class="${h === clock ? 'on' : ''}" style="--a:${h * 30}deg" data-action="wind-clock" data-deg="${(h % 12) * 30}">${h}</button>`)
-          .join('')}
-        <span class="clock-you">YOU<br>↑ target</span>
-      </div>
-      <div class="grid">
-        <label>Shot direction (° true)<div class="inline"><input inputmode="decimal" data-bind="shot.azimuth" value="${esc(fmtIn(az, 0))}"><button class="btn small" data-action="compass">Compass</button></div></label>
+        <label>Shot direction (° true)<div class="inline"><input inputmode="decimal" data-bind="shot.azimuth" value="${esc(fmtIn(az, 0))}"><button class="btn small" data-action="compass">Compass</button><a class="btn small" href="#map">Map</a></div></label>
         <label>Up/down angle (°)<div class="inline"><input inputmode="decimal" data-bind="shot.look" value="${esc(fmtIn(num(sh.lookAngleDeg) || 0, 0))}"><button class="btn small" data-action="level">Level</button></div></label>
       </div>
       <div id="wx">${weatherWindHtml()}</div>
@@ -391,7 +392,79 @@ function viewShoot() {
     </div>
 
     <div class="card solution" id="solution">${solutionHtml()}</div>
+    ${spotCard()}
     ${targetsCard()}`;
+}
+
+function windSingleHtml() {
+  const sh = state.shot;
+  const clock = degToClock(num(sh.windFromDeg) || 0);
+  return `      <div class="grid">
+        <label>Wind ${S().windUnit}<input inputmode="decimal" data-bind="shot.wind" value="${esc(fmtIn(showWind(num(sh.windMph) || 0), 1))}"></label>
+        <label>Wind from (°, 0 = head-on)<input inputmode="decimal" data-bind="shot.windFrom" value="${esc(fmtIn(num(sh.windFromDeg), 0))}"></label>
+      </div>
+      <div class="clock" aria-label="Wind from clock direction">
+        ${[12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+          .map((h) => `<button class="${h === clock ? 'on' : ''}" style="--a:${h * 30}deg" data-action="wind-clock" data-deg="${(h % 12) * 30}">${h}</button>`)
+          .join('')}
+        <span class="clock-you">YOU<br>↑ target</span>
+      </div>`;
+}
+
+// Field cues for wind speed (mph), after the Beaufort scale and common
+// military marksmanship guidance. [low, high, set to, ground cues, mirage]
+const WIND_CUES = [
+  [0, 3, 2, 'Hardly felt. Smoke drifts; grass still.', 'Boils straight up'],
+  [3, 5, 4, 'Felt on your face. Leaves rustle.', 'Leans slightly'],
+  [5, 8, 7, 'Leaves and small twigs keep moving. Light flags stand out.', 'Leans hard, runs'],
+  [8, 12, 10, 'Dust and loose paper lift. Small branches move.', 'Runs almost flat'],
+  [12, 15, 13, 'Small trees sway. Grass lies over.', 'Usually gone'],
+  [15, 20, 18, 'Big branches move; wind whistles. Hard to stay steady.', 'Gone'],
+];
+
+/** Flag method: wind speed (mph) is about the flag's angle from the pole divided by 4. */
+const flagMph = (angleDeg) => Math.min(Math.max(angleDeg, 0), 90) / 4;
+
+function windGuideHtml(withButtons) {
+  return `<details class="mover guide">
+    <summary>Judging the wind</summary>
+    <table class="guide-table"><thead><tr><th>mph</th><th>What you see</th><th>Mirage</th></tr></thead><tbody>
+      ${WIND_CUES.map(
+        ([lo, hi, set, cue, mirage]) => `<tr>
+          <td>${withButtons ? `<button class="btn small" data-action="wind-guide" data-mph="${set}">${lo}–${hi}</button>` : `${lo}–${hi}`}</td>
+          <td>${cue}</td><td>${mirage}</td></tr>`,
+      ).join('')}
+    </tbody></table>
+    <div class="grid">
+      <label>Flag angle from the pole (°)<div class="inline"><input inputmode="decimal" data-flag-angle placeholder="e.g. 40">${withButtons ? '<button class="btn small" data-action="flag-wind">Use</button>' : ''}</div></label>
+      <p class="hint" id="flag-out">Wind ≈ angle ÷ 4 (40° ≈ 10 mph). A flag straight out is 20+ mph.</p>
+    </div>
+    <ul class="hint">
+      <li>Read mirage with the scope focused a little short of the target (about two-thirds of the way), where it tells you most about the wind near the target.</li>
+      <li>Set the clock direction too: wind from 3 or 9 o'clock counts in full, 1, 5, 7 and 11 o'clock about half. The app does that math.</li>
+      <li>Watch for wind changing along the way: trees near you can say something different from grass at the target. Use "Wind changes along the way" then.</li>
+    </ul>
+    ${withButtons ? '<p class="hint">Tap a speed to put it in the wind box.</p>' : ''}
+  </details>`;
+}
+
+const CLOCK_OPTIONS = [12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11].map((h) => [(h % 12) * 30, `${h} o'clock`]);
+const ZONE_NAMES = ['Near you', 'Middle', 'At target'];
+
+function windZonesHtml() {
+  const zones = state.shot.windZones;
+  return `<div class="zones">
+    <p class="hint">Each zone is a third of the way to the target. Wind near you moves the bullet most.</p>
+    ${zones
+      .map(
+        (z, i) => `<div class="zone-row">
+        <span class="zone-name">${ZONE_NAMES[i]}</span>
+        <label>${S().windUnit}<input inputmode="decimal" data-zone-mph="${i}" value="${esc(fmtIn(showWind(num(z.mph) || 0), 1))}"></label>
+        <label>From<select data-zone-from="${i}">${CLOCK_OPTIONS.map(([deg, t]) => `<option value="${deg}" ${Math.round((num(z.fromDeg) || 0) / 30) % 12 === deg / 30 ? 'selected' : ''}>${t}</option>`).join('')}</select></label>
+      </div>`,
+      )
+      .join('')}
+  </div>`;
 }
 
 function weatherWindHtml() {
@@ -444,11 +517,119 @@ function refreshDerived() {
   const card = document.getElementById('card-table');
   if (card) card.innerHTML = cardTable();
   refreshTargets();
+  const so = document.getElementById('spot-out');
+  if (so) so.innerHTML = spotOutHtml();
 }
 
 function refreshTargets() {
   const list = document.getElementById('target-list');
   if (list) list.innerHTML = targetListHtml();
+}
+
+// ---------- spotting corrections ----------
+
+// Where the last shot hit compared with the aim point. Kept while the app
+// is open, not saved.
+const spot = { up: '', upDir: 'high', side: '', sideDir: 'left', units: '' };
+
+function spotCard() {
+  const { gun } = selected();
+  const rtu = gun.optic.reticleUnits || gun.optic.turretUnits;
+  if (!spot.units) spot.units = rtu;
+  const seg = (key, a, b, la, lb) => `<div class="seg">
+      <button class="${spot[key] === a ? 'on' : ''}" data-action="spot-dir" data-key="${key}" data-val="${a}">${la}</button>
+      <button class="${spot[key] === b ? 'on' : ''}" data-action="spot-dir" data-key="${key}" data-val="${b}">${lb}</button>
+    </div>`;
+  return `<details class="card spot" id="spot" ${spot.up || spot.side ? 'open' : ''}>
+    <summary><h2>Missed? Correct from the impact</h2></summary>
+    <p class="hint">Read where the shot hit compared with where you aimed (reticle or spotter), for the shot above.</p>
+    <div class="grid">
+      <label>Units<select data-spot="units">${[[rtu, rtu], ...(rtu === 'MIL' ? [['MOA', 'MOA']] : [['MIL', 'MIL']]), ['in', 'inches']]
+        .map(([v, t]) => `<option value="${v}" ${spot.units === v ? 'selected' : ''}>${t}</option>`)
+        .join('')}</select></label>
+      <span></span>
+      <label>Hit this far<input inputmode="decimal" data-spot="up" value="${esc(spot.up)}" placeholder="0.3"></label>
+      <div class="seg-end">${seg('upDir', 'high', 'low', 'High', 'Low')}</div>
+      <label>And this far<input inputmode="decimal" data-spot="side" value="${esc(spot.side)}" placeholder="0.2"></label>
+      <div class="seg-end">${seg('sideDir', 'left', 'right', 'Left', 'Right')}</div>
+    </div>
+    <div id="spot-out">${spotOutHtml()}</div>
+  </details>`;
+}
+
+/** The miss as angles (+ = high / right), or null. */
+function spotMissRad(rangeM) {
+  const up = num(spot.up) || 0;
+  const side = num(spot.side) || 0;
+  if (!up && !side) return null;
+  const toAngle = (v) => (spot.units === 'in' ? Math.atan2(v * 0.0254, rangeM) : toRad(spot.units, v));
+  return { up: toAngle(up) * (spot.upDir === 'low' ? -1 : 1), right: toAngle(side) * (spot.sideDir === 'left' ? -1 : 1) };
+}
+
+/** Corrected hold, the wind speed that explains the miss, and the shot's row. */
+function spotCorrection() {
+  const { gun, load } = selected();
+  const rangeM = num(state.shot.rangeM);
+  if (!(rangeM > 0)) return null;
+  const miss = spotMissRad(rangeM);
+  if (!miss) return null;
+  const sh = state.shot;
+  const row = computeAt([rangeM], gun, load).rows[0];
+  const calm = computeAt([rangeM], gun, load, { ...sh, windMph: 0, windZonesOn: false }).rows[0];
+  if (!row || !calm) return null;
+  const elevRad = row.elevRad - miss.up;
+  const windRad = row.windRad - miss.right;
+  // Crosswind needed for that wind hold (spin drift and Coriolis stay).
+  const needed = windRad - calm.windRad;
+  let windFix = null;
+  const speed = num(sh.windMph) || 0;
+  const cross = Math.sin(((num(sh.windFromDeg) || 0) * Math.PI) / 180);
+  if (!sh.windZonesOn && row.windPerMphRad > 0) {
+    if (speed > 0 && Math.abs(cross) > 0.3 && Math.sign(needed) === Math.sign(cross)) {
+      windFix = { mph: Math.abs(needed / (row.windPerMphRad * cross)), fromDeg: num(sh.windFromDeg) || 0 };
+    } else {
+      windFix = { mph: Math.abs(needed / row.windPerMphRad), fromDeg: needed >= 0 ? 90 : 270 };
+    }
+  }
+  return { row, elevRad, windRad, windFix, miss };
+}
+
+function spotOutHtml() {
+  const { gun } = selected();
+  if (!gun) return '';
+  let c;
+  try {
+    c = spotCorrection();
+  } catch (e) {
+    return `<p class="bad">${esc(e.message)}</p>`;
+  }
+  if (!c) return '<p class="muted">Enter how far off the shot hit.</p>';
+  const tu = gun.optic.turretUnits;
+  const rtu = gun.optic.reticleUnits || tu;
+  const d = tu === 'MIL' ? 1 : 2;
+  const rd = rtu === 'MIL' ? 1 : 2;
+  const click = num(gun.optic.clickValue) || (tu === 'MIL' ? 0.1 : 0.25);
+  const e = dialElev(gun, c.elevRad);
+  const elevMoveClicks = Math.round((dialElev(gun, c.elevRad) - dialElev(gun, c.row.elevRad)) / click);
+  const w = radTo(rtu, c.windRad);
+  const wf = c.windFix;
+  return `<div class="sol">
+      <div class="big"><div class="lbl">New elevation</div><div class="val">${c.elevRad >= 0 ? 'U' : 'D'} ${fmt(Math.abs(e), d)} <small>${tu}</small></div>
+        <div class="sub">${elevMoveClicks ? `${Math.abs(elevMoveClicks)} clicks ${elevMoveClicks > 0 ? 'more up' : 'down'} from now` : 'no change'}</div></div>
+      <div class="big"><div class="lbl">New wind hold</div><div class="val">${dirLabel(c.windRad, 'R', 'L')} ${fmt(Math.abs(w), rd)} <small>${rtu}</small></div>
+        <div class="sub">was ${dirLabel(c.row.windRad, 'R', 'L')} ${fmt(Math.abs(radTo(rtu, c.row.windRad)), rd)}</div></div>
+    </div>
+    ${
+      wf
+        ? `<p class="hint">That wind hold matches about <b>${windLabel(wf.mph)} ${S().windUnit} from ${degToClock(wf.fromDeg)} o'clock</b>. If the wind is steady, use it for the next targets.</p>`
+        : ''
+    }
+    <p class="hint">One shot can be your own error: correct elevation fully only when you trust the shot, and confirm with a second.</p>
+    <div class="row">
+      ${wf ? '<button class="btn" data-action="spot-use-wind">Use that wind</button>' : ''}
+      <button class="btn" data-action="spot-dope">Save the new elevation to DOPE</button>
+      <button class="btn" data-action="spot-clear">Clear</button>
+    </div>`;
 }
 
 // ---------- saved targets ----------
@@ -760,7 +941,7 @@ function miniCards() {
     const speeds = bracketSpeedsMph().slice(0, size.w < 3 ? 1 : m.layout === 'da' ? 2 : 3);
     const shotFv = { ...state.shot, windBracketsMph: speeds };
     if (m.layout === 'da') {
-      const cols = DA_COLUMNS.map((alt) => computeAt(rangesM, gun, load, { ...state.shot, windMph: 0 }, standardAt(alt)).rows);
+      const cols = DA_COLUMNS.map((alt) => computeAt(rangesM, gun, load, { ...state.shot, windMph: 0, windZonesOn: false }, standardAt(alt)).rows);
       const wind = fullValueBrackets(rangesM, gun, load, standardAt(5000));
       head = [ru(), ...DA_COLUMNS.map((a) => (a ? `${a / 1000}k` : 'DA 0')), ...speeds.map((x) => `W${windLabel(x)}`)];
       rows = ranges.map((r, i) => [
@@ -770,7 +951,7 @@ function miniCards() {
       ]);
       sub = `elev ${tu} by DA · wind ${rtu} full value, ${S().windUnit}`;
     } else {
-      const res = computeAt(rangesM, gun, load, { ...shotFv, windMph: 0 });
+      const res = computeAt(rangesM, gun, load, { ...shotFv, windMph: 0, windZonesOn: false });
       const wind = fullValueBrackets(rangesM, gun, load).map((w) => w.slice(0, speeds.length));
       head = [ru(), `Elev`, ...speeds.map((x) => `W${windLabel(x)}`)];
       rows = ranges.map((r, i) => [
@@ -822,7 +1003,7 @@ function viewGuns() {
         )
         .join('');
       return `<div class="card">
-        <div class="row space"><h2>${esc(store.gunLabel(g))}</h2><div class="row tight"><a class="btn small" href="#log/${g.id}">Log · ${store.roundCount(g)} rds</a><a class="btn small" href="#gun/${g.id}">Edit rifle</a></div></div>
+        <div class="row space"><h2>${esc(store.gunLabel(g))}</h2><div class="row tight"><a class="btn small" href="#log/${g.id}">Log · ${store.roundCount(g)} rds</a><a class="btn small" href="#dev/${g.id}">Load dev</a><a class="btn small" href="#sharegun/${g.id}">Share</a><a class="btn small" href="#gun/${g.id}">Edit rifle</a></div></div>
         <p class="muted">${esc([g.caliber, g.barrelLength && g.barrelLength + '" bbl', g.twist && `1:${g.twist} ${g.twistDir === 'L' ? 'LH' : 'RH'}`, `zero ${g.zeroRange} yd`].filter(Boolean).join(' · '))}<br>
         ${esc([o.name, `${o.turretUnits} turrets, ${o.clickValue}/click`, o.focalPlane, `sight height ${g.sightHeight}"`].filter(Boolean).join(' · '))}</p>
         <ul class="loads">${loads || '<li class="muted">No loads yet.</li>'}</ul>
@@ -1031,6 +1212,420 @@ function validateNumbers(form) {
     }
   }
   return null;
+}
+
+// ---------- load development ----------
+
+const DEV_VARIABLES = [
+  ['charge', 'Powder charge', 'gr'],
+  ['seating', 'Seating depth / jump', 'in'],
+  ['other', 'Something else', ''],
+];
+
+function viewDevList(gunId) {
+  const gun = store.findGun(state, gunId);
+  if (!gun) return '<div class="card">Rifle not found.</div>';
+  const tests = [...gun.loadDev].sort((a, b) => String(b.date).localeCompare(String(a.date)));
+  const today = new Date().toISOString().slice(0, 10);
+  return `<div class="card">
+      <div class="row space"><h2>Load development</h2><a class="btn small" href="#guns">Rifles</a></div>
+      <p class="muted">${esc(store.gunLabel(gun))}. A test is one ladder: the same load with one thing changed in steps, such as the powder charge or the seating depth.</p>
+      ${
+        tests.length
+          ? `<ul class="log-list">${tests
+              .map((t) => {
+                const a = analyzeDev(t);
+                const flat = a.flat ? a.rows.find((r) => r.id === a.flat.middle) : null;
+                return `<li><a href="#dev/${gun.id}/${t.id}"><b>${esc(t.name)}</b></a>
+                  <span class="muted small">${esc(t.date)} · ${t.rows.length} steps${flat ? ` · node near ${esc(flat.value)} ${esc(t.unit)}` : ''}</span></li>`;
+              })
+              .join('')}</ul>`
+          : '<p class="muted">No tests yet.</p>'
+      }
+    </div>
+    <form class="card" data-form="dev-test" data-gun="${gun.id}">
+      <h2>New test</h2>
+      <div class="grid">
+        <label class="full">Name<input name="name" required placeholder="e.g. H4350 ladder, 140 ELD-M"></label>
+        <label>What changes<select name="variable">${DEV_VARIABLES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>
+        <label>Unit<input name="unit" value="gr" placeholder="gr, in, thou"></label>
+        <label>Group distance (yd)<input name="distanceYd" inputmode="decimal" value="100"></label>
+        <label>For load<select name="loadId"><option value="">None</option>${gun.loads.map((l) => `<option value="${l.id}">${esc(store.loadLabel(l))}</option>`).join('')}</select></label>
+        <label>Date<input name="date" type="date" value="${today}"></label>
+      </div>
+      <label class="full">Notes<input name="notes" placeholder="e.g. Hornady brass, CCI BR-2, 0.020 jump"></label>
+      <button class="btn primary" type="submit">Start test</button>
+    </form>`;
+}
+
+let devDraft = null; // speeds pasted or imported for the next step
+
+function viewDevTest(gunId, testId) {
+  const gun = store.findGun(state, gunId);
+  const t = gun?.loadDev.find((x) => x.id === testId);
+  if (!t) return '<div class="card">Test not found.</div>';
+  const a = analyzeDev(t);
+  const unit = t.unit || '';
+  const load = gun.loads.find((l) => l.id === t.loadId);
+  const byId = (id) => a.rows.find((r) => r.id === id);
+  const flatMid = a.flat ? byId(a.flat.middle) : null;
+  const notes = [];
+  if (a.flat) {
+    notes.push(
+      `<b>Flattest stretch:</b> ${esc(byId(a.flat.start).value)}–${esc(byId(a.flat.end).value)} ${esc(unit)}, velocity changes only ${fmt(a.flat.spread, 0)} fps. A likely node: the middle, <b>${esc(flatMid.value)} ${esc(unit)}</b>, gives room either side for lot and temperature changes.`,
+    );
+  } else if (a.rows.filter((r) => Number(r.avg) > 0).length >= 4) {
+    notes.push('No clearly flat stretch yet: velocity climbs evenly. Try finer steps or a wider range.');
+  } else {
+    notes.push('Add at least four steps with velocities to look for a flat stretch (node).');
+  }
+  if (a.bestSd) notes.push(`<b>Lowest SD:</b> ${esc(byId(a.bestSd).value)} ${esc(unit)} (SD ${fmt(byId(a.bestSd).sd, 1)} fps).`);
+  if (a.bestGroup) {
+    const g = byId(a.bestGroup);
+    const moa = groupMoa(g.groupIn, t.distanceYd);
+    notes.push(`<b>Smallest group:</b> ${esc(g.value)} ${esc(unit)} (${fmt(g.groupIn, 2)} in${moa ? `, ${fmt(moa, 2)} MOA` : ''}).`);
+  }
+  notes.push('Three to five shots per step can mislead: confirm the pick with a longer string before you load a batch.');
+  const steps = new Map(a.steps.map((s) => [s.toId, s]));
+  const rows = a.rows
+    .map((r) => {
+      const moa = groupMoa(r.groupIn, t.distanceYd);
+      const st = steps.get(r.id);
+      const inFlat = a.flat && [a.flat.start, a.flat.middle, a.flat.end].includes(r.id);
+      return `<tr class="${inFlat ? 'ld-node' : ''}">
+        <td><b>${esc(r.value)}</b></td>
+        <td>${Number(r.avg) > 0 ? fmt(r.avg, 0) : '–'}</td>
+        <td>${st ? `${st.dv >= 0 ? '+' : ''}${fmt(st.dv, 0)}` : ''}</td>
+        <td class="${r.id === a.bestSd ? 'ld-best' : ''}">${Number.isFinite(Number(r.sd)) && r.sd !== '' && r.sd !== null ? fmt(r.sd, 1) : '–'}</td>
+        <td>${Number.isFinite(Number(r.es)) && r.es !== '' && r.es !== null ? fmt(r.es, 0) : '–'}</td>
+        <td class="${r.id === a.bestGroup ? 'ld-best' : ''}">${Number(r.groupIn) > 0 ? `${fmt(r.groupIn, 2)}"${moa ? `<br><small>${fmt(moa, 2)} MOA</small>` : ''}` : '–'}</td>
+        <td><div class="row tight">
+          ${load && Number(r.avg) > 0 ? `<button class="btn small" data-action="dev-use" data-gun="${gun.id}" data-test="${t.id}" data-row="${r.id}" title="Use as ${esc(store.loadLabel(load))} MV">MV</button>` : ''}
+          <button class="btn small danger" data-action="dev-row-delete" data-gun="${gun.id}" data-test="${t.id}" data-row="${r.id}" aria-label="Delete step">✕</button>
+        </div></td>
+      </tr>${r.notes ? `<tr class="ld-note"><td></td><td colspan="6" class="muted small">${esc(r.notes)}</td></tr>` : ''}`;
+    })
+    .join('');
+  return `<div class="card">
+      <div class="row space"><h2>${esc(t.name)}</h2><a class="btn small" href="#dev/${gun.id}">All tests</a></div>
+      <p class="muted">${esc(store.gunLabel(gun))}${load ? ` · ${esc(store.loadLabel(load))}` : ''} · ${esc(t.date)} · groups at ${esc(t.distanceYd)} yd${t.notes ? ` · ${esc(t.notes)}` : ''}</p>
+      ${devChartSvg(t, a)}
+      ${
+        a.rows.length
+          ? `<div class="table-wrap"><table class="card-table ld-table">
+              <thead><tr><th>${esc(unit || 'Step')}</th><th>Avg fps</th><th>Δ</th><th>SD</th><th>ES</th><th>Group</th><th></th></tr></thead>
+              <tbody>${rows}</tbody></table></div>
+            <div class="ld-notes">${notes.map((n) => `<p>${n}</p>`).join('')}</div>`
+          : '<p class="muted">No steps yet. Shoot each step over the chronograph and/or for a group, then add it below.</p>'
+      }
+    </div>
+    <form class="card" data-form="dev-row" data-gun="${gun.id}" data-test="${t.id}">
+      <h2>Add a step</h2>
+      <div class="grid">
+        <label>${esc(DEV_VARIABLES.find((v) => v[0] === t.variable)?.[1] || 'Value')}${unit ? ` (${esc(unit)})` : ''}<input name="value" inputmode="decimal" required></label>
+        <label>Group (in, center to center)<input name="groupIn" inputmode="decimal"></label>
+      </div>
+      <label class="btn">Import chronograph file (CSV)<input type="file" accept=".csv,.txt,text/csv,text/plain" data-action="dev-file" hidden></label>
+      <p class="hint">Or type / paste this step's speeds (fps), one per line. No chronograph? Leave it blank and enter just the group.</p>
+      <textarea name="paste" rows="3" data-dev-paste placeholder="2701&#10;2695&#10;2704"></textarea>
+      <div id="dev-preview">${devPreview()}</div>
+      <label class="full">Notes<input name="notes" placeholder="e.g. flyer, pressure signs, sticky bolt"></label>
+      <div class="row">
+        <button class="btn primary" type="submit">Add step</button>
+        <button class="btn danger" type="button" data-action="dev-delete" data-gun="${gun.id}" data-test="${t.id}">Delete test</button>
+      </div>
+    </form>`;
+}
+
+function devPreview() {
+  const v = devDraft?.velocities || [];
+  if (!v.length) return '';
+  const st = chronoStats(v);
+  return `<p class="hint">${st.n} shots · avg ${fmt(st.avg, 0)} · SD ${fmt(st.sd, 1)} · ES ${fmt(st.es, 0)} fps</p>`;
+}
+
+// ---------- map ranging ----------
+
+const LAYERS = {
+  topo: {
+    name: 'Topo',
+    url: 'https://{s}.tile.opentopomap.org/{z}/{x}/{y}.png',
+    opts: {
+      subdomains: 'abc',
+      maxZoom: 17,
+      attribution:
+        'Map data © <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors, SRTM · Style © <a href="https://opentopomap.org">OpenTopoMap</a> (CC-BY-SA)',
+    },
+  },
+  street: {
+    name: 'Street',
+    url: 'https://tile.openstreetmap.org/{z}/{x}/{y}.png',
+    opts: { maxZoom: 19, attribution: '© <a href="https://www.openstreetmap.org/copyright">OpenStreetMap</a> contributors' },
+  },
+};
+
+let leafletMap = null;
+let mapLayers = {};
+const elevCache = new Map(); // "lat,lon" -> metres
+let mapCalc = null; // last result: { horizontalM, bearingDeg, rangeM, angleDeg, riseM }
+
+function viewMap() {
+  const m = state.map;
+  const seg = (key, val, label) => `<button class="${m[key] === val ? 'on' : ''}" data-action="map-set" data-key="${key}" data-val="${val}">${label}</button>`;
+  return `<div class="card map-card">
+      <div class="row space"><h2>Map ranging</h2><a class="btn small" href="#shoot">Shoot</a></div>
+      <div id="map" class="map"><p class="muted">Loading the map…</p></div>
+      <div class="grid">
+        <label>Tap the map to set<div class="seg">${seg('tapSets', 'target', 'Target')}${seg('tapSets', 'me', 'My position')}</div></label>
+        <label>Map<div class="seg">${seg('layer', 'topo', 'Topo')}${seg('layer', 'street', 'Street')}</div></label>
+      </div>
+      <button class="btn" data-action="map-gps">Put me at my GPS position</button>
+      <div id="map-out">${mapOutHtml()}</div>
+      <p class="hint">Map areas you have looked at stay available offline. Angles come from a 90 m terrain model, so they can be a degree or two off on steep or broken ground: check with the Level when you're there.</p>
+    </div>`;
+}
+
+async function initMap() {
+  const el = document.getElementById('map');
+  try {
+    await loadScript('vendor/leaflet/leaflet.js');
+  } catch {
+    el.innerHTML = '<p class="bad">The map needs signal the first time it opens.</p>';
+    return;
+  }
+  const L = globalThis.L;
+  el.innerHTML = '';
+  const m = state.map;
+  const start = m.view || (m.me ? { lat: m.me.lat, lon: m.me.lon, zoom: 15 } : null);
+  leafletMap = L.map(el, { zoomControl: true, attributionControl: true });
+  mapLayers = Object.fromEntries(Object.entries(LAYERS).map(([k, v]) => [k, L.tileLayer(v.url, { ...v.opts, crossOrigin: true })]));
+  (mapLayers[m.layer] || mapLayers.topo).addTo(leafletMap);
+  if (start) leafletMap.setView([start.lat, start.lon], start.zoom || 15);
+  else leafletMap.setView([39.5, -98.35], 4); // the whole US until there is a position
+  leafletMap.on('moveend', () => {
+    const c = leafletMap.getCenter();
+    state.map.view = { lat: c.lat, lon: c.lng, zoom: leafletMap.getZoom() };
+    persist();
+  });
+  leafletMap.on('click', (e) => {
+    const p = { lat: e.latlng.lat, lon: e.latlng.lng };
+    state.map[state.map.tapSets === 'me' ? 'me' : 'target'] = p;
+    if (state.map.tapSets === 'me') setMapMode('tapSets', 'target'); // then tap the target
+    persist();
+    drawMap();
+  });
+  drawMap();
+  if (!m.view && !m.me) locateMe(false);
+}
+
+function setMapMode(key, val) {
+  state.map[key] = val;
+  for (const b of document.querySelectorAll(`[data-action="map-set"][data-key="${key}"]`)) b.classList.toggle('on', b.dataset.val === val);
+}
+
+let mapShapes = [];
+function drawMap() {
+  const L = globalThis.L;
+  if (!leafletMap || !L) return;
+  for (const s of mapShapes) s.remove();
+  mapShapes = [];
+  const { me, target } = state.map;
+  const stage = store.stageTargets(state, state.targetStage || '').filter((t) => Number.isFinite(t.lat) && Number.isFinite(t.lon));
+  for (const t of stage) {
+    const c = L.circleMarker([t.lat, t.lon], { radius: 6, color: '#f0a020', weight: 2, fillOpacity: 0.5 }).bindTooltip(t.name).addTo(leafletMap);
+    c.on('click', (e) => {
+      L.DomEvent.stopPropagation(e);
+      state.map.target = { lat: t.lat, lon: t.lon };
+      persist();
+      drawMap();
+    });
+    mapShapes.push(c);
+  }
+  if (me) mapShapes.push(L.circleMarker([me.lat, me.lon], { radius: 8, color: '#3b82f6', weight: 3, fillOpacity: 0.8 }).bindTooltip('You').addTo(leafletMap));
+  if (target)
+    mapShapes.push(
+      L.circleMarker([target.lat, target.lon], { radius: 8, color: '#ff3b30', weight: 3, fillOpacity: 0.8 }).bindTooltip('Target').addTo(leafletMap),
+    );
+  if (me && target)
+    mapShapes.push(
+      L.polyline(
+        [
+          [me.lat, me.lon],
+          [target.lat, target.lon],
+        ],
+        { color: '#ff3b30', weight: 2, dashArray: '6 6' },
+      ).addTo(leafletMap),
+    );
+  updateMapCalc();
+}
+
+async function updateMapCalc() {
+  const { me, target } = state.map;
+  const out = () => {
+    const el = document.getElementById('map-out');
+    if (el) el.innerHTML = mapOutHtml();
+  };
+  if (!me || !target) {
+    mapCalc = null;
+    out();
+    return;
+  }
+  const db = distanceBearing(me, target);
+  mapCalc = { horizontalM: db.distanceM, bearingDeg: db.bearingDeg, rangeM: db.distanceM, angleDeg: null, riseM: null, pending: true };
+  out();
+  const key = (p) => `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;
+  try {
+    const need = [me, target].filter((p) => !elevCache.has(key(p)));
+    if (need.length) {
+      const hs = await fetchElevations(need);
+      need.forEach((p, i) => elevCache.set(key(p), hs[i]));
+    }
+    // Still the same points?
+    if (state.map.me !== me || state.map.target !== target) return;
+    const sl = slant(db.distanceM, elevCache.get(key(me)), elevCache.get(key(target)));
+    mapCalc = { ...mapCalc, ...sl, pending: false };
+  } catch {
+    mapCalc = { ...mapCalc, pending: false, noElevation: true };
+  }
+  out();
+}
+
+function mapOutHtml() {
+  const { me, target } = state.map;
+  if (!me) return '<p class="muted">Set your position: GPS, or choose "My position" and tap the map.</p>';
+  if (!target) return '<p class="muted">Now tap the target on the map.</p>';
+  if (!mapCalc) return '';
+  const c = mapCalc;
+  const angle =
+    c.angleDeg === null
+      ? c.pending
+        ? 'getting terrain heights…'
+        : c.noElevation
+          ? 'unknown (no signal for terrain heights): flat assumed'
+          : '–'
+      : `${c.angleDeg > 0 ? '+' : ''}${fmt(c.angleDeg, 1)}° (target ${fmt(Math.abs(c.riseM) * (ru() === 'm' ? 1 : 3.28084), 0)} ${ru() === 'm' ? 'm' : 'ft'} ${c.riseM >= 0 ? 'higher' : 'lower'})`;
+  const stages = store.targetStages(state).filter(Boolean);
+  return `<div class="facts map-facts">
+      <span>Range <b>${fmt(mToRange(c.rangeM, ru()), 0)} ${ru()}</b>${c.angleDeg !== null ? ` line of sight (${fmt(mToRange(c.horizontalM, ru()), 0)} flat)` : ''}</span>
+      <span>Direction <b>${fmt(c.bearingDeg, 0)}° ${compassPoint(c.bearingDeg)}</b> (true)</span>
+      <span>Angle <b>${angle}</b></span>
+    </div>
+    <div class="row"><button class="btn primary" data-action="map-use" ${c.pending ? 'disabled' : ''}>Use for this shot</button></div>
+    <div class="grid">
+      <label>Target name<input data-map-name placeholder="e.g. Saddle buck"></label>
+      <label>Stage / spot<input data-map-stage list="map-stages" value="${esc(state.targetStage || '')}"></label>
+    </div>
+    <datalist id="map-stages">${stages.map((x) => `<option value="${esc(x)}">`).join('')}</datalist>
+    <button class="btn" data-action="map-save" ${c.pending ? 'disabled' : ''}>Save as target</button>`;
+}
+
+async function locateMe(announce = true) {
+  try {
+    const pos = await getPosition();
+    state.map.me = { lat: pos.latitude, lon: pos.longitude };
+    state.conditions.latitude = Number(pos.latitude.toFixed(4));
+    persist();
+    if (leafletMap) {
+      leafletMap.setView([pos.latitude, pos.longitude], Math.max(leafletMap.getZoom(), 15));
+      drawMap();
+    }
+    if (announce) toast('You are on the map. Now tap the target.');
+  } catch (err) {
+    if (announce) toast(err.message, true);
+  }
+}
+
+// ---------- sharing a rifle ----------
+
+const shareOpts = { includeDope: false };
+let currentShare = null; // { gun, url }
+let incomingGun = null;
+
+function loadScript(src) {
+  loadScript.cache = loadScript.cache || {};
+  if (!loadScript.cache[src]) {
+    loadScript.cache[src] = new Promise((resolve, reject) => {
+      const el = document.createElement('script');
+      el.src = src;
+      el.onload = resolve;
+      el.onerror = () => {
+        delete loadScript.cache[src];
+        reject(new Error(`Could not load ${src}.`));
+      };
+      document.head.appendChild(el);
+    });
+  }
+  return loadScript.cache[src];
+}
+
+function viewShareGun(gunId) {
+  const gun = store.findGun(state, gunId);
+  if (!gun) return '<div class="card">Rifle not found.</div>';
+  const dope = gun.loads.reduce((n, l) => n + l.dope.length, 0);
+  return `<div class="card">
+      <div class="row space"><h2>Share ${esc(store.gunLabel(gun))}</h2><a class="btn small" href="#guns">Rifles</a></div>
+      <p class="muted">Sends the rifle, scope, setups and its ${gun.loads.length} load${gun.loads.length === 1 ? '' : 's'}. Not your log, load tests or chronograph sessions.</p>
+      <label class="check"><input type="checkbox" data-action="share-dope" ${shareOpts.includeDope ? 'checked' : ''} ${dope ? '' : 'disabled'}> Include DOPE (${dope} entries)</label>
+      <div id="share-qr" class="share-qr"><p class="muted">Making the code…</p></div>
+      <div class="row">
+        <button class="btn primary" data-action="share-link">Send link</button>
+        <button class="btn" data-action="share-copy">Copy link</button>
+        <button class="btn" data-action="share-file">Send as file</button>
+      </div>
+      <ul class="hint">
+        <li><b>QR code:</b> your friend points their phone camera at it and opens the link, then taps Add.</li>
+        <li><b>Link:</b> send it by text or email. The rifle data is inside the link itself; nothing goes through a server.</li>
+        <li><b>File:</b> they open the app, Settings → Restore from file → Merge. Best for an iPhone with the app on the home screen.</li>
+        <li>Their DOPE won't match yours unless the rifles are the same: it's a starting point.</li>
+      </ul>
+    </div>`;
+}
+
+async function renderShareCode(gunId) {
+  const gun = store.findGun(state, gunId);
+  const box = document.getElementById('share-qr');
+  if (!gun || !box) return;
+  try {
+    const code = await encodeGun(gun, shareOpts);
+    const url = shareUrl(location.origin + location.pathname, code);
+    currentShare = { gun, url };
+    if (url.length > QR_MAX) {
+      box.innerHTML = `<p class="warn">Too much for a QR code (${url.length} characters)${shareOpts.includeDope ? ': leave out the DOPE, or' : ':'} send it as a link or file.</p>`;
+      return;
+    }
+    await loadScript('vendor/qrcode.js');
+    const qr = globalThis.qrcode(0, 'L');
+    qr.addData(url, 'Byte');
+    qr.make();
+    box.innerHTML = `${qr.createSvgTag({ cellSize: 4, margin: 4, scalable: true, alt: 'QR code for the shared rifle' })}
+      ${url.length > QR_COMFORTABLE ? '<p class="hint">A big code: hold steady and close. Leaving out the DOPE makes it easier to scan.</p>' : ''}`;
+  } catch (e) {
+    box.innerHTML = `<p class="bad">${esc(e.message)}</p>`;
+  }
+}
+
+async function renderIncoming(code) {
+  const box = document.getElementById('incoming');
+  if (!box) return;
+  try {
+    incomingGun = await decodeGun(code);
+  } catch (e) {
+    incomingGun = null;
+    box.innerHTML = `<h2>Shared rifle</h2><p class="bad">${esc(e.message)}</p><a class="btn" href="#guns">Rifles</a>`;
+    return;
+  }
+  const g = incomingGun;
+  const mine = store.findGun(state, g.id);
+  const dope = g.loads.reduce((n, l) => n + (l.dope?.length || 0), 0);
+  box.innerHTML = `<h2>Shared rifle</h2>
+    <p><b>${esc(store.gunLabel(g))}</b>${g.caliber ? ` · ${esc(g.caliber)}` : ''}${g.optic?.name ? ` · ${esc(g.optic.name)}` : ''}</p>
+    <ul class="log-list">${g.loads.map((l) => `<li>${esc(store.loadLabel(l))} <span class="muted small">${esc(l.dragModel || '')} ${esc(l.bc ?? '')} · ${esc(l.muzzleVelocity ?? '')} fps · ${l.dope?.length || 0} DOPE</span></li>`).join('')}</ul>
+    <p class="hint">${
+      mine
+        ? "You already have this rifle: adding keeps yours as it is and adds only the loads and DOPE you don't have."
+        : `Adds a rifle with ${g.loads.length} load${g.loads.length === 1 ? '' : 's'}${dope ? ` and ${dope} DOPE ${dope === 1 ? 'entry' : 'entries'}` : ''}. Check the sight height, zero and muzzle velocity against your own rifle before you trust it.`
+    }</p>
+    <div class="row"><button class="btn primary" data-action="share-add">Add to my rifles</button><a class="btn" href="#guns">Cancel</a></div>`;
 }
 
 // ---------- rifle log ----------
@@ -1460,6 +2055,22 @@ function route() {
     case 'settings':
       html = viewSettings();
       break;
+    case 'dev':
+      html = b ? viewDevTest(a, b) : viewDevList(a);
+      tab = 'guns';
+      break;
+    case 'map':
+      html = viewMap();
+      tab = 'shoot';
+      break;
+    case 'sharegun':
+      html = viewShareGun(a);
+      tab = 'guns';
+      break;
+    case 'share':
+      html = '<div class="card" id="incoming"><p class="muted">Reading the shared rifle…</p></div>';
+      tab = 'guns';
+      break;
     default:
       tab = 'shoot';
       html = viewShoot();
@@ -1468,6 +2079,9 @@ function route() {
   document.body.classList.toggle('printing-minicard', name === 'minicard');
   route.last = name;
   app.innerHTML = html;
+  if (name === 'sharegun') renderShareCode(a);
+  if (name === 'map') initMap();
+  if (name === 'share') renderIncoming(hash.slice('share/'.length));
   for (const t of tabs.querySelectorAll('a')) t.classList.toggle('on', t.dataset.tab === tab);
   persist();
 }
@@ -1482,12 +2096,35 @@ function rerender() {
 
 app.addEventListener('input', (e) => {
   const el = e.target;
+  if (el.hasAttribute('data-dev-paste')) {
+    devDraft = { velocities: parseChrono(el.value).velocities.filter((x) => x > 0) };
+    document.getElementById('dev-preview').innerHTML = devPreview();
+    return;
+  }
   if (el.hasAttribute('data-chrono-paste')) {
     updateChronoDraft(el.value);
     return;
   }
   if (el.hasAttribute('data-lib-search')) {
     document.getElementById('lib-results').innerHTML = libResultsHtml(el.value);
+    return;
+  }
+  if (el.dataset.spot === 'up' || el.dataset.spot === 'side') {
+    spot[el.dataset.spot] = el.value.trim();
+    document.getElementById('spot-out').innerHTML = spotOutHtml();
+    return;
+  }
+  if (el.hasAttribute('data-flag-angle')) {
+    const n = num(el.value.trim());
+    const out = document.getElementById('flag-out');
+    if (out) out.textContent = Number.isFinite(n) ? `About ${fmt(flagMph(n), 0)} mph.` : 'Wind ≈ angle ÷ 4 (40° ≈ 10 mph). A flag straight out is 20+ mph.';
+    return;
+  }
+  if (el.hasAttribute('data-zone-mph')) {
+    const n = num(el.value.trim());
+    state.shot.windZones[Number(el.dataset.zoneMph)].mph = Number.isFinite(n) && n >= 0 ? readWind(n) : 0;
+    persist();
+    refreshDerived();
     return;
   }
   if (el.dataset.minicard && el.tagName === 'INPUT') {
@@ -1570,6 +2207,33 @@ app.addEventListener('change', async (e) => {
     rerender();
     return;
   }
+  if (el.dataset.spot === 'units') {
+    spot.units = el.value;
+    document.getElementById('spot-out').innerHTML = spotOutHtml();
+    return;
+  }
+  if (el.dataset.action === 'share-dope') {
+    shareOpts.includeDope = el.checked;
+    const m = location.hash.match(/^#sharegun\/(.+)$/);
+    if (m) renderShareCode(m[1]);
+    return;
+  }
+  if (el.dataset.action === 'wind-zones') {
+    const sh = state.shot;
+    sh.windZonesOn = el.checked;
+    if (el.checked && !(Array.isArray(sh.windZones) && sh.windZones.length === 3)) {
+      sh.windZones = [0, 1, 2].map(() => ({ mph: num(sh.windMph) || 0, fromDeg: num(sh.windFromDeg) || 0 }));
+    }
+    persist();
+    rerender();
+    return;
+  }
+  if (el.hasAttribute('data-zone-from')) {
+    state.shot.windZones[Number(el.dataset.zoneFrom)].fromDeg = Number(el.value);
+    persist();
+    refreshDerived();
+    return;
+  }
   if (el.dataset.action === 'select-stage') {
     state.targetStage = el.value;
     persist();
@@ -1584,6 +2248,19 @@ app.addEventListener('change', async (e) => {
   }
   if (el.hasAttribute('data-chrono-unit')) {
     if (chronoDraft) updateChronoDraft(chronoDraft.raw, el.value);
+    return;
+  }
+  if (el.dataset.action === 'dev-file' && el.files?.[0]) {
+    const text = await el.files[0].text();
+    el.value = '';
+    const parsed = parseChrono(text);
+    const metric = (parsed.unit || guessUnit(parsed.velocities)) === 'm/s';
+    const fps = parsed.velocities.map((x) => (metric ? x / 0.3048 : x));
+    devDraft = { velocities: fps };
+    const ta = document.querySelector('[data-dev-paste]');
+    if (ta) ta.value = fps.map((x) => fmtIn(x, 1)).join('\n');
+    document.getElementById('dev-preview').innerHTML = devPreview();
+    if (!fps.length) toast('No speeds found in that file.', true);
     return;
   }
   if (el.dataset.action === 'chrono-file' && el.files?.[0]) {
@@ -1674,6 +2351,138 @@ app.addEventListener('click', async (e) => {
     }
     case 'chrono-use':
     case 'chrono-use-ts':
+    case 'map-set':
+      setMapMode(btn.dataset.key, btn.dataset.val);
+      if (btn.dataset.key === 'layer' && leafletMap) {
+        for (const l of Object.values(mapLayers)) l.remove();
+        mapLayers[btn.dataset.val].addTo(leafletMap);
+      }
+      persist();
+      break;
+    case 'map-gps':
+      await locateMe(true);
+      break;
+    case 'map-use': {
+      if (!mapCalc) break;
+      sh.rangeM = mapCalc.rangeM;
+      sh.lookAngleDeg = mapCalc.angleDeg === null ? 0 : Math.round(mapCalc.angleDeg * 2) / 2;
+      sh.azimuthDeg = Math.round(mapCalc.bearingDeg);
+      sh.targetId = null;
+      if (!Number.isFinite(num(state.conditions.latitude)) && state.map.me) state.conditions.latitude = Number(state.map.me.lat.toFixed(4));
+      persist();
+      location.hash = '#shoot';
+      toast(`Range ${fmt(mToRange(sh.rangeM, ru()), 0)} ${ru()}, angle ${sh.lookAngleDeg}°, direction ${sh.azimuthDeg}°.`);
+      break;
+    }
+    case 'map-save': {
+      if (!mapCalc) break;
+      const stage = (document.querySelector('[data-map-stage]')?.value || '').trim();
+      const name = (document.querySelector('[data-map-name]')?.value || '').trim() || `T${store.stageTargets(state, stage).length + 1}`;
+      const { me, target } = state.map;
+      state.targets.push({
+        id: store.newId(),
+        stage,
+        name,
+        rangeM: mapCalc.rangeM,
+        lookAngleDeg: mapCalc.angleDeg === null ? 0 : Math.round(mapCalc.angleDeg * 2) / 2,
+        azimuthDeg: Math.round(mapCalc.bearingDeg),
+        lat: target.lat,
+        lon: target.lon,
+        fromLat: me.lat,
+        fromLon: me.lon,
+        notes: '',
+      });
+      state.targetStage = stage;
+      persist();
+      toast(`Saved ${name}${stage ? ` in ${stage}` : ''}. It's on the Shoot tab.`);
+      drawMap();
+      break;
+    }
+    case 'share-link':
+    case 'share-copy': {
+      if (!currentShare) break;
+      const title = `${store.gunLabel(currentShare.gun)} for Ballistic App`;
+      if (a === 'share-link' && navigator.share) {
+        try {
+          await navigator.share({ title, text: title, url: currentShare.url });
+        } catch {
+          /* cancelled */
+        }
+        break;
+      }
+      try {
+        await navigator.clipboard.writeText(currentShare.url);
+        toast('Link copied.');
+      } catch {
+        toast('Could not copy here. Use Send as file instead.', true);
+      }
+      break;
+    }
+    case 'share-file': {
+      const m = location.hash.match(/^#sharegun\/(.+)$/);
+      const gun = m && store.findGun(state, m[1]);
+      if (!gun) break;
+      const name = `${
+        store
+          .gunLabel(gun)
+          .replace(/[^A-Za-z0-9 ._-]+/g, '')
+          .trim()
+          .replace(/\s+/g, '-') || 'rifle'
+      }.json`;
+      const json = gunFileJson(gun, shareOpts);
+      const file = new File([json], name, { type: 'application/json' });
+      if (navigator.canShare?.({ files: [file] })) {
+        try {
+          await navigator.share({ files: [file], title: store.gunLabel(gun) });
+        } catch {
+          /* cancelled */
+        }
+      } else download(name, json, 'application/json');
+      break;
+    }
+    case 'share-add': {
+      if (!incomingGun) break;
+      const incoming = store.normalize({ guns: [incomingGun] });
+      store.snapshot(state, 'Before adding a shared rifle');
+      const existed = !!store.findGun(state, incoming.guns[0].id);
+      const { state: merged, added } = store.mergeInto(state, incoming);
+      state = merged;
+      state.selection = { gunId: incoming.guns[0].id, loadId: incoming.guns[0].loads[0]?.id || null };
+      incomingGun = null;
+      persist();
+      toast(existed ? `Added ${added.loads} loads and ${added.dope} DOPE entries.` : `Added ${store.gunLabel(incoming.guns[0])}.`);
+      location.hash = '#guns';
+      break;
+    }
+    case 'dev-row-delete':
+    case 'dev-delete':
+    case 'dev-use': {
+      const gun = store.findGun(state, btn.dataset.gun);
+      const t = gun?.loadDev.find((x) => x.id === btn.dataset.test);
+      if (!t) break;
+      if (a === 'dev-delete') {
+        if (!confirm(`Delete the test "${t.name}" and its ${t.rows.length} steps?`)) break;
+        store.snapshot(state, `Before deleting load test ${t.name}`);
+        gun.loadDev = gun.loadDev.filter((x) => x.id !== t.id);
+        persist();
+        location.hash = `#dev/${gun.id}`;
+        break;
+      }
+      const r = t.rows.find((x) => x.id === btn.dataset.row);
+      if (a === 'dev-row-delete') {
+        if (!confirm(`Delete step ${r.value}?`)) break;
+        t.rows = t.rows.filter((x) => x.id !== r.id);
+      } else {
+        const l = gun.loads.find((x) => x.id === t.loadId);
+        if (!l || !confirm(`Set ${store.loadLabel(l)} muzzle velocity to ${Math.round(r.avg)} fps (step ${r.value} ${t.unit})?`)) break;
+        store.snapshot(state, `Before setting MV from load test (${l.muzzleVelocity} fps)`);
+        l.muzzleVelocity = Math.round(r.avg);
+        toast(`Muzzle velocity ${l.muzzleVelocity} fps. Note the charge in the load's notes.`);
+      }
+      persist();
+      rerender();
+      break;
+    }
     case 'chrono-delete': {
       const l = store.findLoad(state, btn.dataset.gun, btn.dataset.load);
       if (a === 'chrono-delete') {
@@ -1847,6 +2656,65 @@ app.addEventListener('click', async (e) => {
       rerender();
       break;
     }
+    case 'spot-dir':
+      spot[btn.dataset.key] = btn.dataset.val;
+      for (const b of btn.parentElement.children) b.classList.toggle('on', b === btn);
+      document.getElementById('spot-out').innerHTML = spotOutHtml();
+      break;
+    case 'spot-clear':
+      spot.up = '';
+      spot.side = '';
+      rerender();
+      break;
+    case 'spot-use-wind': {
+      const c = spotCorrection();
+      if (!c?.windFix) break;
+      sh.windMph = Math.round(c.windFix.mph * 2) / 2;
+      sh.windFromDeg = c.windFix.fromDeg;
+      spot.up = '';
+      spot.side = '';
+      persist();
+      rerender();
+      toast(`Wind set to ${windLabel(sh.windMph)} ${S().windUnit} from ${degToClock(sh.windFromDeg)} o'clock.`);
+      break;
+    }
+    case 'spot-dope': {
+      const { gun, load } = selected();
+      const c = spotCorrection();
+      if (!c) break;
+      const tu = gun.optic.turretUnits;
+      const d = tu === 'MIL' ? 1 : 2;
+      const w = radTo(tu, c.windRad);
+      pendingDope = {
+        range: fmtIn(mToRange(num(sh.rangeM), ru()), 0),
+        elev: fmtIn(dialElev(gun, c.elevRad), d),
+        wind: Math.abs(w) > 0.0001 ? `${dirLabel(c.windRad, 'R', 'L')} ${fmtIn(Math.abs(w), d)}` : '',
+        notes: 'Corrected from a spotted miss',
+      };
+      spot.up = '';
+      spot.side = '';
+      location.hash = `#dope/${gun.id}/${load.id}`;
+      toast('Check the entry, then save. Confirm it with another hit.');
+      break;
+    }
+    case 'wind-guide':
+      sh.windMph = Number(btn.dataset.mph);
+      persist();
+      rerender();
+      toast(`Wind set to ${windLabel(sh.windMph)} ${S().windUnit}. Set the clock direction too.`);
+      break;
+    case 'flag-wind': {
+      const n = num(document.querySelector('[data-flag-angle]')?.value.trim());
+      if (!Number.isFinite(n)) {
+        toast('Enter the flag angle first.', true);
+        break;
+      }
+      sh.windMph = Math.round(flagMph(n));
+      persist();
+      rerender();
+      toast(`Wind set to ${windLabel(sh.windMph)} ${S().windUnit}.`);
+      break;
+    }
     case 'targets-edit':
       editingTargets = !editingTargets;
       rerender();
@@ -2016,6 +2884,54 @@ app.addEventListener('submit', (e) => {
     persist();
     toast('Logged.');
     rerender();
+  } else if (kind === 'dev-test') {
+    const gun = store.findGun(state, form.dataset.gun);
+    const fd = new FormData(form);
+    const t = {
+      id: store.newId(),
+      name: String(fd.get('name') || '').trim() || 'Test',
+      date: fd.get('date') || new Date().toISOString().slice(0, 10),
+      variable: fd.get('variable'),
+      unit: String(fd.get('unit') || '').trim(),
+      distanceYd: num(fd.get('distanceYd')) || 100,
+      loadId: fd.get('loadId') || null,
+      notes: String(fd.get('notes') || '').trim(),
+      rows: [],
+    };
+    gun.loadDev.push(t);
+    persist();
+    location.hash = `#dev/${gun.id}/${t.id}`;
+  } else if (kind === 'dev-row') {
+    const gun = store.findGun(state, form.dataset.gun);
+    const t = gun.loadDev.find((x) => x.id === form.dataset.test);
+    const fd = new FormData(form);
+    const value = num(fd.get('value'));
+    const v = parseChrono(String(fd.get('paste') || '')).velocities.filter((x) => x > 0);
+    const st = v.length ? chronoStats(v) : null;
+    const groupIn = num(fd.get('groupIn'));
+    if (!Number.isFinite(value)) {
+      toast('Enter the value for this step.', true);
+      return;
+    }
+    if (!st && !(groupIn > 0)) {
+      toast('Enter speeds, a group size, or both.', true);
+      return;
+    }
+    t.rows.push({
+      id: store.newId(),
+      value,
+      n: st ? st.n : 0,
+      avg: st ? Number(st.avg.toFixed(1)) : null,
+      sd: st && st.n >= 2 ? Number(st.sd.toFixed(1)) : null,
+      es: st ? Number(st.es.toFixed(1)) : null,
+      velocities: v.map((x) => Number(x.toFixed(1))),
+      groupIn: groupIn > 0 ? groupIn : null,
+      notes: String(fd.get('notes') || '').trim(),
+    });
+    devDraft = null;
+    persist();
+    toast('Step added.');
+    rerender();
   } else if (kind === 'chrono') {
     const load = store.findLoad(state, form.dataset.gun, form.dataset.load);
     const fd = new FormData(form);
@@ -2054,7 +2970,7 @@ app.addEventListener('submit', (e) => {
     const tu = gun.optic.turretUnits;
     let calcElev = '';
     try {
-      const row = computeAt([rangeM], gun, load, { ...state.shot, windMph: 0 }).rows[0];
+      const row = computeAt([rangeM], gun, load, { ...state.shot, windMph: 0, windZonesOn: false }).rows[0];
       if (row) calcElev = Number(dialElev(gun, row.elevRad).toFixed(2));
     } catch {
       /* the entry is still worth keeping */

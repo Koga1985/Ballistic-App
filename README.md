@@ -18,6 +18,24 @@ screen like an app, works offline, and keeps everything on the phone.
   truing history and can undo the last change. **Turret tracking** from a
   tall-target test (calculator on the rifle screen) corrects every dial
   value for a scope that moves more or less than it says.
+- **Spotting corrections:** enter where a miss hit (MIL, MOA or inches,
+  high/low, left/right) to get the corrected dial and wind hold, the wind
+  speed that explains the miss (one tap to use it), and a prefilled DOPE
+  entry.
+- **Wind by distance:** separate wind near you, in the middle and at the
+  target, each a third of the way.
+- **Judging the wind:** field cues (smoke, leaves, trees, mirage) and the
+  flag-angle rule, with one tap to set the speed.
+- **Map ranging:** your GPS position and a tap on the target give the
+  line-of-sight range, true direction and up/down angle (terrain heights
+  from Open-Meteo's 90 m model). Use it for the shot or save it as a
+  target. Topo or street maps; areas you have viewed work offline.
+- **Load development:** ladder and seating-depth tests per rifle: speeds
+  (paste or chronograph file) and group size per step, a velocity chart,
+  the flattest stretch (likely node), lowest SD and smallest group.
+- **Share a rifle:** a QR code or link carrying the rifle, scope and
+  loads (and DOPE if you choose) straight to a friend's app, or a small
+  file. Nothing goes through a server.
 - **Saved targets:** save the range, angle and direction of each target,
   grouped by match stage or hunting spot. The Shoot tab lists them with
   each one's dial and wind hold; tap one to load it.
@@ -166,3 +184,10 @@ in `tests/solver.test.js`.
 
 When you change any file the service worker caches, bump `VERSION` in
 `sw.js` so installed copies pick up the update.
+
+## Third-party code
+
+`vendor/` holds Leaflet 1.9.4 (BSD 2-Clause) for the map and QR Code
+Generator 1.4.4 by Kazuhiko Arase (MIT) for share codes; see
+`vendor/README.md`. Map tiles: © OpenStreetMap contributors, OpenTopoMap
+(CC-BY-SA).

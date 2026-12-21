@@ -49,6 +49,8 @@ export function millerStability({ weight, diameter, length, twist, mvFps, tempF,
  * @param p.air          { density, speedOfSound }
  * @param p.lookAngle    radians (+ uphill)
  * @param p.wind         { x, z } air velocity in the LOS frame, m/s
+ * @param p.windZones    optional [{ untilM, x, z }] ascending: wind that
+ *                       changes along the way (the last zone runs on)
  * @param p.coriolis     null or { lat, az } in radians
  * @param p.ranges       ascending distances (m) to record
  * @returns array of { range, y, z, v, t, mach } (one per recorded range,
@@ -60,8 +62,12 @@ export function integrate(p) {
   const c = p.air.speedOfSound;
   const gx = -G * Math.sin(p.lookAngle || 0);
   const gy = -G * Math.cos(p.lookAngle || 0);
-  const wx = p.wind?.x || 0;
-  const wz = p.wind?.z || 0;
+  const zones = p.windZones?.length ? p.windZones : null;
+  const windAt = (x) => {
+    if (!zones) return p.wind || { x: 0, z: 0 };
+    for (const zn of zones) if (x < zn.untilM) return zn;
+    return zones[zones.length - 1];
+  };
 
   let ox = 0;
   let oy = 0;
@@ -75,9 +81,10 @@ export function integrate(p) {
 
   // state: [x, y, z, vx, vy, vz]
   const deriv = (s) => {
-    const rx = s[3] - wx;
+    const w = windAt(s[0]);
+    const rx = s[3] - (w.x || 0);
     const ry = s[4];
-    const rz = s[5] - wz;
+    const rz = s[5] - (w.z || 0);
     const speed = Math.hypot(rx, ry, rz);
     const k = k0 * cdAt(table, speed / c) * speed;
     let ax = -k * rx + gx;
@@ -168,7 +175,9 @@ export function windVector(speedMph, fromDeg) {
  * @param shot  { lookAngleDeg, windMph, windFromDeg, azimuthDeg?,
  *                spinDrift (bool), coriolis (bool),
  *                windBracketsMph?: number[] — extra wind speeds, same
- *                direction, returned per row as windBrackets }
+ *                direction, returned per row as windBrackets,
+ *                windZones?: [{ untilM, mph, fromDeg }] — wind that changes
+ *                with distance; replaces windMph / windFromDeg }
  * @param rangesM  distances in metres
  */
 export function solve(gun, load, env, shot, rangesM) {
@@ -197,13 +206,19 @@ export function solve(gun, load, env, shot, rangesM) {
   const mv = mvFps * FT;
   const look = ((Number(shot.lookAngleDeg) || 0) * Math.PI) / 180;
   const wind = windVector(Number(shot.windMph), Number(shot.windFromDeg));
+  const windZones =
+    Array.isArray(shot.windZones) && shot.windZones.length
+      ? [...shot.windZones]
+          .map((zn) => ({ untilM: Number(zn.untilM) || Infinity, ...windVector(Number(zn.mph), Number(zn.fromDeg)) }))
+          .sort((a, b) => a.untilM - b.untilM)
+      : null;
   let coriolis = null;
   if (shot.coriolis && Number.isFinite(env.latitude) && Number.isFinite(shot.azimuthDeg)) {
     coriolis = { lat: (env.latitude * Math.PI) / 180, az: (shot.azimuthDeg * Math.PI) / 180 };
   }
 
   const ranges = [...rangesM].sort((a, b) => a - b);
-  const pts = integrate({ mv, bc, dragModel, sightHeight, boreAngle, air, lookAngle: look, wind, coriolis, ranges });
+  const pts = integrate({ mv, bc, dragModel, sightHeight, boreAngle, air, lookAngle: look, wind, windZones, coriolis, ranges });
 
   // Full-value 1 mph crosswind for wind brackets.
   const perMph = integrate({ mv, bc, dragModel, sightHeight, boreAngle, air, lookAngle: look, wind: windVector(10, 90), ranges });
@@ -345,4 +360,13 @@ export function applyZeroShift(rows, shift) {
         }
       : r,
   );
+}
+
+/**
+ * Wind zones for a shot at targetM: near (first third), middle and at the
+ * target (last third), each { mph, fromDeg }.
+ */
+export function zonesForRange(zones, targetM) {
+  if (!Array.isArray(zones) || zones.length !== 3 || !(targetM > 0)) return null;
+  return zones.map((zn, i) => ({ mph: Number(zn.mph) || 0, fromDeg: Number(zn.fromDeg) || 0, untilM: i < 2 ? (targetM * (i + 1)) / 3 : Infinity }));
 }

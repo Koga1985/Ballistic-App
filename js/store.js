@@ -58,6 +58,7 @@ export function emptyState() {
     selection: { gunId: null, loadId: null },
     targets: [],
     targetStage: '',
+    map: { view: null, me: null, target: null, layer: 'topo', tapSets: 'target' }, // map ranging
     meta: { lastBackupAt: null, lastChangeAt: null },
     conditions: { tempF: 59, pressureInHg: 29.92, humidity: 50, source: 'manual' },
     shot: { rangeM: 457.2, lookAngleDeg: 0, windMph: 0, windFromDeg: 90, azimuthDeg: null, spinDrift: true, coriolis: false },
@@ -92,6 +93,7 @@ export function newGun() {
     log: [], // { id, date, type: 'rounds'|'clean'|'zero'|'cold'|'note', rounds, text }
     zeroShifts: [], // { id, name, upIn, rightIn } impact shift at 100 yd
     activeShift: null, // id of the setup in use, or null (as zeroed)
+    loadDev: [], // { id, name, date, variable, unit, distanceYd, loadId, notes, rows: [{ id, value, n, avg, sd, es, velocities, groupIn, notes }] }
     loads: [],
   };
 }
@@ -134,12 +136,18 @@ export function normalize(data) {
     shot: { ...base.shot, ...(data.shot || {}) },
     selection: { ...base.selection, ...(data.selection || {}) },
     meta: { ...base.meta, ...(data.meta || {}) },
+    map: { ...base.map, ...(data.map || {}) },
   };
   out.guns = (Array.isArray(data.guns) ? data.guns : []).map((g) => {
     const gun = { ...newGun(), ...g, optic: { ...newGun().optic, ...(g.optic || {}) } };
     gun.id = gun.id || newId();
     gun.log = (Array.isArray(g.log) ? g.log : []).map((d) => ({ ...d, id: d.id || newId() }));
     gun.zeroShifts = (Array.isArray(g.zeroShifts) ? g.zeroShifts : []).map((d) => ({ ...d, id: d.id || newId() }));
+    gun.loadDev = (Array.isArray(g.loadDev) ? g.loadDev : []).map((t) => ({
+      ...t,
+      id: t.id || newId(),
+      rows: (Array.isArray(t.rows) ? t.rows : []).map((r) => ({ ...r, id: r.id || newId() })),
+    }));
     gun.loads = (Array.isArray(g.loads) ? g.loads : []).map((l) => {
       const load = { ...newLoad(), ...l };
       load.id = load.id || newId();
@@ -356,6 +364,7 @@ export function mergeInto(current, incoming) {
     if (mine) {
       added.log = (added.log || 0) + addMissing(mine, 'log', g.log);
       addMissing(mine, 'zeroShifts', g.zeroShifts);
+      addMissing(mine, 'loadDev', g.loadDev);
     }
     if (!mine) {
       out.guns.push(structuredClone(g));
