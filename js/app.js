@@ -1,12 +1,12 @@
 import * as store from './store.js';
-import { solve, trueMuzzleVelocity, applyZeroShift } from './solver.js';
+import { solve, trueMuzzleVelocity, trueBallisticCoefficient, trackingPercent, applyZeroShift } from './solver.js';
 import { pointBlank, ethicalRange, leadRad } from './hunting.js';
 import { reticleSvg } from './reticle.js';
 import { parseChrono, guessUnit, stats as chronoStats, tempSensitivity } from './chrono.js';
 import { airProperties, standardAt } from './atmosphere.js';
 import { getPosition, fetchConditions, relativeWindDeg, degToClock } from './weather.js';
 import { readHeading, readTilt } from './compass.js';
-import { searchLibrary, loadFieldsFrom, bulletLabel, factoryLabel } from './bullets.js';
+import { searchLibrary, loadFieldsFrom, bulletLabel, factoryLabel, barrelNote, CARTRIDGES } from './bullets.js';
 import { radTo, toRad, rangeToM, mToRange, fToC, cToF, hPaToInHg, inHgToHPa } from './units.js';
 
 let state = store.load();
@@ -116,6 +116,18 @@ function computeAt(rangesM, gun, load, shot = state.shot, env = envFromCondition
   return shift ? { ...res, rows: applyZeroShift(res.rows, shift), shift } : res;
 }
 
+/**
+ * Turret tracking: the fraction of the dialed amount the scope really moves
+ * (from a tall-target test; 1 when untested). Dial values are divided by it.
+ */
+function trackingOf(gun) {
+  const p = num(gun?.optic?.elevationTracking);
+  return p >= 80 && p <= 120 ? p / 100 : 1;
+}
+
+/** Elevation to dial, in turret units, for a true angle. */
+const dialElev = (gun, rad) => radTo(gun.optic.turretUnits, rad) / trackingOf(gun);
+
 /** The point-of-impact setup in use on this rifle (suppressor etc.), or null. */
 function activeShift(gun) {
   return (gun?.zeroShifts || []).find((z) => z.id === gun.activeShift) || null;
@@ -174,7 +186,7 @@ function solutionHtml() {
   const tu = o.turretUnits;
   const rtu = o.reticleUnits || tu;
   const click = num(o.clickValue) || (tu === 'MIL' ? 0.1 : 0.25);
-  const elev = radTo(tu, row.elevRad);
+  const elev = dialElev(gun, row.elevRad);
   const wind = radTo(tu, row.windRad);
   const elevClicks = Math.round(Math.abs(elev) / click);
   const windClicks = Math.round(Math.abs(wind) / click);
@@ -203,6 +215,7 @@ function solutionHtml() {
   const minE = num(load.minEnergy);
   if (minV > 0 && row.velocityFps < minV) warn.unshift(`Below this load's minimum velocity (${minV} fps): the bullet may not expand.`);
   if (minE > 0 && row.energyFtLb < minE) warn.unshift(`Below your minimum energy for this load (${minE} ft-lb).`);
+  if (trackingOf(gun) !== 1) warn.push(`Elevation dial corrected for your turret's ${fmt(trackingOf(gun) * 100, 1)}% tracking.`);
   if (res.shift) warn.push(`Setup "${res.shift.name}" applied (${fmtSigned(res.shift.upIn)} up, ${fmtSigned(res.shift.rightIn)} right at 100 yd).`);
 
   const tMph = (num(state.shot.targetMph) || 0) * (state.shot.targetDir === 'L' ? -1 : 1);
@@ -377,7 +390,8 @@ function viewShoot() {
       </details>
     </div>
 
-    <div class="card solution" id="solution">${solutionHtml()}</div>`;
+    <div class="card solution" id="solution">${solutionHtml()}</div>
+    ${targetsCard()}`;
 }
 
 function weatherWindHtml() {
@@ -429,6 +443,105 @@ function refreshDerived() {
   if (sol) sol.innerHTML = solutionHtml();
   const card = document.getElementById('card-table');
   if (card) card.innerHTML = cardTable();
+  refreshTargets();
+}
+
+function refreshTargets() {
+  const list = document.getElementById('target-list');
+  if (list) list.innerHTML = targetListHtml();
+}
+
+// ---------- saved targets ----------
+
+let editingTargets = false; // show move / delete buttons
+
+function targetsCard() {
+  const stages = store.targetStages(state);
+  if (!stages.includes(state.targetStage || '')) state.targetStage = stages[0] || '';
+  const stage = state.targetStage || '';
+  const stageName = (x) => x || 'Targets';
+  return `<div class="card" id="targets">
+    <div class="row space"><h2>Saved targets</h2>
+      ${
+        stages.length > 1
+          ? `<select data-action="select-stage" aria-label="Stage or spot">${stages.map((x) => `<option value="${esc(x)}" ${x === stage ? 'selected' : ''}>${esc(stageName(x))}</option>`).join('')}</select>`
+          : stages.length
+            ? `<span class="muted">${esc(stageName(stage))}</span>`
+            : ''
+      }
+    </div>
+    <div id="target-list">${targetListHtml()}</div>
+    ${store.stageTargets(state, stage).length ? `<button class="btn small" data-action="targets-edit">${editingTargets ? 'Done' : 'Reorder / delete'}</button>` : ''}
+    <details class="mover" ${state.targets.length ? '' : 'open'}>
+      <summary>Save this shot as a target</summary>
+      <p class="hint">Saves the range, up/down angle and shot direction above. Group targets by match stage or hunting spot.</p>
+      <div class="grid">
+        <label>Name<input data-target-name placeholder="T${store.stageTargets(state, stage).length + 1}, e.g. steel ram"></label>
+        <label>Stage / spot<input data-target-stage list="stage-names" value="${esc(stage)}" placeholder="e.g. Stage 3, north ridge"></label>
+      </div>
+      <datalist id="stage-names">${stages
+        .filter(Boolean)
+        .map((x) => `<option value="${esc(x)}">`)
+        .join('')}</datalist>
+      <div class="row">
+        <button class="btn primary" data-action="target-save">Save target</button>
+        ${store.stageTargets(state, stage).length ? `<button class="btn danger" data-action="stage-clear">Delete ${esc(stageName(stage))}</button>` : ''}
+      </div>
+    </details>
+  </div>`;
+}
+
+function targetListHtml() {
+  const { gun, load } = selected();
+  const list = store.stageTargets(state, state.targetStage || '');
+  if (!list.length) return '<p class="muted">None yet. Set up a shot above, then save it here to get every target\'s holds at a glance.</p>';
+  const o = gun.optic;
+  const tu = o.turretUnits;
+  const rtu = o.reticleUnits || tu;
+  const d = tu === 'MIL' ? 1 : 2;
+  const rd = rtu === 'MIL' ? 1 : 2;
+  const sh = state.shot;
+  const items = list
+    .map((t, i) => {
+      let hold = '<span class="bad">–</span>';
+      try {
+        const shot = {
+          ...sh,
+          rangeM: t.rangeM,
+          lookAngleDeg: num(t.lookAngleDeg) || 0,
+          azimuthDeg: Number.isFinite(num(t.azimuthDeg)) ? num(t.azimuthDeg) : sh.azimuthDeg,
+        };
+        const row = computeAt([t.rangeM], gun, load, shot).rows[0];
+        if (row) {
+          const e = dialElev(gun, row.elevRad);
+          const w = radTo(rtu, row.windRad);
+          hold = `<b>${row.elevRad >= 0 ? 'U' : 'D'} ${fmt(Math.abs(e), d)}</b> · ${dirLabel(row.windRad, 'R', 'L')} ${fmt(Math.abs(w), rd)}${row.mach < 1.2 ? ' <span class="warn-dot" title="Transonic or slower">•</span>' : ''}`;
+        }
+      } catch {
+        /* shown as a dash */
+      }
+      const angle = num(t.lookAngleDeg) ? ` · ${num(t.lookAngleDeg) > 0 ? '+' : ''}${fmt(num(t.lookAngleDeg), 0)}°` : '';
+      const on = sh.targetId === t.id && Math.abs(num(sh.rangeM) - t.rangeM) < 0.5;
+      return `<li class="tgt${on ? ' on' : ''}">
+        <button class="tgt-main" data-action="target-use" data-id="${t.id}">
+          <span class="tgt-name">${i + 1}. ${esc(t.name)}</span>
+          <span class="tgt-range">${fmt(mToRange(t.rangeM, ru()), 0)} ${ru()}${angle}</span>
+          <span class="tgt-hold">${hold}</span>
+        </button>
+        ${
+          editingTargets
+            ? `<span class="tgt-tools">
+          <button class="btn small" data-action="target-move" data-id="${t.id}" data-dir="-1" aria-label="Move up" ${i === 0 ? 'disabled' : ''}>▲</button>
+          <button class="btn small" data-action="target-move" data-id="${t.id}" data-dir="1" aria-label="Move down" ${i === list.length - 1 ? 'disabled' : ''}>▼</button>
+          <button class="btn small danger" data-action="target-delete" data-id="${t.id}" aria-label="Delete">✕</button>
+        </span>`
+            : ''
+        }
+      </li>`;
+    })
+    .join('');
+  return `<p class="hint">Dial ${tu} · wind hold ${rtu} for the wind set above${sh.windMph ? '' : ' (none now)'}. Tap a target to load it.</p>
+    <ul class="tgt-list">${items}</ul>`;
 }
 
 // ---------- range card ----------
@@ -538,7 +651,7 @@ function cardTable() {
   );
   const body = res.rows
     .map((r, i) => {
-      const e = radTo(tu, r.elevRad);
+      const e = dialElev(gun, r.elevRad);
       const w = radTo(rtu, r.windRad);
       const dope = store.dopeNear(load, r.rangeM, 2);
       const beyond = limitYd !== null && r.rangeM / 0.9144 > limitYd + 0.5;
@@ -652,7 +765,7 @@ function miniCards() {
       head = [ru(), ...DA_COLUMNS.map((a) => (a ? `${a / 1000}k` : 'DA 0')), ...speeds.map((x) => `W${windLabel(x)}`)];
       rows = ranges.map((r, i) => [
         fmt(r, 0),
-        ...cols.map((c) => (c[i] ? fmt(radTo(tu, c[i].elevRad), d) : '–')),
+        ...cols.map((c) => (c[i] ? fmt(dialElev(gun, c[i].elevRad), d) : '–')),
         ...(wind[i] || []).slice(0, speeds.length).map((b) => fmt(radTo(rtu, b.rad), rd)),
       ]);
       sub = `elev ${tu} by DA · wind ${rtu} full value, ${S().windUnit}`;
@@ -662,7 +775,7 @@ function miniCards() {
       head = [ru(), `Elev`, ...speeds.map((x) => `W${windLabel(x)}`)];
       rows = ranges.map((r, i) => [
         fmt(r, 0),
-        res.rows[i] ? fmt(radTo(tu, res.rows[i].elevRad), d) : '–',
+        res.rows[i] ? fmt(dialElev(gun, res.rows[i].elevRad), d) : '–',
         ...(wind[i] || []).map((b) => fmt(radTo(rtu, b.rad), rd)),
       ]);
       const a = airProperties(env);
@@ -769,7 +882,18 @@ function viewGunForm(id) {
       ])}
       ${field('SFP calibrated power', 'optic.calibratedMag', o.calibratedMag, NUM, 'Only for SFP')}
       ${field('Elevation travel (turret units)', 'optic.maxElevation', o.maxElevation, NUM, 'Optional: warns when a shot needs more')}
+      ${field('Elevation tracking (%)', 'optic.elevationTracking', o.elevationTracking, NUM, '100 = moves what it says. From a tall-target test; blank if untested')}
     </div>
+    <details class="mover">
+      <summary>Tall-target test calculator</summary>
+      <p class="hint">Hang a tall target with a plumb line at a measured distance (100 yd is typical). Shoot a group at your zero, dial up a lot (10 MIL or 30 MOA), and shoot a second group. Measure between the group centers.</p>
+      <div class="grid">
+        <label>Dialed (turret units)<input data-tt="dialed" ${NUM} placeholder="10"></label>
+        <label>Groups moved (in)<input data-tt="measured" ${NUM} placeholder="35.6"></label>
+        <label>Distance (yd)<input data-tt="distance" ${NUM} value="100"></label>
+      </div>
+      <button class="btn small" type="button" data-action="tall-target">Work out tracking</button>
+    </details>
     <h3>Barrel</h3>
     <div class="grid">
       ${field('Expected barrel life (rounds)', 'barrelLife', g.barrelLife, NUM, 'e.g. 3000 for 6.5 Creedmoor')}
@@ -805,6 +929,7 @@ function viewLoadForm(gunId, loadId) {
   const l = existing || store.newLoad();
   return `<div class="card">
       <h2>Bullet library</h2>
+      <div class="chips">${CARTRIDGES.map(([label, q]) => `<button type="button" class="btn small" data-action="lib-cartridge" data-q="${esc(q)}">${esc(label)}</button>`).join('')}</div>
       <input data-lib-search placeholder="Search: 6.5 147, berger 30, 308 175 gold medal…" autocomplete="off">
       <div id="lib-results" class="lib-results"><p class="hint">Fills in the bullet, weight, diameter and BC (plus the box velocity for factory ammo). Works offline.</p></div>
     </div>
@@ -860,7 +985,7 @@ function libResultsHtml(query) {
       return `<li><button type="button" data-action="lib-pick" data-idx="${i}">
         <span class="lib-kind">${x.kind === 'factory' ? 'Ammo' : 'Bullet'}</span>
         <b>${esc(x.kind === 'factory' ? factoryLabel(x) : bulletLabel(x))}</b>
-        <small>${esc(bc)}${x.kind === 'factory' ? ` · ${x.muzzleVelocity} fps box velocity` : ''}</small>
+        <small>${esc(bc)}${x.kind === 'factory' ? ` · ${x.muzzleVelocity} fps box velocity (${barrelNote(x)})${x.subsonic ? ' · subsonic' : ''}` : ''}</small>
       </button></li>`;
     })
     .join('')}</ul>`;
@@ -875,7 +1000,8 @@ function fillLoadForm(entry) {
     if (el) el.value = v;
   }
   const notes = [];
-  if (entry.kind === 'factory') notes.push(`Box velocity ${entry.muzzleVelocity} fps is from a test barrel: chronograph your rifle and enter that instead.`);
+  if (entry.kind === 'factory') notes.push(`Box velocity ${entry.muzzleVelocity} fps (${barrelNote(entry)}): chronograph your rifle and enter that instead.`);
+  if (entry.subsonic) notes.push('Subsonic: drops fast past 100 yd, so true the velocity at the range you shoot.');
   if (!(entry.kind === 'factory' ? entry.bullet : entry).g7) notes.push('Only a G1 BC is published for this bullet, so the load uses G1.');
   notes.push('Add the bullet length (measure one) for spin drift.');
   toast(notes.join(' '));
@@ -1065,6 +1191,9 @@ function viewDope(gunId, loadId) {
   const rows = entries
     .map((d) => {
       const c = d.conditions || {};
+      const vel = dopeVelocity(gun, load, d);
+      // MV is best trued at mid range, BC far out where the bullet has slowed.
+      const farOut = vel !== null && vel < 1600;
       const delta = Number.isFinite(num(d.calcElev)) && Number.isFinite(num(d.elev)) ? num(d.elev) - num(d.calcElev) : NaN;
       return `<li class="dope-entry">
         <div class="dope-main">
@@ -1075,7 +1204,9 @@ function viewDope(gunId, loadId) {
           · ${Number.isFinite(num(c.tempF)) ? `${fmt(showTemp(c.tempF), 0)}${tempLabel()}` : ''}${c.densityAltitudeFt !== undefined ? ` · DA ${Math.round(c.densityAltitudeFt)} ft` : ''} · ${esc(d.date || '')}</div>
         ${d.notes ? `<div class="small">${esc(d.notes)}</div>` : ''}
         <div class="row tight">
-          <button class="btn small" data-action="true-mv" data-dope="${d.id}">True MV</button>
+          <button class="btn small${vel !== null && !farOut ? ' primary' : ''}" data-action="true-mv" data-dope="${d.id}">True MV</button>
+          <button class="btn small${farOut ? ' primary' : ''}" data-action="true-bc" data-dope="${d.id}">True BC</button>
+          ${vel !== null ? `<span class="muted small">${fmt(vel, 0)} fps there</span>` : ''}
           <button class="btn small danger" data-action="delete-dope" data-dope="${d.id}">Delete</button>
         </div></li>`;
     })
@@ -1103,10 +1234,55 @@ function viewDope(gunId, loadId) {
       ${
         entries.length
           ? `<ul class="dope-list">${rows}</ul>
-             <p class="hint">"True MV" changes this load's muzzle velocity so the calculator matches an entry. Use a long-range entry (where the bullet is near 1300 fps or slower is best) that you have confirmed with several hits.</p>`
+             <p class="hint">Truing changes this load so the calculator matches what you really dialed. Use entries you have confirmed with several hits, in this order:</p>
+             <ol class="hint">
+               <li><b>True MV</b> with an entry at mid range, where the bullet is still fast (roughly 400–600 yd; highlighted).</li>
+               <li><b>True BC</b> with an entry far out, where the bullet is under about 1600 fps (highlighted).</li>
+             </ol>
+             <p class="hint">If your scope's turret doesn't move what it says, set its tracking on the rifle (tall-target test) first: otherwise truing hides a scope error in the bullet data.</p>`
           : '<p class="muted">Nothing saved yet.</p>'
       }
-    </div>`;
+    </div>
+    ${truingHistory(load)}`;
+}
+
+/** The bullet's velocity at a DOPE entry, in that day's conditions, or null. */
+function dopeVelocity(gun, load, d) {
+  try {
+    return solve(gun, load, dopeEnv(d), { windMph: 0, spinDrift: false }, [d.rangeM]).rows[0]?.velocityFps ?? null;
+  } catch {
+    return null;
+  }
+}
+
+function dopeEnv(d) {
+  const c = d.conditions || {};
+  return {
+    tempF: Number.isFinite(num(c.tempF)) ? num(c.tempF) : 59,
+    pressureInHg: num(c.pressureInHg) > 0 ? num(c.pressureInHg) : 29.92,
+    humidity: num(c.humidity) || 0,
+  };
+}
+
+const TRUING_KIND = { mv: ['muzzle velocity', 'muzzleVelocity', ' fps'], bc: ['BC', 'bc', ''] };
+
+function truingHistory(load) {
+  const list = load.truing || [];
+  if (!list.length) return '';
+  const last = list[list.length - 1];
+  const [, lastKey] = TRUING_KIND[last.kind] || [];
+  const undoable = lastKey && Number(load[lastKey]) === Number(last.to);
+  return `<div class="card">
+    <h2>Truing history</h2>
+    <ul class="log-list">${[...list]
+      .reverse()
+      .map((t) => {
+        const [label, , unit] = TRUING_KIND[t.kind] || [t.kind, '', ''];
+        return `<li><span>${esc(t.date)}</span><span>${esc(label[0].toUpperCase() + label.slice(1))} ${esc(t.from)}${unit} → <b>${esc(t.to)}${unit}</b> <span class="muted">(${esc(t.elev)} ${esc(t.units)} at ${fmt(mToRange(t.rangeM, ru()), 0)} ${ru()})</span></span></li>`;
+      })
+      .join('')}</ul>
+    ${undoable ? `<button class="btn small" data-action="undo-truing">Undo the last change (${esc(TRUING_KIND[last.kind][0])} back to ${esc(last.from)})</button>` : ''}
+  </div>`;
 }
 
 function conditionsSnapshot() {
@@ -1394,6 +1570,12 @@ app.addEventListener('change', async (e) => {
     rerender();
     return;
   }
+  if (el.dataset.action === 'select-stage') {
+    state.targetStage = el.value;
+    persist();
+    rerender();
+    return;
+  }
   if (el.dataset.action === 'hold-elev') {
     state.shot.holdElev = el.checked;
     persist();
@@ -1519,6 +1701,12 @@ app.addEventListener('click', async (e) => {
       rerender();
       break;
     }
+    case 'lib-cartridge': {
+      const input = document.querySelector('[data-lib-search]');
+      input.value = btn.dataset.q;
+      document.getElementById('lib-results').innerHTML = libResultsHtml(input.value);
+      break;
+    }
     case 'lib-pick': {
       const entry = libResults[Number(btn.dataset.idx)];
       if (entry) fillLoadForm(entry);
@@ -1554,7 +1742,7 @@ app.addEventListener('click', async (e) => {
         const w = radTo(tu, row.windRad);
         pendingDope = {
           range: fmtIn(mToRange(rangeM, ru()), 0),
-          elev: fmtIn(radTo(tu, row.elevRad), d),
+          elev: fmtIn(dialElev(gun, row.elevRad), d),
           wind: Math.abs(w) > 0.0001 ? `${dirLabel(row.windRad, 'R', 'L')} ${fmtIn(Math.abs(w), d)}` : '',
         };
         location.hash = `#dope/${gun.id}/${load.id}`;
@@ -1597,8 +1785,95 @@ app.addEventListener('click', async (e) => {
       break;
     }
     case 'true-mv':
-      trueMv(btn.dataset.dope);
+      trueFromDope(btn.dataset.dope, 'mv');
       break;
+    case 'true-bc':
+      trueFromDope(btn.dataset.dope, 'bc');
+      break;
+    case 'undo-truing':
+      undoTruing();
+      break;
+    case 'tall-target': {
+      const form = btn.closest('form');
+      const val = (k) => form.querySelector(`[data-tt="${k}"]`).value.trim();
+      const units = form.elements['optic.turretUnits'].value;
+      const pct = trackingPercent(units, val('dialed'), val('measured'), val('distance'));
+      if (pct === null) {
+        toast('Enter the amount dialed, how far the groups moved, and the distance.', true);
+        break;
+      }
+      if (pct < 80 || pct > 120) {
+        toast(`That works out to ${fmt(pct, 1)}%, which is too far off to be tracking: check the numbers and the units.`, true);
+        break;
+      }
+      form.elements['optic.elevationTracking'].value = fmtIn(pct, 1);
+      toast(`Tracking ${fmt(pct, 1)}%: dialing ${val('dialed')} ${units} moves ${fmt((val('dialed') * pct) / 100, 2)} ${units}. Save the rifle to use it.`);
+      break;
+    }
+    case 'target-use': {
+      const t = state.targets.find((x) => x.id === btn.dataset.id);
+      if (!t) break;
+      sh.rangeM = t.rangeM;
+      sh.lookAngleDeg = num(t.lookAngleDeg) || 0;
+      if (Number.isFinite(num(t.azimuthDeg))) sh.azimuthDeg = num(t.azimuthDeg);
+      sh.targetId = t.id;
+      rerender();
+      document.getElementById('solution')?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      break;
+    }
+    case 'target-save': {
+      const rangeM = num(sh.rangeM);
+      if (!(rangeM > 0)) {
+        toast('Enter a range first.', true);
+        break;
+      }
+      const stage = (document.querySelector('[data-target-stage]')?.value || '').trim();
+      const inStage = store.stageTargets(state, stage);
+      const name = (document.querySelector('[data-target-name]')?.value || '').trim() || `T${inStage.length + 1}`;
+      const t = {
+        id: store.newId(),
+        stage,
+        name,
+        rangeM,
+        lookAngleDeg: num(sh.lookAngleDeg) || 0,
+        azimuthDeg: Number.isFinite(num(sh.azimuthDeg)) ? num(sh.azimuthDeg) : null,
+        notes: '',
+      };
+      state.targets.push(t);
+      state.targetStage = stage;
+      sh.targetId = t.id;
+      persist();
+      toast(`Saved ${name}${stage ? ` in ${stage}` : ''}.`);
+      rerender();
+      break;
+    }
+    case 'targets-edit':
+      editingTargets = !editingTargets;
+      rerender();
+      break;
+    case 'target-move':
+      store.moveTarget(state, btn.dataset.id, Number(btn.dataset.dir));
+      persist();
+      refreshTargets();
+      break;
+    case 'target-delete': {
+      const t = state.targets.find((x) => x.id === btn.dataset.id);
+      if (!t || !confirm(`Delete target ${t.name}?`)) break;
+      state.targets = state.targets.filter((x) => x.id !== t.id);
+      persist();
+      refreshTargets();
+      break;
+    }
+    case 'stage-clear': {
+      const stage = state.targetStage || '';
+      const n = store.stageTargets(state, stage).length;
+      if (!n || !confirm(`Delete all ${n} targets in ${stage || 'this list'}?`)) break;
+      state.targets = state.targets.filter((x) => (x.stage || '') !== stage);
+      state.targetStage = store.targetStages(state)[0] || '';
+      persist();
+      rerender();
+      break;
+    }
     case 'dope-csv': {
       const { gun, load } = selected();
       download(`${store.gunLabel(gun)} ${store.loadLabel(load)} DOPE.csv`, store.dopeCsv(gun, load, ru()), 'text/csv');
@@ -1628,8 +1903,8 @@ app.addEventListener('click', async (e) => {
       pendingImport = null;
       persist();
       toast(
-        added.rifles + added.loads + added.dope + added.log + added.chrono
-          ? `Added ${store.countsText(null, added)}.`
+        added.rifles + added.loads + added.dope + added.log + added.chrono + added.targets
+          ? `Added ${store.countsText(null, added)}${added.targets ? ` and ${added.targets} saved target${added.targets === 1 ? '' : 's'}` : ''}.`
           : 'Nothing new in that backup: the phone already has all of it.',
       );
       rerender();
@@ -1780,7 +2055,7 @@ app.addEventListener('submit', (e) => {
     let calcElev = '';
     try {
       const row = computeAt([rangeM], gun, load, { ...state.shot, windMph: 0 }).rows[0];
-      if (row) calcElev = Number(radTo(tu, row.elevRad).toFixed(2));
+      if (row) calcElev = Number(dialElev(gun, row.elevRad).toFixed(2));
     } catch {
       /* the entry is still worth keeping */
     }
@@ -1851,39 +2126,66 @@ async function getWeather(btn) {
   rerender();
 }
 
-function trueMv(dopeId) {
+/** Change the load's MV or BC so the calculator matches a DOPE entry. */
+function trueFromDope(dopeId, kind) {
   const { gun, load } = selected();
   const d = load.dope.find((x) => x.id === dopeId);
   if (!d) return;
-  const c = d.conditions || {};
-  const env = {
-    tempF: Number.isFinite(num(c.tempF)) ? num(c.tempF) : 59,
-    pressureInHg: num(c.pressureInHg) > 0 ? num(c.pressureInHg) : 29.92,
-    humidity: num(c.humidity) || 0,
-  };
-  // An entry shot with a setup (suppressor...) dialed less: undo that shift.
-  const elevRad = toRad(d.units, num(d.elev)) + (d.setup ? Math.atan2(Number(d.setup.upIn) || 0, 3600) : 0);
-  const mv = trueMuzzleVelocity(gun, load, env, { lookAngleDeg: 0, windMph: 0, spinDrift: false }, d.rangeM, elevRad);
-  if (!mv) {
-    toast('No muzzle velocity within 25% matches that entry. Check the BC, sight height and zero.', true);
-    return;
+  // What the scope really moved (turret tracking), and an entry shot with
+  // a setup (suppressor...) dialed less: undo that shift.
+  const elevRad = toRad(d.units, num(d.elev) * trackingOf(gun)) + (d.setup ? Math.atan2(Number(d.setup.upIn) || 0, 3600) : 0);
+  const shot = { lookAngleDeg: 0, windMph: 0, spinDrift: false };
+  const where = `${d.elev} ${d.units} at ${fmt(mToRange(d.rangeM, ru()), 0)} ${ru()}`;
+  let from;
+  let to;
+  if (kind === 'bc') {
+    const bc = trueBallisticCoefficient(gun, load, dopeEnv(d), shot, d.rangeM, elevRad);
+    if (!bc) {
+      toast('No BC within 35% matches that entry. True the muzzle velocity first, and check sight height and zero.', true);
+      return;
+    }
+    from = Number(load.bc);
+    to = Number(bc.toFixed(3));
+  } else {
+    const mv = trueMuzzleVelocity(gun, load, dopeEnv(d), shot, d.rangeM, elevRad);
+    if (!mv) {
+      toast('No muzzle velocity within 25% matches that entry. Check the BC, sight height and zero.', true);
+      return;
+    }
+    from = Number(load.muzzleVelocity);
+    to = Math.round(mv);
   }
-  const newMv = Math.round(mv);
-  if (newMv === Math.round(Number(load.muzzleVelocity))) {
+  const [label, key, unit] = TRUING_KIND[kind];
+  if (to === from) {
     toast('This entry already matches the calculator.');
     return;
   }
-  if (
-    confirm(
-      `Change ${store.loadLabel(load)} muzzle velocity from ${load.muzzleVelocity} to ${newMv} fps so the calculator matches ${d.elev} ${d.units} at ${fmt(mToRange(d.rangeM, ru()), 0)} ${ru()}?`,
-    )
-  ) {
-    store.snapshot(state, `Before truing ${store.loadLabel(load)} MV (${load.muzzleVelocity} fps)`);
-    load.muzzleVelocity = newMv;
-    persist();
-    toast(`Muzzle velocity set to ${newMv} fps.`);
-    rerender();
-  }
+  const pct = Math.abs(to / from - 1) * 100;
+  const big = pct > (kind === 'bc' ? 10 : 5) ? `\n\nThat is a ${fmt(pct, 0)}% change: double-check the entry first.` : '';
+  if (!confirm(`Change ${store.loadLabel(load)} ${label} from ${from}${unit} to ${to}${unit} so the calculator matches ${where}?${big}`)) return;
+  store.snapshot(state, `Before truing ${store.loadLabel(load)} ${label} (${from}${unit})`);
+  load[key] = to;
+  load.truing = [
+    ...(load.truing || []),
+    { id: store.newId(), date: new Date().toISOString().slice(0, 10), kind, from, to, rangeM: d.rangeM, elev: d.elev, units: d.units },
+  ];
+  persist();
+  toast(`${label[0].toUpperCase()}${label.slice(1)} set to ${to}${unit}.`);
+  rerender();
+}
+
+function undoTruing() {
+  const { load } = selected();
+  const last = (load.truing || []).at(-1);
+  if (!last) return;
+  const [label, key, unit] = TRUING_KIND[last.kind];
+  if (Number(load[key]) !== Number(last.to)) return;
+  if (!confirm(`Put ${label} back to ${last.from}${unit}?`)) return;
+  load[key] = last.from;
+  load.truing = load.truing.slice(0, -1);
+  persist();
+  toast(`${label[0].toUpperCase()}${label.slice(1)} back to ${last.from}${unit}.`);
+  rerender();
 }
 
 function download(name, text, type) {

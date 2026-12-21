@@ -19,8 +19,10 @@ test('every bullet has sane published numbers', () => {
 
 test('factory loads point at library bullets and plausible velocities', () => {
   for (const f of FACTORY) {
-    assert.ok(BULLETS.includes(f.bullet));
-    assert.ok(f.muzzleVelocity > 2400 && f.muzzleVelocity < 3200);
+    assert.ok(f.bullet.kind === 'bullet' && f.bullet.g1 > 0.2);
+    if (f.subsonic) assert.ok(f.muzzleVelocity > 900 && f.muzzleVelocity < 1125);
+    else assert.ok(f.muzzleVelocity > 1800 && f.muzzleVelocity < 3300, `${f.line} ${f.muzzleVelocity}`);
+    if (f.cartridge === '300 Blackout') assert.equal(f.bullet.diameter, 0.308);
   }
 });
 
@@ -29,7 +31,7 @@ test('search matches every word, ignores "gr", and finds factory ammo', () => {
   assert.ok(r.length >= 2);
   assert.ok(r.every((x) => (x.bullet || x).weight === 147));
   assert.ok(searchLibrary('308 175 gold').some((x) => x.kind === 'factory' && x.muzzleVelocity === 2600));
-  assert.ok(searchLibrary('berger 30').every((x) => x.maker === 'Berger'));
+  assert.ok(searchLibrary('berger 30').every((x) => (x.bullet || x).maker === 'Berger'));
   assert.deepEqual(searchLibrary('   '), []);
   assert.deepEqual(searchLibrary('nonexistent bullet'), []);
 });
@@ -45,4 +47,42 @@ test('filled-in load is solvable, using G7 when published and G1 otherwise', () 
   const smk = loadFieldsFrom(searchLibrary('sierra 168')[0]);
   assert.equal(smk.dragModel, 'G1');
   assert.equal(smk.bc, 0.462);
+});
+
+test('every requested cartridge has factory loads, found by the names people use', () => {
+  const want = {
+    308: '308 Win',
+    '7.62x51': '308 Win',
+    5.56: '5.56 NATO',
+    556: '5.56 NATO',
+    223: '223 Rem',
+    '300 blk': '300 Blackout',
+    '300blk': '300 Blackout',
+    '6mm arc': '6mm ARC',
+    '6.5 creedmoor': '6.5 Creedmoor',
+    '6.5 cm': '6.5 Creedmoor',
+    creedmoore: '6.5 Creedmoor',
+  };
+  for (const [q, cart] of Object.entries(want)) {
+    const r = searchLibrary(q).filter((x) => x.kind === 'factory');
+    assert.ok(
+      r.some((x) => x.cartridge === cart),
+      `${q} -> ${cart}`,
+    );
+  }
+  const subs = searchLibrary('300 blk subsonic');
+  assert.ok(subs.length >= 2 && subs.every((x) => x.subsonic && x.muzzleVelocity <= 1050));
+  assert.ok(searchLibrary('300 blk supersonic').every((x) => !x.subsonic));
+  assert.ok(searchLibrary('5.56 62').some((x) => x.line.includes('XM855')));
+  // Factory-only bullets are not offered as component bullets.
+  assert.ok(!BULLETS.some((b) => b.name.includes('XM193')));
+});
+
+test('a subsonic 300 Blackout load solves and stays subsonic', () => {
+  const gun = { sightHeight: 2.6, zeroRange: 50, twist: 7 };
+  const f = loadFieldsFrom(searchLibrary('300 blk 220 otm')[0]);
+  assert.equal(f.muzzleVelocity, 1000);
+  const res = solve(gun, f, { tempF: 59, pressureInHg: 29.92, humidity: 0 }, {}, [91.44, 182.88]);
+  assert.ok(res.rows[1].velocityFps < 950 && res.rows[1].velocityFps > 850);
+  assert.ok(res.rows[1].elevRad > res.rows[0].elevRad);
 });

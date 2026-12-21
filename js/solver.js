@@ -7,7 +7,7 @@
 
 import { TABLES, cdAt } from './dragtables.js';
 import { airProperties, STANDARD } from './atmosphere.js';
-import { IN, MPH, FT, energyFtLb } from './units.js';
+import { IN, MPH, FT, energyFtLb, toRad } from './units.js';
 
 // Number from a form value; blank / missing is NaN, not 0.
 const num = (v) => (v === '' || v === null || v === undefined ? NaN : Number(v));
@@ -271,25 +271,57 @@ export function solve(gun, load, env, shot, rangesM) {
  * the load's reference temperature, or null if no MV in ±25% fits.
  */
 export function trueMuzzleVelocity(gun, load, env, shot, rangeM, elevRad) {
-  const base = Number(load.muzzleVelocity);
-  const elevFor = (mvRef) => {
-    const res = solve(gun, { ...load, muzzleVelocity: mvRef }, env, { ...shot, windMph: 0 }, [rangeM]);
-    return res.rows[0]?.elevRad;
+  return trueParameter(gun, load, env, shot, rangeM, elevRad, 'muzzleVelocity', 0.25);
+}
+
+/**
+ * The BC (in the load's drag model) that makes the calculated elevation at
+ * rangeM match elevRad, within +-35% of the current one, or null. Do this
+ * after truing MV at mid range: far out, drop depends mostly on BC.
+ */
+export function trueBallisticCoefficient(gun, load, env, shot, rangeM, elevRad) {
+  return trueParameter(gun, load, env, shot, rangeM, elevRad, 'bc', 0.35);
+}
+
+// Elevation falls as MV or BC rises, so bisect.
+function trueParameter(gun, load, env, shot, rangeM, elevRad, key, spread) {
+  const base = Number(load[key]);
+  if (!(base > 0)) return null;
+  const elevFor = (v) => {
+    try {
+      return solve(gun, { ...load, [key]: v }, env, { ...shot, windMph: 0 }, [rangeM]).rows[0]?.elevRad;
+    } catch {
+      return undefined;
+    }
   };
-  let lo = base * 0.75;
-  let hi = base * 1.25;
+  let lo = base * (1 - spread);
+  let hi = base * (1 + spread);
   const eLo = elevFor(lo);
   const eHi = elevFor(hi);
   if (eLo === undefined || eHi === undefined) return null;
-  // Elevation falls as MV rises.
   if (!(elevRad <= eLo && elevRad >= eHi)) return null;
   for (let i = 0; i < 40; i++) {
     const mid = (lo + hi) / 2;
     const e = elevFor(mid);
+    if (e === undefined) return null;
     if (e > elevRad) lo = mid;
     else hi = mid;
   }
   return (lo + hi) / 2;
+}
+
+/**
+ * Turret tracking from a tall-target test: dialed `dialed` (MIL or MOA) and
+ * the impacts moved `measuredIn` inches at `distanceYd`. Returns the percent
+ * of the dialed amount the turret really moves (100 = true).
+ */
+export function trackingPercent(units, dialed, measuredIn, distanceYd) {
+  const d = Number(dialed);
+  const m = Number(measuredIn);
+  const yd = Number(distanceYd);
+  if (!(d > 0 && m > 0 && yd > 0)) return null;
+  const actualRad = Math.atan2(m, yd * 36);
+  return (actualRad / toRad(units, d)) * 100;
 }
 
 /**

@@ -10,14 +10,21 @@
 //   guns: [{ id, name, make, model, caliber, barrelLength, twist, twistDir,
 //            sightHeight, zeroRange,
 //            optic: { name, turretUnits, clickValue, reticleUnits,
-//                     focalPlane, calibratedMag, maxElevation },
+//                     focalPlane, calibratedMag, maxElevation,
+//                     elevationTracking (% of the dialed amount the
+//                     turret really moves, from a tall-target test) },
 //            notes,
 //            loads: [{ id, name, bullet, weight, diameter, length,
 //                      dragModel, bc, muzzleVelocity, mvTempF,
 //                      mvTempSensitivity, zeroRange, zeroTempF,
 //                      zeroPressureInHg, notes,
+//                      truing: [{ id, date, kind: 'mv'|'bc', from, to,
+//                                 rangeM, elev, units }],
 //                      dope: [{ id, date, rangeM, elev, wind, units,
 //                               calcElev, conditions, notes }] }] }],
+//   targets: [{ id, stage, name, rangeM, lookAngleDeg, azimuthDeg,
+//               notes }],   saved targets, grouped into stages / spots
+//   targetStage: the stage shown on the Shoot tab,
 //   selection: { gunId, loadId },
 //   conditions: { tempF, pressureInHg, humidity, latitude, elevationFt,
 //                 source, fetchedAt, weatherWindMph, weatherWindFromDeg },
@@ -49,6 +56,8 @@ export function emptyState() {
     settings: { ...DEFAULT_SETTINGS },
     guns: [],
     selection: { gunId: null, loadId: null },
+    targets: [],
+    targetStage: '',
     meta: { lastBackupAt: null, lastChangeAt: null },
     conditions: { tempF: 59, pressureInHg: 29.92, humidity: 50, source: 'manual' },
     shot: { rangeM: 457.2, lookAngleDeg: 0, windMph: 0, windFromDeg: 90, azimuthDeg: null, spinDrift: true, coriolis: false },
@@ -67,7 +76,16 @@ export function newGun() {
     twistDir: 'R',
     sightHeight: 1.5,
     zeroRange: 100,
-    optic: { name: '', turretUnits: 'MIL', clickValue: 0.1, reticleUnits: 'MIL', focalPlane: 'FFP', calibratedMag: '', maxElevation: '' },
+    optic: {
+      name: '',
+      turretUnits: 'MIL',
+      clickValue: 0.1,
+      reticleUnits: 'MIL',
+      focalPlane: 'FFP',
+      calibratedMag: '',
+      maxElevation: '',
+      elevationTracking: '',
+    },
     notes: '',
     barrelLife: '', // expected rounds, for the log's barrel-life gauge
     roundsBeforeLog: '', // rounds already fired when the log started
@@ -99,6 +117,7 @@ export function newLoad() {
     minVelocity: '', // hunting: lowest velocity the bullet expands at
     minEnergy: '', // hunting: lowest energy you accept, ft-lb
     chrono: [], // { id, date, n, avg, sd, es, tempF, notes, velocities }
+    truing: [], // MV / BC corrections, newest last, so they can be undone
     dope: [],
   };
 }
@@ -126,10 +145,15 @@ export function normalize(data) {
       load.id = load.id || newId();
       load.dope = (Array.isArray(l.dope) ? l.dope : []).map((d) => ({ ...d, id: d.id || newId() }));
       load.chrono = (Array.isArray(l.chrono) ? l.chrono : []).map((d) => ({ ...d, id: d.id || newId() }));
+      load.truing = (Array.isArray(l.truing) ? l.truing : []).map((d) => ({ ...d, id: d.id || newId() }));
       return load;
     });
     return gun;
   });
+  out.targets = (Array.isArray(data.targets) ? data.targets : [])
+    .filter((t) => t && Number(t.rangeM) > 0)
+    .map((t) => ({ stage: '', name: '', lookAngleDeg: 0, azimuthDeg: null, notes: '', ...t, id: t.id || newId() }));
+  out.targetStage = typeof data.targetStage === 'string' ? data.targetStage : '';
   delete out.app;
   delete out.exportedAt;
   out.version = 1;
@@ -140,6 +164,8 @@ export function normalize(data) {
 // around the app or typing a range is not a change worth a restore point).
 const lastSig = new WeakMap();
 const sigOf = (state) => JSON.stringify(state.guns);
+const lastTargetSig = new WeakMap();
+const targetSigOf = (state) => JSON.stringify(state.targets || []);
 
 export function load(storage = globalThis.localStorage) {
   let state;
@@ -149,7 +175,10 @@ export function load(storage = globalThis.localStorage) {
   } catch {
     state = emptyState();
   }
-  if (storage) lastSig.set(storage, sigOf(state));
+  if (storage) {
+    lastSig.set(storage, sigOf(state));
+    lastTargetSig.set(storage, targetSigOf(state));
+  }
   return state;
 }
 
@@ -166,8 +195,13 @@ export function save(state, storage = globalThis.localStorage, now = new Date())
       addSnapshot(storage, JSON.parse(prev), 'Automatic (daily)', now);
     }
   }
+  // Saved targets count as a change to back up, but have no restore points.
+  const tSig = targetSigOf(state);
+  const tPrev = lastTargetSig.get(storage);
+  if (tPrev !== undefined && tPrev !== tSig) state.meta.lastChangeAt = now.toISOString();
   storage.setItem(KEY, JSON.stringify(state));
   lastSig.set(storage, sig);
+  lastTargetSig.set(storage, tSig);
 }
 
 // ---------- restore points ----------
@@ -228,10 +262,10 @@ export function countsText(guns, given = null) {
 
 // ---------- backup status ----------
 
-/** True when rifle data changed since the last backup. */
+/** True when rifle data or saved targets changed since the last backup. */
 export function hasUnbackedChanges(state) {
   const m = state.meta;
-  if (!state.guns.length || !m.lastChangeAt) return false;
+  if ((!state.guns.length && !state.targets?.length) || !m.lastChangeAt) return false;
   return !m.lastBackupAt || new Date(m.lastChangeAt) > new Date(m.lastBackupAt);
 }
 
@@ -314,8 +348,9 @@ function addMissing(target, key, items) {
  * loads and DOPE entries. Anything already on the phone is kept as it is.
  */
 export function mergeInto(current, incoming) {
-  const added = { rifles: 0, loads: 0, dope: 0, log: 0, chrono: 0 };
+  const added = { rifles: 0, loads: 0, dope: 0, log: 0, chrono: 0, targets: 0 };
   const out = structuredClone(current);
+  added.targets = addMissing(out, 'targets', incoming.targets);
   for (const g of incoming.guns) {
     const mine = out.guns.find((x) => x.id === g.id);
     if (mine) {
@@ -338,6 +373,7 @@ export function mergeInto(current, incoming) {
         continue;
       }
       added.chrono = (added.chrono || 0) + addMissing(myLoad, 'chrono', l.chrono);
+      addMissing(myLoad, 'truing', l.truing);
       for (const d of l.dope) {
         if (!myLoad.dope.some((x) => x.id === d.id)) {
           myLoad.dope.push(structuredClone(d));
@@ -410,4 +446,29 @@ export function roundsSinceClean(gun) {
     else if (since !== null) since += Number(e.rounds) || 0;
   }
   return since;
+}
+
+// ---------- saved targets ----------
+
+/** Stage / spot names in the order they were first used. */
+export function targetStages(state) {
+  const seen = [];
+  for (const t of state.targets || []) if (!seen.includes(t.stage || '')) seen.push(t.stage || '');
+  return seen;
+}
+
+export function stageTargets(state, stage) {
+  return (state.targets || []).filter((t) => (t.stage || '') === (stage || ''));
+}
+
+/** Move a target up (-1) or down (+1) within its stage. */
+export function moveTarget(state, id, dir) {
+  const list = state.targets;
+  const i = list.findIndex((t) => t.id === id);
+  if (i < 0) return;
+  const stage = list[i].stage || '';
+  let j = i + dir;
+  while (j >= 0 && j < list.length && (list[j].stage || '') !== stage) j += dir;
+  if (j < 0 || j >= list.length) return;
+  [list[i], list[j]] = [list[j], list[i]];
 }

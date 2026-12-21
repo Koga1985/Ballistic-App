@@ -114,3 +114,62 @@ test('reticle puts the target below and left for an up-and-right hold', () => {
   assert.ok(Number(m[1]) < 150 && Number(m[2]) > 150);
   assert.match(reticleSvg({ units: 'MOA', elev: 0, wind: 0 }), /Hold center/);
 });
+
+test('BC truing recovers the BC behind a long-range DOPE entry', async () => {
+  const { trueBallisticCoefficient, trueMuzzleVelocity } = await import('../js/solver.js');
+  const gun = { sightHeight: 1.5, zeroRange: 100, twist: 8 };
+  const real = { weight: 140, diameter: 0.264, dragModel: 'G7', bc: 0.3, muzzleVelocity: 2710 };
+  const env = { tempF: 59, pressureInHg: 29.92, humidity: 0 };
+  const shot = { windMph: 0, spinDrift: false };
+  const elev = solve(gun, real, env, shot, [914.4]).rows[0].elevRad;
+  const bc = trueBallisticCoefficient(gun, { ...real, bc: 0.326 }, env, shot, 914.4, elev);
+  assert.ok(Math.abs(bc - 0.3) < 0.0005, `bc ${bc}`);
+  // Outside +-35% there is no answer.
+  assert.equal(trueBallisticCoefficient(gun, { ...real, bc: 0.6 }, env, shot, 914.4, elev), null);
+  // MV truing still works through the shared code.
+  const mv = trueMuzzleVelocity(gun, { ...real, muzzleVelocity: 2650 }, env, shot, 914.4, elev);
+  assert.ok(Math.abs(mv - 2710) < 1, `mv ${mv}`);
+});
+
+test('tall-target tracking percent', async () => {
+  const { trackingPercent } = await import('../js/solver.js');
+  // 10 MIL at 100 yd is 36.0 in.
+  assert.ok(Math.abs(trackingPercent('MIL', 10, 36, 100) - 100) < 0.01);
+  assert.ok(Math.abs(trackingPercent('MIL', 10, 34.92, 100) - 97) < 0.01);
+  // 30 MOA at 100 yd is 31.4 in.
+  assert.ok(Math.abs(trackingPercent('MOA', 30, 31.416, 100) - 100) < 0.05);
+  assert.equal(trackingPercent('MIL', 0, 36, 100), null);
+});
+
+test('saved targets: stages, order, merge and backup reminder', async () => {
+  const store = await import('../js/store.js');
+  const mem = new Map();
+  const storage = { getItem: (k) => mem.get(k) ?? null, setItem: (k, v) => mem.set(k, v) };
+  const s = store.load(storage);
+  assert.deepEqual(s.targets, []);
+  s.targets.push(
+    { id: 'a', stage: 'Stage 1', name: 'A', rangeM: 300 },
+    { id: 'x', stage: 'Ridge', name: 'X', rangeM: 500 },
+    { id: 'b', stage: 'Stage 1', name: 'B', rangeM: 450 },
+  );
+  store.save(s, storage, new Date('2026-12-20T00:00:00Z'));
+  assert.equal(s.meta.lastChangeAt, '2026-12-20T00:00:00.000Z', 'a new target counts as a change');
+  assert.ok(store.hasUnbackedChanges(s));
+  assert.deepEqual(store.targetStages(s), ['Stage 1', 'Ridge']);
+  store.moveTarget(s, 'b', -1);
+  assert.deepEqual(
+    store.stageTargets(s, 'Stage 1').map((t) => t.id),
+    ['b', 'a'],
+  );
+  store.moveTarget(s, 'b', -1); // already first: no change
+  assert.deepEqual(
+    s.targets.map((t) => t.id),
+    ['b', 'x', 'a'],
+  );
+  const reloaded = store.normalize(JSON.parse(store.exportJson(s)));
+  assert.equal(reloaded.targets.length, 3);
+  assert.equal(reloaded.targets[0].lookAngleDeg, 0);
+  const { added } = store.mergeInto(store.emptyState(), reloaded);
+  assert.equal(added.targets, 3);
+  assert.equal(store.normalize({ guns: [], targets: [{ rangeM: 0 }, null] }).targets.length, 0);
+});

@@ -8,20 +8,36 @@
 // - Bullet length is not given: makers rarely publish it. Measure a bullet
 //   with calipers; it is only used for spin drift and the stability check.
 // - Factory velocities are the box numbers from the maker's test barrel
-//   (24 in unless noted). Chronograph your own rifle.
+//   (24 in unless noted; 300 Blackout makers often don't say). Chronograph
+//   your own rifle: a 16 in barrel is often 100-200 fps slower.
+// - Hornady's 75 gr BTHP and 178 gr BTHP (loaded ammo) and the Federal
+//   loaded-only bullets have only a published G1 BC.
 
 const H = 'Hornady';
 const B = 'Berger';
 const S = 'Sierra';
+const F = 'Federal';
 
 // [maker, name, caliber, diameter (in), weight (gr), G1, G7 | null]
 const RAW_BULLETS = [
+  [H, 'V-MAX', '22 cal', 0.224, 55, 0.255, null],
+  [H, 'ELD Match', '22 cal', 0.224, 73, 0.398, 0.2],
+  [H, 'BTHP Match', '22 cal', 0.224, 75, 0.395, null],
   [H, 'ELD Match', '22 cal', 0.224, 88, 0.545, 0.274],
+  [S, 'HPBT MatchKing', '22 cal', 0.224, 69, 0.301, null],
+  [S, 'HPBT MatchKing', '22 cal', 0.224, 77, 0.372, 0.188],
+  [H, 'BTHP Match', '6mm', 0.243, 105, 0.53, null],
   [H, 'ELD Match', '6mm', 0.243, 108, 0.536, 0.27],
   [H, 'ELD Match', '6.5mm', 0.264, 123, 0.506, 0.255],
   [H, 'ELD Match', '6.5mm', 0.264, 140, 0.646, 0.326],
+  [S, 'HPBT MatchKing', '6.5mm', 0.264, 140, 0.535, 0.261],
+  [B, 'AR Hybrid OTM Tactical', '6.5mm', 0.264, 130, 0.56, 0.287],
   [H, 'ELD Match', '6.5mm', 0.264, 147, 0.697, 0.351],
   [H, 'ELD Match', '7mm', 0.284, 180, 0.796, 0.401],
+  [H, 'V-MAX', '30 cal', 0.308, 110, 0.29, null],
+  ['Barnes', 'TAC-TX FB', '30 cal', 0.308, 110, 0.289, null],
+  [H, 'Sub-X', '30 cal', 0.308, 190, 0.437, null],
+  [H, 'BTHP Match', '30 cal', 0.308, 178, 0.53, null],
   [H, 'ELD Match', '30 cal', 0.308, 168, 0.523, 0.263],
   [H, 'ELD Match', '30 cal', 0.308, 178, 0.547, 0.275],
   [H, 'ELD Match', '30 cal', 0.308, 208, 0.69, null],
@@ -43,24 +59,29 @@ const RAW_BULLETS = [
   [S, 'HPBT MatchKing', '30 cal', 0.308, 175, 0.505, 0.25],
 ];
 
-export const BULLETS = RAW_BULLETS.map(([maker, name, caliber, diameter, weight, g1, g7]) => ({
-  kind: 'bullet',
-  maker,
-  name,
-  caliber,
-  diameter,
-  weight,
-  g1,
-  g7,
-}));
+// Bullets sold only loaded in the maker's ammunition, not as components.
+// They are not listed as bullets, only through their factory loads.
+const RAW_LOADED_ONLY = [
+  [F, 'FMJ BT (XM193)', '22 cal', 0.224, 55, 0.246, null],
+  [F, 'FMJ penetrator (XM855)', '22 cal', 0.224, 62, 0.349, null],
+  [F, 'FMJ BT', '30 cal', 0.308, 150, 0.408, null],
+  [F, 'FMJ BT (300 BLK)', '30 cal', 0.308, 150, 0.406, null],
+  [F, 'OTM subsonic', '30 cal', 0.308, 220, 0.65, null],
+];
+
+const toBullet = ([maker, name, caliber, diameter, weight, g1, g7]) => ({ kind: 'bullet', maker, name, caliber, diameter, weight, g1, g7 });
+const LOADED_ONLY = RAW_LOADED_ONLY.map(toBullet);
+
+export const BULLETS = RAW_BULLETS.map(toBullet);
 
 const findBullet = (maker, name, diameter, weight) => {
-  const b = BULLETS.find((x) => x.maker === maker && x.name === name && x.diameter === diameter && x.weight === weight);
+  const b = [...BULLETS, ...LOADED_ONLY].find((x) => x.maker === maker && x.name === name && x.diameter === diameter && x.weight === weight);
   if (!b) throw new Error(`bullets.js: no ${maker} ${weight} gr ${name}`);
   return b;
 };
 
-// [maker, line, cartridge, bullet maker, bullet name, diameter, weight, muzzle velocity (fps)]
+// [maker, line, cartridge, bullet maker, bullet name, diameter, weight,
+//  muzzle velocity (fps), test barrel (in) when not 24 or not published]
 const RAW_FACTORY = [
   [H, 'Match', '6.5 Creedmoor', H, 'ELD Match', 0.264, 140, 2710],
   [H, 'Match', '6.5 Creedmoor', H, 'ELD Match', 0.264, 147, 2695],
@@ -71,19 +92,67 @@ const RAW_FACTORY = [
   [H, 'Match', '300 PRC', H, 'ELD Match', 0.308, 225, 2810],
   ['Federal', 'Gold Medal (GM308M)', '308 Win', S, 'HPBT MatchKing', 0.308, 168, 2650],
   ['Federal', 'Gold Medal (GM308M2)', '308 Win', S, 'HPBT MatchKing', 0.308, 175, 2600],
+  [H, 'Match', '308 Win', H, 'BTHP Match', 0.308, 178, 2600],
+  [H, 'Precision Hunter', '308 Win', H, 'ELD-X', 0.308, 178, 2600],
+  [F, 'American Eagle (AE308D)', '308 Win', F, 'FMJ BT', 0.308, 150, 2820],
+  [F, 'American Eagle (XM193)', '5.56 NATO', F, 'FMJ BT (XM193)', 0.224, 55, 3165],
+  [F, 'American Eagle (XM855)', '5.56 NATO', F, 'FMJ penetrator (XM855)', 0.224, 62, 3020],
+  [H, 'Superformance Match', '5.56 NATO', H, 'BTHP Match', 0.224, 75, 2910, 20],
+  [H, 'Match', '223 Rem', H, 'ELD Match', 0.224, 73, 2790],
+  [H, 'Varmint Express', '223 Rem', H, 'V-MAX', 0.224, 55, 3240],
+  [F, 'Gold Medal (GM223M)', '223 Rem', S, 'HPBT MatchKing', 0.224, 69, 2950],
+  [F, 'Gold Medal (GM223M3)', '223 Rem', S, 'HPBT MatchKing', 0.224, 77, 2720],
+  [H, 'BLACK', '300 Blackout', H, 'V-MAX', 0.308, 110, 2375, 0],
+  ['Barnes', 'VOR-TX', '300 Blackout', 'Barnes', 'TAC-TX FB', 0.308, 110, 2350, 16],
+  [F, 'American Eagle (AE300BLK1)', '300 Blackout', F, 'FMJ BT (300 BLK)', 0.308, 150, 1900, 0],
+  [H, 'Subsonic', '300 Blackout', H, 'Sub-X', 0.308, 190, 1050, 0],
+  [F, 'American Eagle Suppressor (AE300BLKSUP2)', '300 Blackout', F, 'OTM subsonic', 0.308, 220, 1000, 0],
+  [H, 'Match', '6mm ARC', H, 'ELD Match', 0.243, 108, 2750],
+  [H, 'BLACK', '6mm ARC', H, 'BTHP Match', 0.243, 105, 2750],
+  [H, 'Precision Hunter', '6mm ARC', H, 'ELD-X', 0.243, 103, 2800],
+  [F, 'Gold Medal (GM65CRD1)', '6.5 Creedmoor', S, 'HPBT MatchKing', 0.264, 140, 2675],
+  [F, 'Gold Medal Berger (GM65CRDBH130)', '6.5 Creedmoor', B, 'AR Hybrid OTM Tactical', 0.264, 130, 2875],
 ];
 
-export const FACTORY = RAW_FACTORY.map(([maker, line, cartridge, bMaker, bName, dia, wt, mv]) => ({
+// Other names people search by.
+const ALIASES = {
+  '308 Win': '308win 7.62x51 762x51 .308',
+  '5.56 NATO': '556 5.56x45 556x45 223',
+  '223 Rem': '223rem .223 5.56 556',
+  '300 Blackout': '300blk 300 blk 300 aac blackout 300aac',
+  '6mm ARC': '6arc 6 arc',
+  '6.5 Creedmoor': '6.5cm 65cm 6.5 cm creedmoor creedmore creedmoore 65 creed',
+};
+
+/** Shortcuts shown above the search box. */
+export const CARTRIDGES = [
+  ['.308', '308 win'],
+  ['5.56', '5.56 nato'],
+  ['.223', '223 rem'],
+  ['300 BLK', '300 blackout supersonic'],
+  ['300 BLK sub', '300 blackout subsonic'],
+  ['6mm ARC', '6mm arc'],
+  ['6.5 CM', '6.5 creedmoor'],
+];
+
+export const FACTORY = RAW_FACTORY.map(([maker, line, cartridge, bMaker, bName, dia, wt, mv, barrel = 24]) => ({
   kind: 'factory',
   maker,
   line,
   cartridge,
   bullet: findBullet(bMaker, bName, dia, wt),
   muzzleVelocity: mv,
+  barrelIn: barrel || null,
+  subsonic: mv < 1125,
 }));
 
 export function bulletLabel(b) {
   return `${b.maker} ${b.caliber} ${b.weight} gr ${b.name}`;
+}
+
+/** "24 in test barrel", "16 in test barrel" or "test barrel not published". */
+export function barrelNote(f) {
+  return f.barrelIn ? `${f.barrelIn} in test barrel` : 'test barrel not published';
 }
 
 export function factoryLabel(f) {
@@ -103,7 +172,9 @@ export function searchLibrary(query, limit = 25) {
   if (!words.length) return [];
   const hay = (x) =>
     (x.kind === 'factory'
-      ? `${factoryLabel(x)} ${x.bullet.caliber} ${x.bullet.diameter} ${x.cartridge.replace(/\s+/g, '')} factory ammo`
+      ? `${factoryLabel(x)} ${x.bullet.caliber} ${x.bullet.diameter} ${x.cartridge.replace(/\s+/g, '')} ${ALIASES[x.cartridge] || ''} factory ammo ${
+          x.subsonic ? 'subsonic' : 'supersonic'
+        }`
       : `${bulletLabel(x)} ${x.diameter} ${x.caliber.replace(/\s+/g, '')} bullet`
     ).toLowerCase();
   const matches = [...FACTORY, ...BULLETS].filter((x) => {

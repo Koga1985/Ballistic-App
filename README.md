@@ -11,8 +11,16 @@ screen like an app, works offline, and keeps everything on the phone.
   length and its own zero.
 - **DOPE per rifle per load:** save what you actually dialed at each
   range, with the day's conditions. The calculator shows your saved DOPE
-  next to its own answer, and **True MV** adjusts the load's muzzle
-  velocity so the calculator matches confirmed hits.
+  next to its own answer.
+- **Truing:** **True MV** (from a mid-range entry) and **True BC** (from a
+  far entry, under about 1600 fps) adjust the load so the calculator
+  matches confirmed hits; the DOPE screen highlights which to use, keeps a
+  truing history and can undo the last change. **Turret tracking** from a
+  tall-target test (calculator on the rifle screen) corrects every dial
+  value for a scope that moves more or less than it says.
+- **Saved targets:** save the range, angle and direction of each target,
+  grouped by match stage or hunting spot. The Shoot tab lists them with
+  each one's dial and wind hold; tap one to load it.
 - **Live conditions:** one tap gets your GPS position and the current
   temperature, station pressure, humidity and wind from
   [Open-Meteo](https://open-meteo.com/) (free, no key). Edit any value with
@@ -23,9 +31,10 @@ screen like an app, works offline, and keeps everything on the phone.
   and running out of scope travel.
 - **Bullet library (offline):** search ("6.5 147", "308 175 gold medal")
   and tap to fill in the bullet, weight, diameter and BC, plus the box
-  velocity for factory ammo. Hornady ELD Match / ELD-X, Berger Hybrid,
-  Sierra MatchKing and common Hornady and Federal match loads, from the
-  makers' published figures. Measure bullet length yourself (for spin
+  velocity for factory ammo. One-tap shortcuts for .308, 5.56, .223,
+  300 BLK (supersonic and subsonic), 6mm ARC and 6.5 Creedmoor. Hornady,
+  Berger, Sierra and Barnes bullets and common Hornady, Federal and
+  Barnes factory loads, from the makers' published figures. Measure bullet length yourself (for spin
   drift) and chronograph your velocity.
 - **Wind brackets:** holds at several wind speeds (Settings, default
   5/10/15 mph) under the solution and as range card columns.
@@ -95,8 +104,8 @@ runs offline.
 3. Dial the elevation, hold or dial the wind.
 4. After confirmed hits, tap **Save to DOPE** and correct the elevation
    to what actually hit.
-5. Once you have a confirmed long-range entry, use **True MV** on it so the
-   calculator matches your rifle.
+5. With confirmed entries, use **True MV** on a mid-range one, then
+   **True BC** on a far one, so the calculator matches your rifle.
 
 Weather comes from a forecast model for your area, and wind measured
 10 m up is often stronger than the wind along your bullet's path. The

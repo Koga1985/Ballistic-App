@@ -21,7 +21,10 @@ export function readHeading(timeoutMs = 4000) {
       if (typeof e.webkitCompassHeading === 'number') finish(resolve, norm(e.webkitCompassHeading + screenAngle()));
       else if (e.absolute && typeof e.alpha === 'number') finish(resolve, norm(360 - e.alpha + screenAngle()));
     };
-    const timer = setTimeout(() => finish(reject, new Error('No compass reading. Allow motion sensors for this site in Chrome, or enter the direction by hand.')), timeoutMs);
+    const timer = setTimeout(
+      () => finish(reject, new Error('No compass reading. Allow motion sensors for this site in Chrome, or enter the direction by hand.')),
+      timeoutMs,
+    );
 
     const start = () => {
       window.addEventListener('deviceorientationabsolute', onAbs, true);

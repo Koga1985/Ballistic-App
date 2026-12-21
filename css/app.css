@@ -340,3 +340,15 @@ tr.sub td { background: var(--sub); }
   .minicard tr:nth-child(even) td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
 @page { margin: 0.4in; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 8px; }
+.tgt-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.tgt { display: flex; gap: 6px; align-items: stretch; }
+.tgt-main { flex: 1; display: grid; grid-template-columns: 1fr auto; gap: 2px 10px; text-align: left; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--line); background: var(--bg); color: var(--text); font: inherit; min-height: 52px; }
+.tgt.on .tgt-main { border-color: var(--accent); box-shadow: inset 3px 0 0 var(--accent); }
+.tgt-name { font-weight: 600; }
+.tgt-range { color: var(--muted); font-size: 0.85rem; grid-column: 1; }
+.tgt-hold { grid-column: 2; grid-row: 1 / span 2; align-self: center; font-size: 1.05rem; white-space: nowrap; }
+.tgt-tools { display: flex; gap: 4px; align-items: center; }
+#targets > .btn.small { margin-top: 8px; }
+.warn-dot { color: var(--warn); }
+ol.hint { margin: 4px 0 8px 18px; padding: 0; }
