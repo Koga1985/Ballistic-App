@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#14171a">
+  <meta name="description" content="Ballistic calculator with rifle profiles, live weather and saved DOPE.">
+  <title>Ballistic App</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon-192.png">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+  <header class="top no-print">
+    <span class="brand">⌖ Ballistic App</span>
+  </header>
+  <main id="app"></main>
+  <nav id="tabs" class="no-print">
+    <a href="#shoot" data-tab="shoot"><span>⌖</span>Shoot</a>
+    <a href="#card" data-tab="card"><span>☰</span>Card</a>
+    <a href="#dope" data-tab="dope"><span>✎</span>DOPE</a>
+    <a href="#guns" data-tab="guns"><span>⚙</span>Rifles</a>
+    <a href="#settings" data-tab="settings"><span>⋯</span>Settings</a>
+  </nav>
+  <div id="toast" role="status" aria-live="polite"></div>
+  <script type="module" src="js/app.js"></script>
+</body>
+</html>

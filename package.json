@@ -1,0 +1,11 @@
+{
+  "name": "ballistic-app",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Installable ballistic calculator with rifle profiles, live weather and saved DOPE.",
+  "scripts": {
+    "test": "node --test",
+    "start": "python3 -m http.server 8080"
+  }
+}
