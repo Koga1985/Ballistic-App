@@ -263,7 +263,7 @@ npm run e2e       # browser tests: clicks through the app in a phone-sized Chrom
 npm start         # serves the app at http://localhost:8080
 ```
 
-`npm run e2e` needs Playwright (`npm install --no-save playwright@1 &&
+`npm run e2e` needs Playwright (`npm install --no-save playwright@1.63.0 &&
 npx playwright install chromium`). Each `tests/e2e/NN-*.cjs` script drives
 one area; `npm run e2e -- 15` runs the ones whose name contains "15".
 Screenshots go to the system temp folder (`ballistic-e2e`). GitHub runs
