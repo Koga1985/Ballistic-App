@@ -141,6 +141,11 @@ runs offline.
 
 ## Setting up a rifle
 
+The first time you open the app it offers **Set up my rifle** (a short
+checklist: rifle and scope, load from the library, check the zero, weather)
+or **Try it with sample data** (a made-up 6.5 Creedmoor you can remove from
+the Rifles tab). After setup the Shoot tab opens in **Trigger view**.
+
 1. **Rifles → Add a rifle.** Sight height is from the center of the bore
    to the center of the scope (often 1.5–2.0 in). Twist is the number in
    "1:8" (8).
@@ -153,7 +158,27 @@ runs offline.
 3. Add more loads to the same rifle for each bullet weight you shoot. Each
    keeps its own DOPE.
 
+The Rifles tab lists each rifle with its load in use and round count. Tap a
+rifle for its page: specs, its loads (DOPE, chronograph, ammo, edit), and
+its log, hit rates, load development, scopes and sharing.
+
+Tap any **?** for a short explanation of a term (DOPE, station pressure,
+G1 vs G7, focal plane …). **Settings → Help** has all of them and a
+step-by-step guide to truing a rifle.
+
 ## Using it at the range
+
+**Trigger view** has just the range, wind, dial and hold in big type, with
+a rifle/load switcher. **Full view** has everything else; the cards you use
+less (hit probability, spotting, map, timer) are under **More tools**, and
+the app remembers which cards you leave open. The screen stays on while
+the Shoot tab or the stage timer is open (Settings to turn it off).
+
+Long-press the home-screen icon for shortcuts: Trigger view, Talk, Stage
+timer and Range card. **Card → Share as image** sends the range card as a
+picture.
+
+Deleting anything shows **Undo** for a few seconds instead of asking first.
 
 1. **Shoot** tab: pick the rifle and load, tap **Get weather here**.
 2. Enter the range, wind speed and the clock direction the wind comes
@@ -212,7 +237,7 @@ the launch after that.
 Plain HTML, CSS and JavaScript modules: no build step, no dependencies.
 
 ```bash
-npm test          # solver, atmosphere, storage and weather tests (Node 22+)
+npm test          # solver, storage, library, feature and offline-list tests (Node 22+)
 npm start         # serves the app at http://localhost:8080
 ```
 
@@ -222,8 +247,13 @@ drift are checked against the open-source
 [py_ballisticcalc](https://github.com/o-murphy/py-ballisticcalc) library
 in `tests/solver.test.js`.
 
+The screens are split by area: `js/app.js` (routing and events),
+`ui-core.js` (shared state, units, the solution), `ui-shoot.js`,
+`ui-cards.js`, `ui-rifles.js`, `ui-map.js` and `ui-settings.js`.
+
 When you change any file the service worker caches, bump `VERSION` in
-`sw.js` so installed copies pick up the update.
+`sw.js` so installed copies pick up the update. `tests/offline.test.js`
+fails if a JavaScript file is missing from its list.
 
 ## Third-party code
 

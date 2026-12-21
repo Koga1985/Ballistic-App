@@ -45,6 +45,7 @@ export const DEFAULT_SETTINGS = {
   card: { from: 100, to: 1000, step: 50 }, // range card, in rangeUnit
   legalBeforeMin: 30, // legal shooting light: minutes before sunrise
   legalAfterMin: 30, // and after sunset (set your state's rule)
+  keepAwake: true, // keep the screen on on the Shoot tab and the stage timer
 };
 
 export function newId() {
@@ -62,7 +63,7 @@ export function emptyState() {
     targetStage: '',
     timerRuns: [], // stage timer: { id, at, date, stage, gunId, par, total, shots: [{ targetId, target, rangeM, hit, t }] }
     map: { view: null, me: null, target: null, layer: 'topo', tapSets: 'target' }, // map ranging
-    meta: { lastBackupAt: null, lastChangeAt: null },
+    meta: { lastBackupAt: null, lastChangeAt: null, setupDone: false },
     conditions: { tempF: 59, pressureInHg: 29.92, humidity: 50, source: 'manual' },
     shot: { rangeM: 457.2, lookAngleDeg: 0, windMph: 0, windFromDeg: 90, azimuthDeg: null, spinDrift: true, coriolis: false },
   };
@@ -143,6 +144,8 @@ export function normalize(data) {
     shot: { ...base.shot, ...(data.shot || {}) },
     selection: { ...base.selection, ...(data.selection || {}) },
     meta: { ...base.meta, ...(data.meta || {}) },
+    // Data from before first-run setup existed: that rifle is already set up.
+    ...(data.meta?.setupDone === undefined && (data.guns || []).length ? { meta: { ...base.meta, ...data.meta, setupDone: true } } : {}),
     map: { ...base.map, ...(data.map || {}) },
   };
   out.guns = (Array.isArray(data.guns) ? data.guns : []).map((g) => {

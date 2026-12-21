@@ -1,0 +1,179 @@
+// Settings, backup and restore, and built-in help.
+import * as store from './store.js';
+import { TERMS, TRUING_GUIDE } from './help.js';
+import { S, esc, persist, state, toast, ui } from './ui-core.js';
+import { download, rerender } from './app.js';
+
+// ---------- settings ----------
+
+/** A small "?" button that explains a term. */
+export function tip(key) {
+  const t = TERMS[key];
+  return t ? `<button type="button" class="tip" data-action="tip" data-key="${key}" aria-label="What is ${esc(t.title)}?">?</button>` : '';
+}
+
+export function showTip(key) {
+  const t = TERMS[key];
+  if (!t) return;
+  let d = document.getElementById('tip-sheet');
+  if (!d) {
+    d = document.createElement('dialog');
+    d.id = 'tip-sheet';
+    d.addEventListener('click', (e) => {
+      // Tapping outside the box (on the backdrop) closes it too.
+      if (e.target === d || e.target.closest('[data-close]')) d.close();
+    });
+    document.body.append(d);
+  }
+  d.setAttribute('aria-labelledby', 'tip-title');
+  d.innerHTML = `<div class="tip-box"><h2 id="tip-title">${esc(t.title)}</h2><p>${esc(t.text)}</p>
+    <div class="row space"><a href="#help" data-close>All help</a><button class="btn primary" data-close autofocus>OK</button></div></div>`;
+  d.showModal();
+}
+
+export function viewHelp() {
+  const terms = Object.entries(TERMS)
+    .sort((a, b) => a[1].title.localeCompare(b[1].title))
+    .map(([k, t]) => `<details class="mover" id="help-${k}"><summary>${esc(t.title)}</summary><p>${esc(t.text)}</p></details>`)
+    .join('');
+  return `<div class="card">
+      <div class="row space"><h2>Help</h2><a class="btn small" href="#settings">Settings</a></div>
+      <p class="muted small">Tap any <span class="tip" aria-hidden="true">?</span> in the app for a short explanation. Set-up help: <a href="#setup">setup checklist</a>.</p>
+    </div>
+    <div class="card">${TRUING_GUIDE}</div>
+    <div class="card"><h2>Terms</h2>${terms}</div>`;
+}
+
+export function viewSettings() {
+  const s = S();
+  const opt = (name, value, options) =>
+    `<select data-setting="${name}">${options.map(([v, t]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+  return `
+    <div class="card row space"><div><b>Help</b><div class="muted small">What the terms mean, and how to true your rifle.</div></div><a class="btn small" href="#help">Open</a></div>
+    <div class="card">
+      <h2>Units</h2>
+      <div class="grid">
+        <label>Range${opt('rangeUnit', s.rangeUnit, [
+          ['yd', 'Yards'],
+          ['m', 'Meters'],
+        ])}</label>
+        <label>Temperature${opt('tempUnit', s.tempUnit, [
+          ['F', '°F'],
+          ['C', '°C'],
+        ])}</label>
+        <label>Pressure${opt('pressureUnit', s.pressureUnit, [
+          ['inHg', 'inHg'],
+          ['hPa', 'hPa / mbar'],
+        ])}</label>
+        <label>Wind${opt('windUnit', s.windUnit, [
+          ['mph', 'mph'],
+          ['m/s', 'm/s'],
+        ])}</label>
+      </div>
+      <label class="full">Wind bracket speeds (${s.windUnit})<input data-setting-text="windBrackets" value="${esc(s.windBrackets)}" placeholder="5, 10, 15"><small class="muted">Up to 5 speeds, shown under the solution and as columns on the range card and small DOPE cards.</small></label>
+      <label class="check"><input type="checkbox" data-setting="night" ${s.night ? 'checked' : ''}> Night mode (red display)</label>
+      <label class="check"><input type="checkbox" data-setting="keepAwake" ${s.keepAwake !== false ? 'checked' : ''}> Keep the screen on while on the Shoot tab and the stage timer</label>
+    </div>
+    <div class="card">
+      <h2>Legal shooting light</h2>
+      <div class="grid">
+        <label>Minutes before sunrise<input inputmode="numeric" data-setting-text="legalBeforeMin" value="${esc(s.legalBeforeMin)}"></label>
+        <label>Minutes after sunset<input inputmode="numeric" data-setting-text="legalAfterMin" value="${esc(s.legalAfterMin)}"></label>
+      </div>
+      <p class="hint">Most states use 30 and 30, but some differ by season, species or zone. Set your state's rule; the Shoot tab shows today's times.</p>
+    </div>
+    ${backupCard()}
+    ${restoreCard()}
+    <div class="card">
+      <h2>About</h2>
+      <p class="muted">Point-mass solver with standard G1/G7 drag tables, spin drift (Litz), Coriolis, and air density from temperature, station pressure and humidity. Weather from Open-Meteo.</p>
+      <p class="muted">A calculator is a starting point. Confirm your DOPE on paper or steel before relying on it, and always know your target and what is beyond it.</p>
+      <button class="btn danger" data-action="wipe">Delete all data</button>
+    </div>`;
+}
+
+function backupCard() {
+  const m = state.meta;
+  const unbacked = store.hasUnbackedChanges(state);
+  const canShare = !!navigator.canShare;
+  const status = [
+    state.guns.length ? `On this phone: ${esc(store.countsText(state.guns))}.` : 'Nothing saved yet.',
+    m.lastBackupAt
+      ? `Last backup ${esc(new Date(m.lastBackupAt).toLocaleString())}${unbacked ? ', with changes since' : ', up to date'}.`
+      : state.guns.length
+        ? '<b>Never backed up.</b>'
+        : '',
+    ui.storagePersisted === true
+      ? 'Storage is protected: Chrome will not clear it to free space.'
+      : ui.storagePersisted === false
+        ? 'Storage is not protected yet: install the app to the home screen (Chrome usually protects installed apps).'
+        : '',
+    ui.offlineReady ? 'Works offline: the app is saved on this phone.' : '',
+  ].filter(Boolean);
+  const imp = ui.pendingImport
+    ? `<div class="import-box">
+        <p><b>${esc(ui.pendingImport.name)}</b>: ${esc(store.countsText(ui.pendingImport.data.guns))}${ui.pendingImport.data.exportedAtShown ? `, saved ${esc(ui.pendingImport.data.exportedAtShown)}` : ''}.</p>
+        <div class="row tight">
+          <button class="btn primary small" data-action="import-merge">Merge</button>
+          <button class="btn small danger" data-action="import-replace">Replace all</button>
+          <button class="btn small" data-action="import-cancel">Cancel</button>
+        </div>
+        <p class="hint">Merge adds the rifles, loads and DOPE entries the phone does not have, and keeps everything already here. Replace makes the phone match the backup exactly (a restore point of the current data is kept).</p>
+      </div>`
+    : '';
+  return `<div class="card" id="backup">
+      <h2>Backup</h2>
+      <p class="muted small">${status.join('<br>')}</p>
+      <div class="row">
+        <button class="btn primary" data-action="share-backup" ${state.guns.length ? '' : 'disabled'}>${canShare ? 'Back up (share)' : 'Back up'}</button>
+        ${canShare ? `<button class="btn" data-action="export" ${state.guns.length ? '' : 'disabled'}>Save file</button>` : ''}
+        <label class="btn">Restore from file<input type="file" accept="application/json,.json,text/plain" data-action="import" hidden></label>
+      </div>
+      ${imp}
+      <p class="hint">${canShare ? "<b>Back up (share)</b> opens Android's share menu: pick Google Drive, Gmail or another app to keep a copy off the phone. <b>Save file</b> puts it in Downloads." : 'Saves a backup file to Downloads. Copy it somewhere off the phone (Google Drive, email, a computer).'} To move to a new phone, install the app there and use <b>Restore from file</b>.</p>
+      <div class="row"><button class="btn small" data-action="all-dope-csv" ${store.counts(state.guns).dope ? '' : 'disabled'}>Export all DOPE as CSV</button></div>
+    </div>`;
+}
+
+function restoreCard() {
+  const snaps = store.snapshots();
+  if (!snaps.length) return '';
+  return `<div class="card">
+    <h2>Restore points</h2>
+    <p class="muted small">Kept automatically on this phone: one a day while you make changes, and one before every delete, restore or muzzle velocity change. They protect against mistakes, not a lost phone: that is what backups are for.</p>
+    <ul class="snap-list">${snaps
+      .map(
+        (x) => `<li><div><b>${esc(new Date(x.at).toLocaleString())}</b><div class="muted small">${esc(x.reason)} · ${esc(store.countsText(x.guns))}</div></div>
+        <button class="btn small" data-action="restore-snapshot" data-snap="${esc(x.id)}">Restore</button></li>`,
+      )
+      .join('')}</ul>
+  </div>`;
+}
+
+export async function shareBackup() {
+  const name = store.backupFileName();
+  const text = store.exportJson(state);
+  const file = typeof File === 'function' ? new File([text], name, { type: 'application/json' }) : null;
+  if (file && navigator.canShare?.({ files: [file] })) {
+    try {
+      await navigator.share({ files: [file], title: 'Ballistic App backup', text: `Ballistic App backup: ${store.countsText(state.guns)}` });
+      store.markBackedUp(state);
+      persist();
+      toast('Backup shared.');
+      rerender();
+      return;
+    } catch (err) {
+      if (err?.name === 'AbortError') return; // closed the share menu
+      // Some targets refuse files: fall back to a download.
+    }
+  }
+  saveBackupFile();
+}
+
+export function saveBackupFile() {
+  download(store.backupFileName(), store.exportJson(state), 'application/json');
+  store.markBackedUp(state);
+  persist();
+  toast('Backup saved to Downloads.');
+  rerender();
+}

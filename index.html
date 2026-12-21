@@ -14,16 +14,16 @@
 </head>
 <body>
   <header class="top no-print">
-    <span class="brand">⌖ Ballistic App</span>
+    <span class="brand"><span aria-hidden="true">⌖</span> Ballistic App</span>
     <span id="offline" class="badge" hidden>Offline</span>
   </header>
-  <main id="app"></main>
-  <nav id="tabs" class="no-print">
-    <a href="#shoot" data-tab="shoot"><span>⌖</span>Shoot</a>
-    <a href="#card" data-tab="card"><span>☰</span>Card</a>
-    <a href="#dope" data-tab="dope"><span>✎</span>DOPE</a>
-    <a href="#guns" data-tab="guns"><span>⚙</span>Rifles</a>
-    <a href="#settings" data-tab="settings"><span>⋯</span>Settings</a>
+  <main id="app" tabindex="-1"></main>
+  <nav id="tabs" class="no-print" aria-label="Main">
+    <a href="#shoot" data-tab="shoot"><span aria-hidden="true">⌖</span>Shoot</a>
+    <a href="#card" data-tab="card"><span aria-hidden="true">☰</span>Card</a>
+    <a href="#dope" data-tab="dope"><span aria-hidden="true">✎</span>DOPE</a>
+    <a href="#guns" data-tab="guns"><span aria-hidden="true">⚙</span>Rifles</a>
+    <a href="#settings" data-tab="settings"><span aria-hidden="true">⋯</span>Settings</a>
   </nav>
   <div id="toast" role="status" aria-live="polite"></div>
   <script type="module" src="js/app.js"></script>

@@ -1,0 +1,88 @@
+// Built-in help: short explanations behind the "?" buttons, and the Help
+// page with the same terms plus a guide to truing a rifle.
+
+export const TERMS = {
+  dope: {
+    title: 'DOPE',
+    text: 'Data On Previous Engagements: the elevation (and wind) you actually needed at a distance, written down after you shot it. The app keeps DOPE per load, compares it with its own calculation, and uses it for truing. Your own confirmed DOPE beats any calculation.',
+  },
+  stationPressure: {
+    title: 'Station pressure',
+    text: 'The real air pressure where you are standing. Forecasts and phone weather apps show sea-level pressure (about 29.9 inHg / 1013 hPa) instead; at 5,000 ft the station pressure is nearer 24.9 inHg. Get weather here and a Kestrel both give station pressure. Using the sea-level number makes the app think the air is thicker than it is, so long shots land high.',
+  },
+  densityAltitude: {
+    title: 'Density altitude',
+    text: 'Temperature, pressure and humidity rolled into one number: the altitude that has air this thin on a standard day. Thinner air (higher density altitude) means less drag and less drop. Hot days and high ground both raise it.',
+  },
+  truing: {
+    title: 'Truing',
+    text: 'Adjusting the calculation until it matches where your bullets actually land. Inside about 800 yd, drop mostly depends on muzzle velocity, so the app corrects MV. Farther out, BC matters more. Shoot at real distances, save the DOPE, then use True MV or Fit to all DOPE. See the Help page for the full steps.',
+  },
+  focalPlane: {
+    title: 'First or second focal plane',
+    text: 'In a first focal plane (FFP) scope the reticle grows with the magnification, so its MIL or MOA marks are right at every power. In a second focal plane (SFP) scope the reticle stays the same size and its marks are only right at one power, usually the highest. Set "Calibrated at" for an SFP scope, and hold at that power.',
+  },
+  dragModel: {
+    title: 'G1 or G7',
+    text: 'Two standard bullet shapes that a ballistic coefficient is measured against. G7 matches modern long, boat-tail match and hunting bullets closely, so one G7 number holds across the whole flight. G1 is a flat-base shape; G1 numbers are bigger and change with speed. Use G7 when the maker gives it. Never enter a G1 number as G7.',
+  },
+  bc: {
+    title: 'Ballistic coefficient (BC)',
+    text: "How well a bullet keeps its speed. Higher means less drop and less wind drift. It is from the box or the maker's site, and it is always tied to a drag model (G1 or G7). Sierra gives several G1 numbers for different speeds; the app uses them all.",
+  },
+  milMoa: {
+    title: 'MIL and MOA',
+    text: 'Two ways to measure angles in a scope. 1 MIL is 3.6 in at 100 yd (10 cm at 100 m); turrets usually click 0.1 MIL. 1 MOA is 1.047 in at 100 yd; turrets usually click 1/4 MOA. Use the same units for the turrets and the reticle if you can.',
+  },
+  sightHeight: {
+    title: 'Sight height',
+    text: 'From the middle of the bore to the middle of the scope. Measure from the top of the bolt or barrel to the top of the scope tube, add half the bore diameter and subtract half the tube diameter (half of 30 mm is 0.59 in). It matters most at short range.',
+  },
+  spinDrift: {
+    title: 'Spin drift',
+    text: 'A spinning bullet slowly drifts toward the direction of its twist: right with a right-hand twist. It is small up close and grows with range, around 0.1–0.2 MIL at 1000 yd. Leave it on.',
+  },
+  aeroJump: {
+    title: 'Aerodynamic jump',
+    text: 'A crosswind also moves the bullet up or down a little as it leaves the barrel. With a right-hand twist, wind from the left lifts the shot and wind from the right lowers it, about 0.1 MIL in a 10 mph full-value wind. Leave it on.',
+  },
+  coriolis: {
+    title: 'Coriolis',
+    text: 'The earth turns under the bullet while it flies. It moves impact a little left/right and up/down depending on latitude and shot direction. It only matters past about 1000 yd. It needs your latitude and the shot direction.',
+  },
+  windClock: {
+    title: 'Wind by the clock',
+    text: "Imagine a clock with you in the middle and the target at 12. Wind from 3 or 9 o'clock is full value; from 1–2, 4–5, 7–8 or 10–11 o'clock it is about half to most; from 12 or 6 it barely moves the bullet sideways. Give the speed and the hour it comes from; the app does the rest.",
+  },
+  sdEs: {
+    title: 'SD and ES',
+    text: 'Standard deviation (SD) and extreme spread (ES) of muzzle velocity from a chronograph. A low SD (under about 10 fps) keeps long-range shots from spreading up and down. Trust SD from 10 or more shots; ES grows as you shoot more.',
+  },
+  pointBlank: {
+    title: 'Point-blank range',
+    text: 'The farthest you can hold dead center and still hit inside the vital zone size you set, with no holdover. Zeroing a bit farther out stretches it.',
+  },
+  hitProbability: {
+    title: 'Hit probability',
+    text: "The chance the first shot lands on the target, given the target size, how sure you are of the range and wind, your rifle's precision and the muzzle velocity spread. The biggest cause of misses past a few hundred yards is almost always the wind call.",
+  },
+  tracking: {
+    title: 'Turret tracking',
+    text: 'Many scopes move a bit more or less than the turret says. Shoot a tall target: dial a large amount (say 10 MIL) at 100 yd and measure how far the group moved. The calculator on the rifle screen works out the percentage, and the app scales every click by it.',
+  },
+};
+
+export const TRUING_GUIDE = `
+<h3>How to true your rifle</h3>
+<ol class="steps">
+  <li><b>Get the inputs right first.</b> Measure the sight height. Chronograph your muzzle velocity (10 shots or more) and note the temperature. Check the turret tracking with a tall target if you have not.</li>
+  <li><b>Use station pressure.</b> Tap Get weather here at the range, or use a Kestrel, so the conditions match the day you shoot.</li>
+  <li><b>Confirm the zero</b> at 100 yd (or 100 m) with a 5-shot group. Every later number depends on it.</li>
+  <li><b>Shoot a mid distance</b>, around 500–700 yd, where the bullet is still well above the speed of sound. Use the app's elevation, then correct until the group is centered. Shoot in calm wind if you can.</li>
+  <li><b>Save it as DOPE</b> with what you actually dialed. The app records the conditions with it.</li>
+  <li><b>True MV</b> on that entry. The app changes the muzzle velocity until it would have predicted your dial. A change of more than about 5% means an input above is wrong.</li>
+  <li><b>Shoot far</b>, where the bullet slows toward the speed of sound (often 900–1200 yd). Save that DOPE too.</li>
+  <li><b>Fit to all DOPE</b> with "MV and BC" once you have entries both mid and far. Entries far from the curve are probably mistakes: check them or delete them.</li>
+  <li><b>Check it.</b> Shoot a distance you have not trued at. If the first shot is close, you are done. Back up your data.</li>
+</ol>
+<p class="hint">Re-true after a new lot of powder or bullets, a new barrel, or a big change in temperature if your powder is temperature-sensitive.</p>`;
