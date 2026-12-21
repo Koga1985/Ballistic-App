@@ -45,4 +45,14 @@ export function stationFromSeaLevel(seaLevelInHg, elevationFt) {
   return seaLevelInHg * Math.pow(1 - (LAPSE * h) / T0, 5.2559);
 }
 
+/** Standard-atmosphere temperature and station pressure at an altitude
+ *  (dry air): conditions whose density altitude is exactly that altitude. */
+export function standardAt(altitudeFt) {
+  return {
+    tempF: 59 - 0.0035662 * altitudeFt,
+    pressureInHg: stationFromSeaLevel(29.92, altitudeFt),
+    humidity: 0,
+  };
+}
+
 export const STANDARD = { tempF: 59, pressureInHg: 29.92, humidity: 0 };

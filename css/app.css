@@ -182,6 +182,49 @@ input:focus, select:focus, textarea:focus { outline: 2px solid var(--accent); bo
 .facts b { color: var(--text); }
 .dope-hit { margin-top: 10px; padding: 8px 10px; border-radius: 8px; background: var(--bg); font-size: 0.9rem; }
 
+/* bullet library */
+.lib-results { margin-top: 8px; }
+.lib-list { list-style: none; margin: 0; padding: 0; max-height: 320px; overflow-y: auto; }
+.lib-list button {
+  display: block; width: 100%; text-align: left; padding: 9px 10px; margin-bottom: 6px;
+  border: 1px solid var(--line); border-radius: 8px; background: var(--bg); color: var(--text); font: inherit;
+}
+.lib-list button b { display: block; font-size: 0.92rem; }
+.lib-list button small { color: var(--muted); font-size: 0.78rem; }
+.lib-kind { float: right; font-size: 0.7rem; color: var(--accent); text-transform: uppercase; letter-spacing: 0.05em; }
+
+/* wind brackets */
+.brackets { margin-top: 10px; }
+.brackets .lbl { font-size: 0.75rem; color: var(--muted); text-transform: uppercase; letter-spacing: 0.05em; margin-bottom: 4px; }
+.bracket-row { display: grid; grid-auto-flow: column; grid-auto-columns: 1fr; gap: 6px; }
+.bracket-row div { background: var(--bg); border-radius: 8px; padding: 6px 4px; text-align: center; border: 1px solid transparent; }
+.bracket-row div.on { border-color: var(--accent); }
+.bracket-row small { display: block; font-size: 0.72rem; color: var(--muted); }
+.bracket-row b { font-variant-numeric: tabular-nums; }
+
+/* small DOPE cards: drawn at real size, black on white like the paper */
+#minicard-sheet { overflow-x: auto; }
+.minicard-page { display: flex; flex-wrap: wrap; gap: 0.12in; padding: 4px; }
+.minicard {
+  background: #fff;
+  color: #000;
+  border: 1px dashed #777;
+  padding: 0.06in 0.08in;
+  font-family: "Roboto Condensed", "Arial Narrow", system-ui, sans-serif;
+  font-size: var(--fs);
+  line-height: 1.18;
+  overflow: hidden;
+  flex: none;
+}
+.minicard .mc-title { font-weight: 700; font-size: 1.05em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.minicard .mc-sub { font-size: 0.8em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; margin-bottom: 0.02in; }
+.minicard table { width: 100%; border-collapse: collapse; font-size: 1em; }
+.minicard th, .minicard td { padding: 0 0.03in; border-bottom: 0.5px solid #bbb; text-align: right; color: #000; background: none; }
+.minicard th { font-weight: 700; color: #000; font-size: 0.9em; }
+.minicard th:first-child, .minicard td:first-child { text-align: left; font-weight: 700; }
+.minicard td.b { font-weight: 700; }
+.minicard tr:nth-child(even) td { background: #eee; }
+
 /* tables */
 .table-wrap { overflow-x: auto; }
 table { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 0.9rem; }
@@ -257,9 +300,14 @@ tr.sub td { background: var(--sub); }
     --bg: #fff; --card: #fff; --line: #bbb; --text: #000; --muted: #444;
     --trans: #f3e3c3; --sub: #f6d0cb;
   }
-  .no-print, #tabs, .top, .hint { display: none !important; }
+  .no-print, #tabs, .top, .hint, #toast { display: none !important; }
   .print-only { display: block; }
   main { padding: 0; max-width: none; }
   .card { border: none; padding: 0; }
   tr { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+  body.printing-minicard .card { display: none; }
+  body.printing-minicard #minicard-sheet { overflow: visible; }
+  body.printing-minicard .minicard-page { padding: 0; }
+  .minicard tr:nth-child(even) td { -webkit-print-color-adjust: exact; print-color-adjust: exact; }
 }
+@page { margin: 0.4in; }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import { solve, trueMuzzleVelocity, millerStability, muzzleVelocityFps } from '../js/solver.js';
-import { airProperties, densityAltitudeFt, stationFromSeaLevel } from '../js/atmosphere.js';
+import { airProperties, densityAltitudeFt, stationFromSeaLevel, standardAt } from '../js/atmosphere.js';
 import { YD, IN } from '../js/units.js';
 
 const gun = { sightHeight: 1.5, zeroRange: 100, twist: 8, twistDir: 'R' };
@@ -117,4 +117,24 @@ test('humid air is less dense than dry air', () => {
   const dry = airProperties({ tempF: 85, pressureInHg: 29.92, humidity: 0 });
   const wet = airProperties({ tempF: 85, pressureInHg: 29.92, humidity: 100 });
   assert.ok(wet.density < dry.density);
+});
+
+test('wind brackets match separate solutions at those speeds', () => {
+  const shot = { windMph: 10, windFromDeg: 90, windBracketsMph: [5, 10, 15] };
+  const [row] = solve(gun, load, std, shot, yards(800)).rows;
+  assert.deepEqual(
+    row.windBrackets.map((b) => b.mph),
+    [5, 10, 15],
+  );
+  assert.ok(Math.abs(row.windBrackets[1].windRad - row.windRad) < 1e-9, 'bracket at the entered speed equals the main answer');
+  const [five] = solve(gun, load, std, { ...shot, windMph: 5 }, yards(800)).rows;
+  assert.ok(Math.abs(row.windBrackets[0].windRad - five.windRad) < 1e-9);
+  assert.ok(row.windBrackets[2].windRad > row.windBrackets[0].windRad, 'more wind from the right, more right hold');
+});
+
+test('standardAt gives conditions with that density altitude', () => {
+  for (const alt of [0, 2500, 5000, 7500]) {
+    const da = airProperties(standardAt(alt)).densityAltitudeFt;
+    assert.ok(Math.abs(da - alt) < 40, `${alt} -> ${da}`);
+  }
 });

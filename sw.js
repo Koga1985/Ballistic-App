@@ -1,7 +1,7 @@
 // Offline support: the app itself is cached, so it opens with no signal.
 // Weather requests always go to the network.
 // Bump VERSION whenever a file below changes, so phones pick up the update.
-const VERSION = 'v2';
+const VERSION = 'v3';
 const CACHE = `ballistic-app-${VERSION}`;
 const FILES = [
   './',
@@ -10,6 +10,7 @@ const FILES = [
   './css/app.css',
   './js/app.js',
   './js/atmosphere.js',
+  './js/bullets.js',
   './js/compass.js',
   './js/dragtables.js',
   './js/solver.js',

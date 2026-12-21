@@ -1,8 +1,9 @@
 import * as store from './store.js';
 import { solve, trueMuzzleVelocity } from './solver.js';
-import { airProperties } from './atmosphere.js';
+import { airProperties, standardAt } from './atmosphere.js';
 import { getPosition, fetchConditions, relativeWindDeg, degToClock } from './weather.js';
-import { readHeading } from './compass.js';
+import { readHeading, readTilt } from './compass.js';
+import { searchLibrary, loadFieldsFrom, bulletLabel, factoryLabel } from './bullets.js';
 import { radTo, toRad, rangeToM, mToRange, fToC, cToF, hPaToInHg, inHgToHPa } from './units.js';
 
 let state = store.load();
@@ -105,8 +106,27 @@ function computeAt(rangesM, gun, load, shot = state.shot, env = envFromCondition
     azimuthDeg: num(shot.azimuthDeg),
     spinDrift: shot.spinDrift !== false,
     coriolis: !!shot.coriolis,
+    windBracketsMph: shot.windBracketsMph || bracketSpeedsMph(),
   };
   return solve(gun, load, env, s, rangesM);
+}
+
+/** Wind bracket speeds from Settings, in mph (entered in the user's wind unit). */
+function bracketSpeedsMph() {
+  return String(S().windBrackets ?? '')
+    .split(/[ ,;/]+/)
+    .map(Number)
+    .filter((x) => Number.isFinite(x) && x > 0)
+    .slice(0, 5)
+    .map((v) => readWind(v));
+}
+
+const windLabel = (mph) => `${fmt(showWind(mph), S().windUnit === 'm/s' ? 1 : 0)}`.replace(/\.0$/, '');
+
+/** Full-value (90°) crosswind holds for the bracket speeds: pure wind, no spin drift. */
+function fullValueBrackets(rangesM, gun, load, env = envFromConditions()) {
+  const res = computeAt(rangesM, gun, load, { ...state.shot, windMph: 0, windFromDeg: 90, spinDrift: false, coriolis: false }, env);
+  return res.rows.map((r) => r.windBrackets.map((b) => ({ mph: b.mph, rad: Math.abs(b.windRad) })));
 }
 
 function dirLabel(rad, pos, neg) {
@@ -170,6 +190,7 @@ function solutionHtml() {
         <div class="sub">${windClicks} clicks ${wdir === 'R' ? 'right' : wdir === 'L' ? 'left' : ''} · hold ${fmt(Math.abs(windHold), rd)} ${rtu}</div>
       </div>
     </div>
+    ${bracketsLine(row, rtu, rd)}
     <div class="facts">
       <span>Each 1 ${S().windUnit} full value: <b>${fmt(perMph * (S().windUnit === 'm/s' ? 2.23694 : 1), rd + 1)} ${rtu}</b></span>
       <span>Drop ${fmt(row.dropM / 0.0254, 1)} in · drift ${fmt(Math.abs(row.windM) / 0.0254, 1)} in ${dirLabel(row.windM, 'R', 'L')}</span>
@@ -186,6 +207,22 @@ function solutionHtml() {
       <button class="btn" data-action="dope-from-shot">Save to DOPE</button>
       <a class="btn" href="#card">Range card</a>
     </div>`;
+}
+
+function bracketsLine(row, rtu, rd) {
+  if (!row.windBrackets?.length) return '';
+  const deg = num(state.shot.windFromDeg) || 0;
+  const cross = Math.abs(Math.sin((deg * Math.PI) / 180));
+  return `<div class="brackets">
+    <div class="lbl">Wind brackets · from ${degToClock(deg)} o'clock${cross < 0.26 ? ' (mostly head/tail wind)' : ''}</div>
+    <div class="bracket-row">${row.windBrackets
+      .map((b) => {
+        const v = radTo(rtu, b.windRad);
+        const on = Math.abs(b.mph - (num(state.shot.windMph) || 0)) < 0.05;
+        return `<div class="${on ? 'on' : ''}"><small>${windLabel(b.mph)} ${S().windUnit}</small><b>${dirLabel(b.windRad, 'R', 'L')} ${fmt(Math.abs(v), rd)}</b></div>`;
+      })
+      .join('')}</div>
+  </div>`;
 }
 
 function backupBanner() {
@@ -261,7 +298,7 @@ function viewShoot() {
       </div>
       <div class="grid">
         <label>Shot direction (° true)<div class="inline"><input inputmode="decimal" data-bind="shot.azimuth" value="${esc(fmtIn(az, 0))}"><button class="btn small" data-action="compass">Compass</button></div></label>
-        <label>Up/down angle (°)<input inputmode="decimal" data-bind="shot.look" value="${esc(fmtIn(num(sh.lookAngleDeg) || 0, 0))}"></label>
+        <label>Up/down angle (°)<div class="inline"><input inputmode="decimal" data-bind="shot.look" value="${esc(fmtIn(num(sh.lookAngleDeg) || 0, 0))}"><button class="btn small" data-action="level">Level</button></div></label>
       </div>
       <div id="wx">${weatherWindHtml()}</div>
       <div class="row toggles">
@@ -340,7 +377,7 @@ function viewCard() {
         <label>Step<input inputmode="decimal" data-bind="card.step" value="${esc(cd.step)}"></label>
       </div>
       <p class="hint">Uses the conditions and wind on the Shoot tab. ${safeAir()}</p>
-      <div class="row"><button class="btn" data-action="print">Print / save PDF</button></div>
+      <div class="row"><button class="btn" data-action="print">Print / save PDF</button><a class="btn" href="#minicard">Small DOPE card</a></div>
     </div>
     <div class="card">
       <h2 class="print-only">${esc(store.gunLabel(gun))} · ${esc(store.loadLabel(load))}</h2>
@@ -381,8 +418,13 @@ function cardTable() {
   const d = tu === 'MIL' ? 1 : 2;
   const rd = rtu === 'MIL' ? 1 : 2;
   const windMph = num(state.shot.windMph) || 0;
+  const fv = fullValueBrackets(
+    ranges.map((r) => rangeToM(r, ru())),
+    gun,
+    load,
+  );
   const body = res.rows
-    .map((r) => {
+    .map((r, i) => {
       const e = radTo(tu, r.elevRad);
       const w = radTo(rtu, r.windRad);
       const dope = store.dopeNear(load, r.rangeM, 2);
@@ -392,7 +434,7 @@ function cardTable() {
         <td><b>${fmt(e, d)}</b></td>
         <td>${Math.round(e / click)}</td>
         <td>${windMph ? `${dirLabel(r.windRad, 'R', 'L')} ${fmt(Math.abs(w), rd)}` : '–'}</td>
-        <td>${fmt(radTo(rtu, r.windPerMphRad) * (S().windUnit === 'm/s' ? 2.23694 : 1), rd + 1)}</td>
+        ${(fv[i] || []).map((b) => `<td>${fmt(radTo(rtu, b.rad), rd)}</td>`).join('')}
         <td>${fmt(r.velocityFps, 0)}</td>
         <td>${fmt(r.energyFtLb, 0)}</td>
         <td>${fmt(r.time, 2)}</td>
@@ -401,9 +443,137 @@ function cardTable() {
     })
     .join('');
   return `<div class="table-wrap"><table class="card-table">
-    <thead><tr><th>${ru()}</th><th>Elev ${tu}</th><th>Clicks</th><th>Wind ${rtu}${windMph ? ` @${fmt(showWind(windMph), 0)}` : ''}</th><th>1 ${S().windUnit}</th><th>fps</th><th>ft-lb</th><th>TOF</th><th>DOPE</th></tr></thead>
+    <thead><tr><th>${ru()}</th><th>Elev ${tu}</th><th>Clicks</th><th>Wind now${windMph ? ` @${fmt(showWind(windMph), 0)}` : ''}</th>${bracketSpeedsMph()
+      .map((m) => `<th>${windLabel(m)} ${S().windUnit}</th>`)
+      .join('')}<th>fps</th><th>ft-lb</th><th>TOF</th><th>DOPE</th></tr></thead>
     <tbody>${body}</tbody></table></div>
-    <p class="hint">Shaded rows: transonic (orange) and subsonic (red). DOPE column shows your saved elevation at that range.</p>`;
+    <p class="hint">Wind columns: ${rtu} hold for a full-value (3 or 9 o'clock) wind at each speed, without spin drift; "Wind now" uses the Shoot tab's wind and includes spin drift. Shaded rows: transonic (orange) and subsonic (red). DOPE column: your saved elevation at that range.</p>`;
+}
+
+// ---------- small DOPE cards ----------
+
+const CARD_SIZES = {
+  cap: { label: 'Scope cap (2.25 × 1.5 in)', w: 2.25, h: 1.5 },
+  stock: { label: 'Stock / business card (3.5 × 2 in)', w: 3.5, h: 2 },
+  wrist: { label: 'Wrist coach (4.5 × 3 in)', w: 4.5, h: 3 },
+  index: { label: 'Index card (5 × 3 in)', w: 5, h: 3 },
+};
+const DA_COLUMNS = [0, 2500, 5000, 7500];
+
+function viewMiniCard() {
+  ensureSelection();
+  const { gun, load } = selected();
+  if (!gun || !load) return noProfiles();
+  const m = S().minicard;
+  const sel = (key, value, options) =>
+    `<select data-minicard="${key}">${options.map(([v, t]) => `<option value="${v}" ${String(v) === String(value) ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
+  return `
+    <div class="card no-print">
+      <h2>Small DOPE card</h2>
+      <label class="full">Rifle · load ${profileSelect()}</label>
+      <div class="grid">
+        <label>Size${sel(
+          'size',
+          m.size,
+          Object.entries(CARD_SIZES).map(([k, v]) => [k, v.label]),
+        )}</label>
+        <label>Elevation for${sel('layout', m.layout, [
+          ['today', "Today's conditions"],
+          ['da', 'Density altitudes 0 / 2.5k / 5k / 7.5k ft'],
+        ])}</label>
+      </div>
+      <div class="grid three">
+        <label>From (${ru()})<input inputmode="decimal" data-minicard="from" value="${esc(m.from)}"></label>
+        <label>To<input inputmode="decimal" data-minicard="to" value="${esc(m.to)}"></label>
+        <label>Step<input inputmode="decimal" data-minicard="step" value="${esc(m.step)}"></label>
+      </div>
+      <div class="grid">
+        <label>Copies per page${sel('copies', m.copies, [
+          [1, '1'],
+          [2, '2'],
+          [4, '4'],
+          [6, '6'],
+        ])}</label>
+      </div>
+      <p class="hint">Wind columns are full-value (3 or 9 o'clock) holds at your bracket speeds (Settings). Print at 100% scale ("Actual size", not "Fit to page") so the card comes out the real size, then cut on the lines.</p>
+      <div class="row"><button class="btn primary" data-action="print">Print / save PDF</button><a class="btn" href="#card">Back to range card</a></div>
+    </div>
+    <div id="minicard-sheet">${miniCards()}</div>`;
+}
+
+function miniCardRanges() {
+  const m = S().minicard;
+  const from = num(m.from);
+  const to = num(m.to);
+  const step = num(m.step);
+  if (!(from > 0 && to >= from && step > 0)) return [];
+  const out = [];
+  for (let r = from; r <= to + 1e-9 && out.length < 40; r += step) out.push(r);
+  return out;
+}
+
+function miniCards() {
+  const { gun, load } = selected();
+  const m = S().minicard;
+  const size = CARD_SIZES[m.size] || CARD_SIZES.stock;
+  const ranges = miniCardRanges();
+  if (!ranges.length) return '<p class="muted card">Set from, to and step.</p>';
+  const rangesM = ranges.map((r) => rangeToM(r, ru()));
+  const o = gun.optic;
+  const tu = o.turretUnits;
+  const rtu = o.reticleUnits || tu;
+  const d = tu === 'MIL' ? 1 : 2;
+  const rd = rtu === 'MIL' ? 1 : 2;
+  const env = envFromConditions();
+  let head;
+  let rows;
+  let sub;
+  try {
+    // Narrow cards only have room for two wind columns.
+    const speeds = bracketSpeedsMph().slice(0, size.w < 3 ? 1 : m.layout === 'da' ? 2 : 3);
+    const shotFv = { ...state.shot, windBracketsMph: speeds };
+    if (m.layout === 'da') {
+      const cols = DA_COLUMNS.map((alt) => computeAt(rangesM, gun, load, { ...state.shot, windMph: 0 }, standardAt(alt)).rows);
+      const wind = fullValueBrackets(rangesM, gun, load, standardAt(5000));
+      head = [ru(), ...DA_COLUMNS.map((a) => (a ? `${a / 1000}k` : 'DA 0')), ...speeds.map((x) => `W${windLabel(x)}`)];
+      rows = ranges.map((r, i) => [
+        fmt(r, 0),
+        ...cols.map((c) => (c[i] ? fmt(radTo(tu, c[i].elevRad), d) : '–')),
+        ...(wind[i] || []).slice(0, speeds.length).map((b) => fmt(radTo(rtu, b.rad), rd)),
+      ]);
+      sub = `elev ${tu} by DA · wind ${rtu} full value, ${S().windUnit}`;
+    } else {
+      const res = computeAt(rangesM, gun, load, { ...shotFv, windMph: 0 });
+      const wind = fullValueBrackets(rangesM, gun, load).map((w) => w.slice(0, speeds.length));
+      head = [ru(), `Elev`, ...speeds.map((x) => `W${windLabel(x)}`)];
+      rows = ranges.map((r, i) => [
+        fmt(r, 0),
+        res.rows[i] ? fmt(radTo(tu, res.rows[i].elevRad), d) : '–',
+        ...(wind[i] || []).map((b) => fmt(radTo(rtu, b.rad), rd)),
+      ]);
+      const a = airProperties(env);
+      sub = `DA ${fmt(a.densityAltitudeFt, 0)} ft · ${fmt(showTemp(env.tempF), 0)}${tempLabel()} · ${tu} · wind ${S().windUnit}`;
+    }
+  } catch (e) {
+    return `<p class="bad card">${esc(e.message)}</p>`;
+  }
+
+  // Fit the rows to the card height.
+  const headerIn = 0.34;
+  const lineIn = (size.h - 0.16 - headerIn) / (rows.length + 1);
+  const fontPt = Math.min(10, (lineIn * 72) / 1.18);
+  const tooSmall = fontPt < 5;
+  const title = `${store.gunLabel(gun)} · ${store.loadLabel(load)}`;
+  const zero = Number(load.zeroRange) || Number(gun.zeroRange) || 100;
+  const one = `<div class="minicard" style="width:${size.w}in;height:${size.h}in;--fs:${fontPt.toFixed(2)}pt">
+      <div class="mc-title">${esc(title)}</div>
+      <div class="mc-sub">${esc(`${fmt(Number(load.muzzleVelocity), 0)} fps · ${zero} yd zero · ${sub}`)}</div>
+      <table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map((r) => `<tr>${r.map((c, j) => `<td${j === 1 && m.layout !== 'da' ? ' class="b"' : ''}>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    </div>`;
+  const copies = Math.max(1, Math.min(6, Number(m.copies) || 1));
+  return `${tooSmall ? '<p class="warn no-print">Too many rows for this card: the text will be tiny. Use a bigger step or a bigger card.</p>' : ''}
+    <div class="minicard-page">${Array.from({ length: copies }, () => one).join('')}</div>`;
 }
 
 // ---------- guns ----------
@@ -500,7 +670,12 @@ function viewLoadForm(gunId, loadId) {
   const existing = loadId !== 'new' ? gun.loads.find((l) => l.id === loadId) : null;
   if (loadId !== 'new' && !existing) return '<div class="card">Load not found.</div>';
   const l = existing || store.newLoad();
-  return `<form class="card" data-form="load" data-gun="${esc(gunId)}" data-id="${esc(loadId)}">
+  return `<div class="card">
+      <h2>Bullet library</h2>
+      <input data-lib-search placeholder="Search: 6.5 147, berger 30, 308 175 gold medal…" autocomplete="off">
+      <div id="lib-results" class="lib-results"><p class="hint">Fills in the bullet, weight, diameter and BC (plus the box velocity for factory ammo). Works offline.</p></div>
+    </div>
+    <form class="card" data-form="load" data-gun="${esc(gunId)}" data-id="${esc(loadId)}">
     <h2>${existing ? 'Edit load' : 'New load'} <span class="muted">for ${esc(store.gunLabel(gun))}</span></h2>
     <div class="grid">
       ${field('Name', 'name', l.name, 'placeholder="e.g. Hornady ELD-M factory"')}
@@ -530,6 +705,41 @@ function viewLoadForm(gunId, loadId) {
       ${existing ? `<button class="btn danger" type="button" data-action="delete-load" data-gun="${gun.id}" data-load="${l.id}">Delete load</button>` : ''}
     </div>
   </form>`;
+}
+
+let libResults = [];
+
+function libResultsHtml(query) {
+  libResults = searchLibrary(query);
+  if (!String(query).trim()) return '<p class="hint">Fills in the bullet, weight, diameter and BC (plus the box velocity for factory ammo). Works offline.</p>';
+  if (!libResults.length) return '<p class="hint">Nothing found. Try fewer words, or enter the bullet by hand from the box.</p>';
+  return `<ul class="lib-list">${libResults
+    .map((x, i) => {
+      const b = x.kind === 'factory' ? x.bullet : x;
+      const bc = `G1 ${b.g1}${b.g7 ? ` · G7 ${b.g7}` : ''}`;
+      return `<li><button type="button" data-action="lib-pick" data-idx="${i}">
+        <span class="lib-kind">${x.kind === 'factory' ? 'Ammo' : 'Bullet'}</span>
+        <b>${esc(x.kind === 'factory' ? factoryLabel(x) : bulletLabel(x))}</b>
+        <small>${esc(bc)}${x.kind === 'factory' ? ` · ${x.muzzleVelocity} fps box velocity` : ''}</small>
+      </button></li>`;
+    })
+    .join('')}</ul>`;
+}
+
+function fillLoadForm(entry) {
+  const form = document.querySelector('form[data-form="load"]');
+  if (!form) return;
+  const fields = loadFieldsFrom(entry);
+  for (const [k, v] of Object.entries(fields)) {
+    const el = form.elements[k];
+    if (el) el.value = v;
+  }
+  const notes = [];
+  if (entry.kind === 'factory') notes.push(`Box velocity ${entry.muzzleVelocity} fps is from a test barrel: chronograph your rifle and enter that instead.`);
+  if (!(entry.kind === 'factory' ? entry.bullet : entry).g7) notes.push('Only a G1 BC is published for this bullet, so the load uses G1.');
+  notes.push('Add the bullet length (measure one) for spin drift.');
+  toast(notes.join(' '));
+  form.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
 
 function readForm(form, target) {
@@ -649,6 +859,7 @@ function viewSettings() {
           ['m/s', 'm/s'],
         ])}</label>
       </div>
+      <label class="full">Wind bracket speeds (${s.windUnit})<input data-setting-text="windBrackets" value="${esc(s.windBrackets)}" placeholder="5, 10, 15"><small class="muted">Up to 5 speeds, shown under the solution and as columns on the range card and small DOPE cards.</small></label>
       <label class="check"><input type="checkbox" data-setting="night" ${s.night ? 'checked' : ''}> Night mode (red display)</label>
     </div>
     ${backupCard()}
@@ -758,6 +969,10 @@ function route() {
     case 'card':
       html = viewCard();
       break;
+    case 'minicard':
+      html = viewMiniCard();
+      tab = 'card';
+      break;
     case 'guns':
       html = viewGuns();
       break;
@@ -780,6 +995,7 @@ function route() {
       html = viewShoot();
   }
   document.body.classList.toggle('night', !!S().night);
+  document.body.classList.toggle('printing-minicard', name === 'minicard');
   app.innerHTML = html;
   for (const t of tabs.querySelectorAll('a')) t.classList.toggle('on', t.dataset.tab === tab);
   persist();
@@ -795,6 +1011,17 @@ function rerender() {
 
 app.addEventListener('input', (e) => {
   const el = e.target;
+  if (el.hasAttribute('data-lib-search')) {
+    document.getElementById('lib-results').innerHTML = libResultsHtml(el.value);
+    return;
+  }
+  if (el.dataset.minicard && el.tagName === 'INPUT') {
+    S().minicard = { ...S().minicard, [el.dataset.minicard]: el.value.trim() };
+    persist();
+    const sheet = document.getElementById('minicard-sheet');
+    if (sheet) sheet.innerHTML = miniCards();
+    return;
+  }
   const bind = el.dataset.bind;
   if (!bind) return;
   const v = el.type === 'checkbox' ? el.checked : el.value.trim();
@@ -859,6 +1086,18 @@ app.addEventListener('change', async (e) => {
     else rerender();
     return;
   }
+  if (el.dataset.minicard) {
+    S().minicard = { ...S().minicard, [el.dataset.minicard]: el.value.trim() };
+    persist();
+    const sheet = document.getElementById('minicard-sheet');
+    if (sheet) sheet.innerHTML = miniCards();
+    return;
+  }
+  if (el.dataset.settingText) {
+    S()[el.dataset.settingText] = el.value.trim();
+    persist();
+    return;
+  }
   if (el.dataset.setting) {
     const k = el.dataset.setting;
     S()[k] = el.type === 'checkbox' ? el.checked : el.value;
@@ -908,6 +1147,22 @@ app.addEventListener('click', async (e) => {
       rerender();
       break;
     }
+    case 'lib-pick': {
+      const entry = libResults[Number(btn.dataset.idx)];
+      if (entry) fillLoadForm(entry);
+      break;
+    }
+    case 'level':
+      btn.disabled = true;
+      btn.textContent = 'Hold still…';
+      try {
+        sh.lookAngleDeg = await readTilt();
+        toast(`Angle ${sh.lookAngleDeg > 0 ? '+' : ''}${sh.lookAngleDeg}° ${sh.lookAngleDeg > 0 ? 'uphill' : sh.lookAngleDeg < 0 ? 'downhill' : '(level)'}`);
+      } catch (err) {
+        toast(err.message, true);
+      }
+      rerender();
+      break;
     case 'compass':
       try {
         sh.azimuthDeg = await readHeading();
@@ -1001,9 +1256,7 @@ app.addEventListener('click', async (e) => {
       pendingImport = null;
       persist();
       toast(
-        added.rifles + added.loads + added.dope
-          ? `Added ${store.countsText(null, added)}.`
-          : 'Nothing new in that backup: the phone already has all of it.',
+        added.rifles + added.loads + added.dope ? `Added ${store.countsText(null, added)}.` : 'Nothing new in that backup: the phone already has all of it.',
       );
       rerender();
       break;

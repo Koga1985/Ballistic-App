@@ -166,7 +166,9 @@ export function windVector(speedMph, fromDeg) {
  *                zeroTempF?, zeroPressureInHg? }
  * @param env   { tempF, pressureInHg, humidity, latitude? (deg) }
  * @param shot  { lookAngleDeg, windMph, windFromDeg, azimuthDeg?,
- *                spinDrift (bool), coriolis (bool) }
+ *                spinDrift (bool), coriolis (bool),
+ *                windBracketsMph?: number[] — extra wind speeds, same
+ *                direction, returned per row as windBrackets }
  * @param rangesM  distances in metres
  */
 export function solve(gun, load, env, shot, rangesM) {
@@ -219,14 +221,18 @@ export function solve(gun, load, env, shot, rangesM) {
     });
   }
   const spinSign = gun.twistDir === 'L' ? -1 : 1;
+  const withSpin = (z, t, r) => (sg && r > 0 ? z + spinSign * 1.25 * (sg + 1.2) * Math.pow(t, 1.83) * IN : z); // Litz
+
+  const bracketSpeeds = (shot.windBracketsMph || []).map(Number).filter((x) => Number.isFinite(x) && x >= 0);
+  const brackets = bracketSpeeds.map((mph) => ({
+    mph,
+    pts: integrate({ mv, bc, dragModel, sightHeight, boreAngle, air, lookAngle: look, wind: windVector(mph, Number(shot.windFromDeg)), coriolis, ranges }),
+  }));
 
   const weight = Number(load.weight) || 0;
   const rows = pts.map((pt, i) => {
-    let z = pt.z;
-    if (sg && pt.range > 0) {
-      z += spinSign * 1.25 * (sg + 1.2) * Math.pow(pt.t, 1.83) * IN; // Litz
-    }
     const r = pt.range;
+    const z = withSpin(pt.z, pt.t, r);
     const vFps = pt.v / FT;
     const w1 = perMph[i];
     return {
@@ -237,6 +243,10 @@ export function solve(gun, load, env, shot, rangesM) {
       elevRad: r > 0 ? -Math.atan2(pt.y, r) : 0,
       windRad: r > 0 ? -Math.atan2(z, r) : 0,
       windPerMphRad: r > 0 && w1 ? Math.abs(Math.atan2(w1.z, r)) / 10 : 0,
+      windBrackets: brackets.map((b) => {
+        const p = b.pts[i];
+        return { mph: b.mph, windRad: p && r > 0 ? -Math.atan2(withSpin(p.z, p.t, r), r) : 0 };
+      }),
       velocityFps: vFps,
       energyFtLb: energyFtLb(weight, vFps),
       time: pt.t,

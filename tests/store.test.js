@@ -158,7 +158,7 @@ test('backup reminder: only for unbacked changes with no backup this week', () =
   assert.equal(store.shouldRemindBackup(s, new Date('2026-12-20T00:00:00Z')), true, 'over a week');
 });
 
-test('merge adds missing rifles, loads and DOPE, and keeps the phone\'s versions', () => {
+test("merge adds missing rifles, loads and DOPE, and keeps the phone's versions", () => {
   const phone = store.emptyState();
   const g = { ...store.newGun(), id: 'g1', name: 'Phone name' };
   g.loads.push({ ...store.newLoad(), id: 'l1', dope: [{ id: 'd1', rangeM: 100 }] });
@@ -171,7 +171,10 @@ test('merge adds missing rifles, loads and DOPE, and keeps the phone\'s versions
   const { state, added } = store.mergeInto(phone, backup);
   assert.deepEqual(added, { rifles: 1, loads: 1, dope: 2 });
   assert.equal(state.guns[0].name, 'Phone name');
-  assert.deepEqual(state.guns[0].loads[0].dope.map((d) => d.id), ['d1', 'd2']);
+  assert.deepEqual(
+    state.guns[0].loads[0].dope.map((d) => d.id),
+    ['d1', 'd2'],
+  );
   assert.equal(phone.guns.length, 1, 'the original is untouched');
   assert.deepEqual(store.mergeInto(state, backup).added, { rifles: 0, loads: 0, dope: 0 });
 });

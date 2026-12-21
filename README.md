@@ -21,7 +21,20 @@ screen like an app, works offline, and keeps everything on the phone.
   clicks, reticle holds, wind per 1 mph, velocity, energy, time of flight,
   density altitude, and warnings for transonic range, marginal stability
   and running out of scope travel.
+- **Bullet library (offline):** search ("6.5 147", "308 175 gold medal")
+  and tap to fill in the bullet, weight, diameter and BC, plus the box
+  velocity for factory ammo. Hornady ELD Match / ELD-X, Berger Hybrid,
+  Sierra MatchKing and common Hornady and Federal match loads, from the
+  makers' published figures. Measure bullet length yourself (for spin
+  drift) and chronograph your velocity.
+- **Wind brackets:** holds at several wind speeds (Settings, default
+  5/10/15 mph) under the solution and as range card columns.
+- **Phone level:** tap *Level* with the phone screen-up along the barrel to
+  fill in the uphill/downhill angle.
 - **Range card:** a DOPE table for any span and step, printable to PDF.
+- **Small DOPE cards:** print real-size cards for a scope cap, the stock,
+  a wrist coach or an index card, for today's conditions or with columns for
+  density altitudes 0 / 2,500 / 5,000 / 7,500 ft. Print at 100% scale.
 - Spin drift (Litz), Coriolis, uphill/downhill angle, wind by clock face,
   shot direction from the phone's compass, and a red night mode.
 

@@ -33,6 +33,8 @@ export const DEFAULT_SETTINGS = {
   pressureUnit: 'inHg', // 'inHg' | 'hPa'
   windUnit: 'mph', // 'mph' | 'm/s'
   night: false, // red-on-black night display
+  windBrackets: '5, 10, 15', // wind bracket speeds, in windUnit
+  minicard: { size: 'stock', layout: 'today', from: 100, to: 800, step: 100, copies: 2 },
   card: { from: 100, to: 1000, step: 50 }, // range card, in rangeUnit
 };
 
