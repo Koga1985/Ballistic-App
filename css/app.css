@@ -212,12 +212,16 @@ textarea:focus {
   font-weight: 600;
   text-decoration: none;
   cursor: pointer;
+  /* A long label wraps instead of making the page wider than the phone,
+     which would zoom the whole page out and push the tab bar off screen. */
+  max-width: 100%;
+  text-align: center;
+  line-height: 1.2;
 }
 .btn.small {
   min-height: 36px;
-  padding: 0 10px;
+  padding: 4px 10px;
   font-size: 0.85rem;
-  white-space: nowrap;
 }
 .btn.primary {
   background: var(--accent);
@@ -949,6 +953,7 @@ ol.hint {
 }
 .guide-table th,
 .guide-table td {
+  white-space: normal;
   text-align: left;
   padding: 6px 4px;
   border-bottom: 1px solid var(--line);
@@ -1419,7 +1424,12 @@ dialog a {
 }
 .inline > input {
   flex: 1;
-  min-width: 0;
+  min-width: 4.5em;
+}
+.inline > .btn {
+  flex: none;
+  padding-left: 10px;
+  padding-right: 10px;
 }
 .ft-list {
   list-style: none;
