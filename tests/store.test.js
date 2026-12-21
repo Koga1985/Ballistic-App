@@ -169,14 +169,14 @@ test("merge adds missing rifles, loads and DOPE, and keeps the phone's versions"
   backup.guns[0].loads.push({ ...store.newLoad(), id: 'l2', dope: [{ id: 'd3' }] });
   backup.guns.push({ ...store.newGun(), id: 'g2', loads: [] });
   const { state, added } = store.mergeInto(phone, backup);
-  assert.deepEqual(added, { rifles: 1, loads: 1, dope: 2, log: 0, chrono: 0, targets: 0 });
+  assert.deepEqual(added, { rifles: 1, loads: 1, dope: 2, log: 0, chrono: 0, targets: 0, shots: 0 });
   assert.equal(state.guns[0].name, 'Phone name');
   assert.deepEqual(
     state.guns[0].loads[0].dope.map((d) => d.id),
     ['d1', 'd2'],
   );
   assert.equal(phone.guns.length, 1, 'the original is untouched');
-  assert.deepEqual(store.mergeInto(state, backup).added, { rifles: 0, loads: 0, dope: 0, log: 0, chrono: 0, targets: 0 });
+  assert.deepEqual(store.mergeInto(state, backup).added, { rifles: 0, loads: 0, dope: 0, log: 0, chrono: 0, targets: 0, shots: 0 });
 });
 
 test('a backup round-trips through export and import', () => {

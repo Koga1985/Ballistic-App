@@ -3,7 +3,7 @@
 // how much the load's velocity changes with temperature.
 
 /** Split one CSV line, honouring quotes ("2,701.3" stays one field). */
-function splitLine(line, delim) {
+export function splitLine(line, delim) {
   const out = [];
   let cur = '';
   let q = false;
@@ -24,7 +24,7 @@ function splitLine(line, delim) {
 }
 
 /** "2,701.3" or "2701,3" (European) -> number, or NaN. */
-function toNumber(s) {
+export function toNumber(s) {
   let t = String(s ?? '')
     .trim()
     .replace(/\s/g, '');

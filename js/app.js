@@ -7,6 +7,9 @@ import { encodeGun, decodeGun, shareUrl, gunFileJson, QR_COMFORTABLE, QR_MAX } f
 import { analyze as analyzeDev, chartSvg as devChartSvg, groupMoa } from './loaddev.js';
 import { parseChrono, guessUnit, stats as chronoStats, tempSensitivity } from './chrono.js';
 import { airProperties, standardAt } from './atmosphere.js';
+import { sunTimes, legalLight } from './sun.js';
+import { parseKestrel } from './kestrel.js';
+import { errorBudget, hitProbability } from './wez.js';
 import { getPosition, fetchConditions, relativeWindDeg, degToClock } from './weather.js';
 import { readHeading, readTilt } from './compass.js';
 import { searchLibrary, loadFieldsFrom, bulletLabel, factoryLabel, barrelNote, CARTRIDGES } from './bullets.js';
@@ -137,6 +140,14 @@ function activeShift(gun) {
   return (gun?.zeroShifts || []).find((z) => z.id === gun.activeShift) || null;
 }
 
+function scopeSelect(gun) {
+  if (!gun?.altScopes?.length) return '';
+  return `<label class="full">Scope<select data-action="select-scope">
+    <option value="" selected>${esc(store.scopeName(gun.optic))} (on now)</option>
+    ${gun.altScopes.map((x) => `<option value="${x.id}">${esc(store.scopeName(x.optic))}</option>`).join('')}
+  </select></label>`;
+}
+
 function shiftSelect(gun) {
   if (!gun?.zeroShifts?.length) return '';
   return `<label class="full">Setup<select data-action="select-shift">
@@ -199,7 +210,7 @@ function solutionHtml() {
   const perMph = radTo(rtu, row.windPerMphRad);
   const d = tu === 'MIL' ? 1 : 2;
   const rd = rtu === 'MIL' ? 1 : 2;
-  const dope = store.dopeNear(load, rangeM, rangeToM(5, ru()));
+  const dope = store.dopeNear(load, rangeM, rangeToM(5, ru()), gun);
   const maxElev = num(o.maxElevation);
 
   const warn = [];
@@ -328,7 +339,9 @@ function viewShoot() {
   return `${backupBanner()}
     <div class="card">
       <label class="full">Rifle · load ${profileSelect()}</label>
+      ${scopeSelect(gun)}
       ${shiftSelect(gun)}
+      ${store.ammoLow(load) ? `<p class="warn-text small">Low on ammo: ${esc(load.ammo.onHand)} rounds of this load left. <a href="#ammo/${gun.id}/${load.id}">Ammo</a></p>` : ''}
     </div>
 
     <div class="card">
@@ -342,8 +355,10 @@ function viewShoot() {
       <div class="hint" id="air">${air}</div>
       <div class="row">
         <button class="btn primary" data-action="weather">Get weather here</button>
+        <label class="btn">Import Kestrel file<input type="file" accept=".csv,text/csv,text/plain" data-action="kestrel" hidden></label>
       </div>
       <div class="hint">${esc(conditionsSource())}</div>
+      <div class="sun" id="sun">${sunHtml()}</div>
     </div>
 
     <div class="card">
@@ -392,8 +407,38 @@ function viewShoot() {
     </div>
 
     <div class="card solution" id="solution">${solutionHtml()}</div>
+    ${wezCard()}
+    <div class="card" id="shotlog">${shotLogHtml()}</div>
     ${spotCard()}
     ${targetsCard()}`;
+}
+
+/** Today's sunrise, sunset and legal shooting light at the GPS spot. */
+function sunHtml() {
+  const lat = num(state.conditions.latitude);
+  const lon = num(state.conditions.longitude);
+  if (!Number.isFinite(lat) || !Number.isFinite(lon))
+    return '<span class="muted small">Sunrise, sunset and legal light show here after <b>Get weather here</b> finds your location.</span>';
+  const t = sunTimes(new Date(), lat, lon);
+  if (t.polar) return `<span class="muted small">${t.polar === 'day' ? 'The sun does not set today.' : 'The sun does not rise today.'}</span>`;
+  const hm = (d) => d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+  const pick = (v) => (Number.isFinite(num(v)) ? num(v) : 30);
+  const before = pick(S().legalBeforeMin);
+  const after = pick(S().legalAfterMin);
+  const legal = legalLight(t, before, after);
+  const now = Date.now();
+  let status;
+  if (now < legal.start) status = `Legal light starts in ${dur(legal.start - now)}.`;
+  else if (now <= legal.end) status = `<b>Legal light</b> for ${dur(legal.end - now)} more.`;
+  else status = 'Past legal light for today.';
+  return `<div class="sun-row"><span>☀ Sunrise <b>${hm(t.sunrise)}</b></span><span>Sunset <b>${hm(t.sunset)}</b></span></div>
+    <div class="sun-row"><span>Legal light <b>${hm(legal.start)} – ${hm(legal.end)}</b></span><span class="small">${status}</span></div>
+    <div class="hint">Worked out on the phone for your GPS spot, no signal needed. Rule in Settings: ${before} min before sunrise to ${after} min after sunset. Check your state's regulations.</div>`;
+}
+
+function dur(ms) {
+  const m = Math.round(ms / 60000);
+  return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
 }
 
 function windSingleHtml() {
@@ -471,8 +516,8 @@ function weatherWindHtml() {
   const c = state.conditions;
   const az = num(state.shot.azimuthDeg);
   return Number.isFinite(num(c.weatherWindMph))
-    ? `<div class="hint">Weather wind (10 m up): ${fmt(showWind(c.weatherWindMph), 0)} ${S().windUnit} from ${fmt(c.weatherWindFromDeg, 0)}°${Number.isFinite(num(c.weatherGustMph)) ? `, gusts ${fmt(showWind(c.weatherGustMph), 0)}` : ''}.
-        ${Number.isFinite(az) ? `<button class="btn small" data-action="use-weather-wind">Use it</button>` : 'Set shot direction to use it.'}
+    ? `<div class="hint">${c.source === 'kestrel' ? 'Kestrel wind (where you stood)' : 'Weather wind (10 m up)'}: ${fmt(showWind(c.weatherWindMph), 0)} ${S().windUnit} ${Number.isFinite(num(c.weatherWindFromDeg)) ? `from ${fmt(c.weatherWindFromDeg, 0)}°` : '(no direction in the file)'}${Number.isFinite(num(c.weatherGustMph)) ? `, gusts ${fmt(showWind(c.weatherGustMph), 0)}` : ''}.
+        ${!Number.isFinite(num(c.weatherWindFromDeg)) ? '' : Number.isFinite(az) ? `<button class="btn small" data-action="use-weather-wind">Use it</button>` : 'Set shot direction to use it.'}
         Wind at the target is often lighter or different: trust what you see.</div>`
     : '';
 }
@@ -504,6 +549,9 @@ function conditionsSource() {
     const old = Date.now() - new Date(c.fetchedAt) > 3 * 3600 * 1000 ? ' These may be out of date.' : '';
     return `From Open-Meteo ${ago(c.fetchedAt)}${Number.isFinite(num(c.elevationFt)) ? `, ground elevation ${Math.round(c.elevationFt)} ft` : ''}.${old} Edit any value with your own readings.${off}`;
   }
+  if (c.source === 'kestrel' && c.fetchedAt) {
+    return `From your Kestrel, reading of ${new Date(c.fetchedAt).toLocaleString()} (${ago(c.fetchedAt)}).${c.kestrelNote ? ` ${c.kestrelNote}` : ''} Edit any value by hand.${off}`;
+  }
   return `Entered by hand. Pressure must be station pressure (not the sea-level number on a forecast).${off}`;
 }
 
@@ -519,6 +567,8 @@ function refreshDerived() {
   refreshTargets();
   const so = document.getElementById('spot-out');
   if (so) so.innerHTML = spotOutHtml();
+  const wz = document.getElementById('wez-out');
+  if (wz) wz.innerHTML = wezOutHtml();
 }
 
 function refreshTargets() {
@@ -531,6 +581,210 @@ function refreshTargets() {
 // Where the last shot hit compared with the aim point. Kept while the app
 // is open, not saved.
 const spot = { up: '', upDir: 'high', side: '', sideDir: 'left', units: '' };
+
+// ---------- hit probability ----------
+
+const WEZ_DEFAULTS = { widthIn: 12, heightIn: 18, windPm: 2, rangePm: 5, groupMoa: 1, mvSd: '' };
+const wezSet = () => ({ ...WEZ_DEFAULTS, ...(S().wez || {}) });
+
+/** Muzzle velocity SD to use: entered, or the newest chronograph session's. */
+function wezMvSd(load) {
+  const v = num(wezSet().mvSd);
+  if (Number.isFinite(v)) return { sd: v, from: 'entered' };
+  const last = [...(load.chrono || [])]
+    .filter((x) => Number.isFinite(x.sd))
+    .sort((a, b) => String(a.date).localeCompare(String(b.date)))
+    .pop();
+  return last ? { sd: last.sd, from: `chrono ${last.date}` } : { sd: 10, from: 'assumed' };
+}
+
+/** Hit probability at each range (metres): [{ rangeM, p, pH, pV, worst }]. */
+function wezAt(rangesM, gun, load) {
+  const w = wezSet();
+  const shot = { ...state.shot, windMph: 0, windZonesOn: false };
+  const base = computeAt(rangesM, gun, load, shot).rows;
+  const mv = num(load.muzzleVelocity);
+  const fast = computeAt(rangesM, gun, { ...load, muzzleVelocity: mv + 10 }, shot).rows;
+  const far = computeAt(
+    rangesM.map((r) => r + 10),
+    gun,
+    load,
+    shot,
+  ).rows;
+  const { sd } = wezMvSd(load);
+  const precisionRad = ((num(w.groupMoa) || 0) * Math.PI) / (180 * 60) / 3;
+  const rangeSigmaM = rangeToM(num(w.rangePm) || 0, ru());
+  const windSigmaMph = (num(w.windPm) || 0) * (S().windUnit === 'm/s' ? 2.23694 : 1);
+  const widthM = (num(w.widthIn) || 0) * 0.0254;
+  const heightM = (num(w.heightIn) || 0) * 0.0254;
+  return base.map((r, i) => {
+    const b = errorBudget({
+      precisionRad,
+      windSigmaMph,
+      windPerMphRad: r.windPerMphRad,
+      mvSdFps: sd,
+      elevPerFpsRad: fast[i] ? (fast[i].elevRad - r.elevRad) / 10 : 0,
+      rangeSigmaM,
+      elevPerMRad: far[i] ? (far[i].elevRad - r.elevRad) / 10 : 0,
+    });
+    return { rangeM: r.rangeM, ...hitProbability(widthM, heightM, r.rangeM, b) };
+  });
+}
+
+const WEZ_WORST = {
+  wind: 'your wind call: a tighter call (or waiting for a steady wind) helps most',
+  range: 'range error: a laser range (not a map or guess) helps most',
+  velocity: 'muzzle velocity spread (SD): more consistent ammo helps most',
+  precision: 'rifle and shooter precision: steadier position or a more accurate load helps most',
+};
+
+function wezCard() {
+  const w = wezSet();
+  const inp = (k, label, help = '') =>
+    `<label>${label}<input inputmode="decimal" data-wez="${k}" value="${esc(w[k])}">${help ? `<small class="muted">${help}</small>` : ''}</label>`;
+  return `<details class="card" id="wez" ${S().wezOpen ? 'open' : ''}>
+    <summary data-action="wez-toggle"><h2>Hit probability</h2></summary>
+    <div class="grid">
+      ${inp('widthIn', 'Target width (in)')}
+      ${inp('heightIn', 'Target height (in)')}
+      ${inp('windPm', `Wind call ± (${S().windUnit})`, 'How far off your calls usually are')}
+      ${inp('rangePm', `Range ± (${ru()})`, 'Laser: 1–5. Map or guess: 20+')}
+      ${inp('groupMoa', 'Your group (MOA)', '5-shot group size from the position you shoot')}
+      ${inp('mvSd', 'MV SD (fps)', 'Blank: newest chrono session')}
+    </div>
+    <div id="wez-out">${S().wezOpen ? wezOutHtml() : ''}</div>
+  </details>`;
+}
+
+function wezOutHtml() {
+  const { gun, load } = selected();
+  if (!gun || !load) return '';
+  const rangeM = num(state.shot.rangeM);
+  if (!(rangeM > 0)) return '<p class="muted">Enter a range.</p>';
+  let now;
+  let scan;
+  const scanYd = [];
+  for (let yd = 100; yd <= 1500; yd += 25) scanYd.push(yd);
+  try {
+    now = wezAt([rangeM], gun, load)[0];
+    scan = wezAt(
+      scanYd.map((y) => y * 0.9144),
+      gun,
+      load,
+    );
+  } catch (e) {
+    return `<p class="bad">${esc(e.message)}</p>`;
+  }
+  if (!now) return '<p class="bad">The bullet does not reach that range.</p>';
+  const pct = (p) => `${Math.round(p * 100)}%`;
+  const reach = (lim) => {
+    let last = null;
+    for (const r of scan) {
+      if (r.p >= lim) last = r;
+      else break;
+    }
+    return last ? `${fmt(mToRange(last.rangeM, ru()), 0)} ${ru()}` : `under ${ru() === 'm' ? '90 m' : '100 yd'}`;
+  };
+  const mv = wezMvSd(load);
+  const cls = now.p >= 0.8 ? 'hit-text' : now.p >= 0.5 ? '' : 'warn-text';
+  return `<div class="stats">
+      <div><b class="${cls}">${pct(now.p)}</b><small>first-round hit at ${fmt(mToRange(rangeM, ru()), 0)} ${ru()}</small></div>
+      <div><b>${pct(now.pH)}</b><small>left/right OK</small></div>
+      <div><b>${pct(now.pV)}</b><small>up/down OK</small></div>
+    </div>
+    ${now.worst && now.p < 0.995 ? `<p>Biggest cause of misses: <b>${WEZ_WORST[now.worst]}</b> (removing it would make it ${pct(now.p + now.worstGain)}).</p>` : ''}
+    <p>80% hits out to <b>${reach(0.8)}</b> · 50% out to <b>${reach(0.5)}</b>.</p>
+    <p class="hint">An estimate, not a promise: it assumes each error is random and you aim at the center. Velocity SD ${fmt(mv.sd, 1)} fps (${esc(mv.from)}). Compare with your real first-round hit rates (Record the shot → Hit rates).</p>`;
+}
+
+// ---------- range-session log ----------
+
+function shotLogHtml() {
+  const { gun } = selected();
+  if (!gun) return '';
+  const today = new Date();
+  const todayKey = `${today.getFullYear()}-${String(today.getMonth() + 1).padStart(2, '0')}-${String(today.getDate()).padStart(2, '0')}`;
+  const todays = (gun.shots || []).filter((x) => x.date === todayKey);
+  const hits = todays.filter((x) => x.hit).length;
+  const cold = store.nextShotCold(gun);
+  const t = state.targets.find((x) => x.id === state.shot.targetId);
+  return `<div class="row space"><h2>Record the shot</h2><a class="btn small" href="#shots/${gun.id}">Hit rates</a></div>
+    <div class="row hitmiss">
+      <button class="btn hit" data-action="shot-record" data-hit="1">Hit</button>
+      <button class="btn miss" data-action="shot-record" data-hit="0">Miss</button>
+    </div>
+    <p class="hint">${cold ? '<b>Next shot is a cold-bore shot</b> (nothing fired with this rifle today). ' : ''}${
+      todays.length
+        ? `Today: ${todays.length} shot${todays.length === 1 ? '' : 's'}, ${hits} hit${hits === 1 ? '' : 's'}. <button class="btn small" data-action="shot-undo">Undo last</button>`
+        : 'Records the range'
+    }${todays.length ? '' : `${t ? `, target ${esc(t.name)}` : ''} and hold with the result, for first-round hit rates by distance.`}</p>`;
+}
+
+function viewShots(gunId) {
+  const gun = store.findGun(state, gunId);
+  if (!gun) return '<div class="card">Rifle not found.</div>';
+  const st = store.shotStats(gun);
+  const pct = (a, b) => (b ? `${Math.round((a / b) * 100)}%` : '–');
+  const un = store.unloggedShots(gun);
+  const unN = un.reduce((n, g) => n + g.shots.length, 0);
+  const loadName = (id) => {
+    const l = gun.loads.find((x) => x.id === id);
+    return l ? store.loadLabel(l) : 'no load';
+  };
+  const recent = [...(gun.shots || [])].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 40);
+  return `
+    <div class="card">
+      <div class="row space"><h2>${esc(store.gunLabel(gun))}: hit rates</h2><a class="btn small" href="#shoot">Shoot</a></div>
+      <div class="stats">
+        <div><b>${pct(st.firstHits, st.firsts)}</b><small>first-round hits (${st.firstHits}/${st.firsts})</small></div>
+        <div><b>${pct(st.hits, st.total)}</b><small>all shots (${st.hits}/${st.total})</small></div>
+        <div><b>${pct(st.cold.filter((x) => x.hit).length, st.cold.length)}</b><small>cold bore (${st.cold.filter((x) => x.hit).length}/${st.cold.length})</small></div>
+      </div>
+      ${
+        st.bands.length
+          ? `<table class="dope-table"><thead><tr><th>${ru() === 'm' ? 'Yards (band)' : 'Yards'}</th><th>First round</th><th>All shots</th></tr></thead><tbody>${st.bands
+              .map(
+                (b) =>
+                  `<tr><td>${b.from}–${b.to - 1}</td><td><b>${pct(b.firstHits, b.firsts)}</b> <span class="muted small">${b.firstHits}/${b.firsts}</span></td><td>${pct(b.hits, b.shots)} <span class="muted small">${b.hits}/${b.shots}</span></td></tr>`,
+              )
+              .join('')}</tbody></table>
+             <p class="hint">A first-round shot is the cold-bore shot, the first of the day, or the first at a new target or range. That rate is what you can count on for one shot.</p>`
+          : '<p class="muted">No shots recorded yet. Use Hit / Miss under the solution on the Shoot tab.</p>'
+      }
+    </div>
+    ${
+      unN
+        ? `<div class="card"><h2>Add to the rifle log</h2>
+            <p>${unN} recorded shot${unN === 1 ? '' : 's'} not in the log yet: ${un.map((g) => `${esc(g.date)} · ${g.shots.length} × ${esc(loadName(g.loadId))}`).join('; ')}.</p>
+            <button class="btn primary" data-action="shots-log" data-gun="${gun.id}">Add ${unN} round${unN === 1 ? '' : 's'} to the log</button>
+            <p class="hint">Adds to the round count and barrel life, and takes them off each load's ammo count.</p></div>`
+        : ''
+    }
+    ${
+      st.cold.length
+        ? `<div class="card"><h2>Cold-bore record</h2><ul class="log-list">${st.cold
+            .slice(0, 20)
+            .map(
+              (x) =>
+                `<li><div><b class="${x.hit ? 'hit-text' : 'warn-text'}">${x.hit ? 'Hit' : 'Miss'}</b> · ${fmt(mToRange(x.rangeM, ru()), 0)} ${ru()}${x.elev !== undefined && x.elev !== '' ? ` · dialed ${esc(x.elev)} ${esc(x.units || '')}` : ''}<div class="muted small">${esc(x.date)}${x.target ? ` · ${esc(x.target)}` : ''} · ${esc(loadName(x.loadId))}</div></div></li>`,
+            )
+            .join('')}</ul></div>`
+        : ''
+    }
+    <div class="card"><h2>Recent shots</h2>${
+      recent.length
+        ? `<ul class="log-list">${recent
+            .map(
+              (
+                x,
+              ) => `<li><div><b class="${x.hit ? 'hit-text' : 'warn-text'}">${x.hit ? 'Hit' : 'Miss'}</b> · ${fmt(mToRange(x.rangeM, ru()), 0)} ${ru()}${x.cold ? ' · cold bore' : ''}${x.target ? ` · ${esc(x.target)}` : ''}
+              <div class="muted small">${esc(new Date(x.at).toLocaleString())}${x.logged ? ' · in log' : ''}</div></div>
+              <button class="btn small danger" data-action="shot-delete" data-gun="${gun.id}" data-shot="${x.id}">✕</button></li>`,
+            )
+            .join('')}</ul>`
+        : '<p class="muted">None yet.</p>'
+    }</div>`;
+}
 
 function spotCard() {
   const { gun } = selected();
@@ -652,7 +906,7 @@ function targetsCard() {
       }
     </div>
     <div id="target-list">${targetListHtml()}</div>
-    ${store.stageTargets(state, stage).length ? `<button class="btn small" data-action="targets-edit">${editingTargets ? 'Done' : 'Reorder / delete'}</button>` : ''}
+    ${store.stageTargets(state, stage).length ? `<div class="row tight"><button class="btn small" data-action="targets-edit">${editingTargets ? 'Done' : 'Reorder / delete'}</button><a class="btn small" href="#stagecard">Print stage card</a></div>` : ''}
     <details class="mover" ${state.targets.length ? '' : 'open'}>
       <summary>Save this shot as a target</summary>
       <p class="hint">Saves the range, up/down angle and shot direction above. Group targets by match stage or hunting spot.</p>
@@ -834,7 +1088,7 @@ function cardTable() {
     .map((r, i) => {
       const e = dialElev(gun, r.elevRad);
       const w = radTo(rtu, r.windRad);
-      const dope = store.dopeNear(load, r.rangeM, 2);
+      const dope = store.dopeNear(load, r.rangeM, 2, gun);
       const beyond = limitYd !== null && r.rangeM / 0.9144 > limitYd + 0.5;
       const cls = `${r.mach < 0.9 ? 'sub' : r.mach < 1.2 ? 'trans' : ''}${beyond ? ' beyond' : ''}`;
       return `<tr class="${cls}">
@@ -984,6 +1238,101 @@ function miniCards() {
     <div class="minicard-page">${Array.from({ length: copies }, () => one).join('')}</div>`;
 }
 
+// ---------- stage card ----------
+
+const STAGE_DEFAULTS = { size: 'wrist', copies: 2, extraMph: 5 };
+const stageSet = () => ({ ...STAGE_DEFAULTS, ...(S().stagecard || {}) });
+
+function viewStageCard() {
+  ensureSelection();
+  const { gun, load } = selected();
+  if (!gun || !load) return noProfiles();
+  const stages = store.targetStages(state);
+  const m = stageSet();
+  const sel = (key, value, options) =>
+    `<select data-stagecard="${key}">${options.map(([v, t]) => `<option value="${esc(v)}" ${String(v) === String(value) ? 'selected' : ''}>${esc(t)}</option>`).join('')}</select>`;
+  return `
+    <div class="card no-print">
+      <div class="row space"><h2>Stage card</h2><a class="btn small" href="#shoot">Shoot</a></div>
+      <label class="full">Rifle · load ${profileSelect()}</label>
+      <div class="grid">
+        <label>Stage / spot${sel(
+          'stage',
+          state.targetStage || '',
+          stages.map((x) => [x, x || 'Targets']),
+        )}</label>
+        <label>Size${sel(
+          'size',
+          m.size,
+          Object.entries(CARD_SIZES).map(([k, v]) => [k, v.label]),
+        )}</label>
+        <label>Copies per page${sel('copies', m.copies, [
+          [1, '1'],
+          [2, '2'],
+          [4, '4'],
+        ])}</label>
+        <label>Extra wind column (${S().windUnit})<input inputmode="decimal" data-stagecard="extraMph" value="${esc(m.extraMph)}"></label>
+      </div>
+      <p class="hint">One line per saved target, in stage order: range, up/down angle, elevation to dial (with the angle), the wind hold for the wind set on the Shoot tab, and the hold for the extra speed (full value). Print at 100% scale ("Actual size"), then cut on the lines.</p>
+      <div class="row"><button class="btn primary" data-action="print">Print / save PDF</button></div>
+    </div>
+    <div id="minicard-sheet">${stageCards()}</div>`;
+}
+
+function stageCards() {
+  const { gun, load } = selected();
+  const m = stageSet();
+  const size = CARD_SIZES[m.size] || CARD_SIZES.wrist;
+  const stage = state.targetStage || '';
+  const targets = store.stageTargets(state, stage);
+  if (!targets.length) return '<p class="muted card">No saved targets in this stage. Save targets on the Shoot tab first.</p>';
+  const o = gun.optic;
+  const tu = o.turretUnits;
+  const rtu = o.reticleUnits || tu;
+  const d = tu === 'MIL' ? 1 : 2;
+  const rd = rtu === 'MIL' ? 1 : 2;
+  const extra = num(m.extraMph) > 0 ? num(m.extraMph) * (S().windUnit === 'm/s' ? 2.23694 : 1) : 0;
+  const windNow = num(state.shot.windMph) || 0;
+  let rows;
+  try {
+    rows = targets.map((t) => {
+      const shot = { ...state.shot, lookAngleDeg: num(t.lookAngleDeg) || 0, rangeM: t.rangeM };
+      if (Number.isFinite(num(t.azimuthDeg))) shot.azimuthDeg = num(t.azimuthDeg);
+      const r = computeAt([t.rangeM], gun, load, shot).rows[0];
+      if (!r) return [t.name, fmt(mToRange(t.rangeM, ru()), 0), '', '–', '–', '–'];
+      const w = radTo(rtu, r.windRad);
+      return [
+        t.name,
+        fmt(mToRange(t.rangeM, ru()), 0),
+        num(t.lookAngleDeg) ? `${num(t.lookAngleDeg) > 0 ? '+' : ''}${fmt(num(t.lookAngleDeg), 0)}°` : '',
+        fmt(dialElev(gun, r.elevRad), d),
+        windNow || state.shot.windZonesOn ? `${dirLabel(r.windRad, 'R', 'L')}${fmt(Math.abs(w), rd)}` : '0',
+        ...(extra ? [fmt(radTo(rtu, r.windPerMphRad * extra), rd)] : []),
+      ];
+    });
+  } catch (e) {
+    return `<p class="bad card">${esc(e.message)}</p>`;
+  }
+  const head = ['Tgt', ru(), '∠', 'Elev', 'Wind', ...(extra ? [`+${windLabel(extra)}`] : [])];
+  const env = envFromConditions();
+  const a = airProperties(env);
+  const windTxt = state.shot.windZonesOn
+    ? 'wind by zone'
+    : `wind ${fmt(showWind(windNow), 0)} ${S().windUnit} from ${degToClock(num(state.shot.windFromDeg) || 0)} o'clock`;
+  const headerIn = 0.34;
+  const lineIn = (size.h - 0.16 - headerIn) / (rows.length + 1);
+  const fontPt = Math.min(10, (lineIn * 72) / 1.18);
+  const one = `<div class="minicard" style="width:${size.w}in;height:${size.h}in;--fs:${fontPt.toFixed(2)}pt">
+      <div class="mc-title">${esc(`${stage || 'Targets'} · ${store.gunLabel(gun)}`)}</div>
+      <div class="mc-sub">${esc(`${store.loadLabel(load)} · DA ${fmt(a.densityAltitudeFt, 0)} ft · ${windTxt} · ${tu}`)}</div>
+      <table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead>
+      <tbody>${rows.map((r) => `<tr>${r.map((c, j) => `<td${j === 3 ? ' class="b"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
+    </div>`;
+  const copies = Math.max(1, Math.min(4, Number(m.copies) || 1));
+  return `${fontPt < 5 ? '<p class="warn no-print">Too many targets for this card size: the text will be tiny. Use a bigger card.</p>' : ''}
+    <div class="minicard-page">${Array.from({ length: copies }, () => one).join('')}</div>`;
+}
+
 // ---------- guns ----------
 
 function viewGuns() {
@@ -998,6 +1347,7 @@ function viewGuns() {
               <button class="btn small" data-action="use-load" data-gun="${g.id}" data-load="${l.id}">Use</button>
               <a class="btn small" href="#dope/${g.id}/${l.id}">DOPE</a>
               <a class="btn small" href="#chrono/${g.id}/${l.id}">Chrono</a>
+              <a class="btn small${store.ammoLow(l) ? ' low' : ''}" href="#ammo/${g.id}/${l.id}">Ammo${l.ammo.onHand !== '' ? ` · ${esc(l.ammo.onHand)}` : ''}</a>
               <a class="btn small" href="#load/${g.id}/${l.id}">Edit</a>
             </div></li>`,
         )
@@ -1005,7 +1355,7 @@ function viewGuns() {
       return `<div class="card">
         <div class="row space"><h2>${esc(store.gunLabel(g))}</h2><div class="row tight"><a class="btn small" href="#log/${g.id}">Log · ${store.roundCount(g)} rds</a><a class="btn small" href="#dev/${g.id}">Load dev</a><a class="btn small" href="#sharegun/${g.id}">Share</a><a class="btn small" href="#gun/${g.id}">Edit rifle</a></div></div>
         <p class="muted">${esc([g.caliber, g.barrelLength && g.barrelLength + '" bbl', g.twist && `1:${g.twist} ${g.twistDir === 'L' ? 'LH' : 'RH'}`, `zero ${g.zeroRange} yd`].filter(Boolean).join(' · '))}<br>
-        ${esc([o.name, `${o.turretUnits} turrets, ${o.clickValue}/click`, o.focalPlane, `sight height ${g.sightHeight}"`].filter(Boolean).join(' · '))}</p>
+        ${esc([o.name, `${o.turretUnits} turrets, ${o.clickValue}/click`, o.focalPlane, `sight height ${g.sightHeight}"`].filter(Boolean).join(' · '))}${g.altScopes?.length ? ` <span class="muted small">(+${g.altScopes.length} other scope${g.altScopes.length > 1 ? 's' : ''})</span>` : ''}</p>
         <ul class="loads">${loads || '<li class="muted">No loads yet.</li>'}</ul>
         <a class="btn" href="#load/${g.id}/new">Add load</a>
       </div>`;
@@ -1075,6 +1425,7 @@ function viewGunForm(id) {
       </div>
       <button class="btn small" type="button" data-action="tall-target">Work out tracking</button>
     </details>
+    ${existing ? otherScopesHtml(g) : ''}
     <h3>Barrel</h3>
     <div class="grid">
       ${field('Expected barrel life (rounds)', 'barrelLife', g.barrelLife, NUM, 'e.g. 3000 for 6.5 Creedmoor')}
@@ -1100,6 +1451,25 @@ function viewGunForm(id) {
       ${existing ? `<button class="btn danger" type="button" data-action="delete-gun" data-gun="${g.id}">Delete rifle</button>` : ''}
     </div>
   </form>`;
+}
+
+function otherScopesHtml(g) {
+  const list = g.altScopes || [];
+  return `<h3>Other scopes for this rifle</h3>
+    <p class="hint">The fields above are the scope on the rifle now. Keep others here (a hunting and a match scope, say), each with its own sight height, zero, turrets and tracking. DOPE you save records the scope it was shot with.</p>
+    ${
+      list.length
+        ? `<ul class="snap-list">${list
+            .map(
+              (
+                x,
+              ) => `<li><div><b>${esc(store.scopeName(x.optic))}</b><div class="muted small">${esc(x.optic.turretUnits)} ${esc(x.optic.clickValue)}/click · sight height ${esc(x.sightHeight)}" · zero ${esc(x.zeroRange)} yd</div></div>
+        <div class="row tight"><button class="btn small" type="button" data-action="scope-use" data-scope="${x.id}">Put on</button><button class="btn small danger" type="button" data-action="scope-delete" data-scope="${x.id}">Delete</button></div></li>`,
+            )
+            .join('')}</ul>`
+        : ''
+    }
+    <button class="btn small" type="button" data-action="scope-add">Keep this scope and add another</button>`;
 }
 
 function viewLoadForm(gunId, loadId) {
@@ -1524,6 +1894,7 @@ async function locateMe(announce = true) {
     const pos = await getPosition();
     state.map.me = { lat: pos.latitude, lon: pos.longitude };
     state.conditions.latitude = Number(pos.latitude.toFixed(4));
+    state.conditions.longitude = Number(pos.longitude.toFixed(4));
     persist();
     if (leafletMap) {
       leafletMap.setView([pos.latitude, pos.longitude], Math.max(leafletMap.getZoom(), 15));
@@ -1664,6 +2035,16 @@ function viewLog(gunId) {
         <label>Date<input name="date" type="date" value="${today}"></label>
         <label>Type<select name="type">${LOG_TYPES.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>
         <label>Rounds fired<input name="rounds" inputmode="decimal" placeholder="0"></label>
+        ${
+          gun.loads.length
+            ? `<label>Load fired<select name="loadId"><option value="">—</option>${gun.loads
+                .map(
+                  (l) =>
+                    `<option value="${l.id}" ${l.id === state.selection.loadId ? 'selected' : ''}>${esc(store.loadLabel(l))}${l.ammo.onHand !== '' ? ` (${esc(l.ammo.onHand)} left)` : ''}</option>`,
+                )
+                .join('')}</select><small class="muted">Rounds come off its ammo count</small></label>`
+            : ''
+        }
       </div>
       <label class="full">Note<input name="text" placeholder="e.g. cold bore 0.1 MIL high, new load workup, 40 rds"></label>
       <button class="btn primary" type="submit">Add</button>
@@ -1681,6 +2062,66 @@ function viewLog(gunId) {
               )
               .join('')}</ul>`
           : '<p class="muted">No entries yet.</p>'
+      }
+    </div>`;
+}
+
+// ---------- ammo inventory ----------
+
+function viewAmmo(gunId, loadId) {
+  const gun = store.findGun(state, gunId);
+  const load = gun?.loads.find((l) => l.id === loadId);
+  if (!load) return '<div class="card">Load not found.</div>';
+  const a = load.ammo;
+  const byLot = store.chronoByLot(load);
+  const today = new Date().toISOString().slice(0, 10);
+  const lots = [...a.lots].sort((x, y) => String(y.date).localeCompare(String(x.date)));
+  return `
+    <div class="card">
+      <div class="row space"><h2>Ammo</h2><a class="btn small" href="#guns">Rifles</a></div>
+      <p class="muted">${esc(store.gunLabel(gun))} · ${esc(store.loadLabel(load))}</p>
+      <div class="stats">
+        <div><b class="${store.ammoLow(load) ? 'warn-text' : ''}">${a.onHand === '' ? '–' : esc(a.onHand)}</b><small>rounds on hand</small></div>
+        <div><b>${a.lots.length}</b><small>lot${a.lots.length === 1 ? '' : 's'}</small></div>
+      </div>
+      ${store.ammoLow(load) ? `<p class="warn-text"><b>Running low</b> (warning at ${esc(a.lowWarn)}).</p>` : ''}
+      <form data-form="ammo-count" data-gun="${gun.id}" data-load="${load.id}">
+        <div class="grid">
+          <label>Rounds on hand<input name="onHand" inputmode="decimal" value="${esc(a.onHand)}" placeholder="e.g. 140"></label>
+          <label>Warn at or below<input name="lowWarn" inputmode="decimal" value="${esc(a.lowWarn)}" placeholder="e.g. 40"></label>
+        </div>
+        <button class="btn small" type="submit">Save count</button>
+      </form>
+      <p class="hint">Rounds logged against this load (rifle log or range session) come off the count.</p>
+    </div>
+    <form class="card" data-form="ammo-lot" data-gun="${gun.id}" data-load="${load.id}">
+      <h2>Add ammo</h2>
+      <div class="grid">
+        <label>Lot number<input name="lot" placeholder="from the box"></label>
+        <label>Rounds<input name="count" inputmode="decimal" placeholder="20"></label>
+        <label>Date<input name="date" type="date" value="${today}"></label>
+        <label>Notes<input name="notes" placeholder="e.g. bought at …, handloaded"></label>
+      </div>
+      <button class="btn primary" type="submit">Add to count</button>
+    </form>
+    <div class="card">
+      <h2>Lots</h2>
+      ${
+        lots.length
+          ? `<ul class="log-list">${lots
+              .map((x) => {
+                const c = byLot.find((y) => y.lot === x.lot);
+                return `<li><div><b>${esc(x.lot || 'No lot number')}</b> · ${esc(x.count)} rds
+                  <div class="muted small">${esc(x.date || '')}${x.notes ? ` · ${esc(x.notes)}` : ''}${c ? ` · chrono ${fmt(c.avg, 0)} fps, SD ${fmt(c.sd, 1)} (${c.shots} shots)` : ''}</div></div>
+                  <button class="btn small danger" data-action="ammo-lot-delete" data-gun="${gun.id}" data-load="${load.id}" data-lot="${x.id}">✕</button></li>`;
+              })
+              .join('')}</ul>`
+          : '<p class="muted">No lots yet.</p>'
+      }
+      ${
+        byLot.length > 1
+          ? `<p class="hint">Lots differ by ${fmt(Math.max(...byLot.map((x) => x.avg)) - Math.min(...byLot.map((x) => x.avg)), 0)} fps on the chronograph. A new lot that differs by more than about 15 fps is worth a new MV (Chrono → Use as MV).</p>`
+          : '<p class="hint">Enter the lot on chronograph sessions to compare lots here.</p>'
       }
     </div>`;
 }
@@ -1712,7 +2153,8 @@ function viewChrono(gunId, loadId) {
         <label>Units<select name="unit" data-chrono-unit><option value="fps">fps</option><option value="m/s">m/s</option></select></label>
         <label>Temperature (°F)<input name="tempF" inputmode="decimal" value="${esc(Number.isFinite(t) ? fmtIn(t, 0) : '')}"></label>
         <label>Date<input name="date" type="date" value="${today}"></label>
-        <label>Notes<input name="notes" placeholder="e.g. new lot, 25 in barrel"></label>
+        <label>Ammo lot<input name="lot" list="lots-${load.id}" placeholder="optional"><datalist id="lots-${load.id}">${load.ammo.lots.map((x) => `<option value="${esc(x.lot)}">`).join('')}</datalist></label>
+        <label>Notes<input name="notes" placeholder="e.g. 25 in barrel"></label>
       </div>
       <div id="chrono-preview">${chronoPreview()}</div>
       <button class="btn primary" type="submit">Save session</button>
@@ -1734,7 +2176,7 @@ function viewChrono(gunId, loadId) {
           ? `<ul class="log-list">${sessions
               .map(
                 (x) => `<li><div><b>${fmt(x.avg, 0)} fps</b> · SD ${fmt(x.sd, 1)} · ES ${fmt(x.es, 0)} · ${x.n} shots
-                  <div class="muted small">${esc(x.date)}${Number.isFinite(x.tempF) ? ` · ${fmt(x.tempF, 0)} °F` : ''}${x.notes ? ` · ${esc(x.notes)}` : ''}</div></div>
+                  <div class="muted small">${esc(x.date)}${Number.isFinite(x.tempF) ? ` · ${fmt(x.tempF, 0)} °F` : ''}${x.lot ? ` · lot ${esc(x.lot)}` : ''}${x.notes ? ` · ${esc(x.notes)}` : ''}</div></div>
                   <div class="row tight">
                     <button class="btn small" data-action="chrono-use" data-gun="${gun.id}" data-load="${load.id}" data-session="${x.id}">Use as MV</button>
                     <button class="btn small danger" data-action="chrono-delete" data-gun="${gun.id}" data-load="${load.id}" data-session="${x.id}">✕</button>
@@ -1795,6 +2237,7 @@ function viewDope(gunId, loadId) {
           <span class="dope-range">${fmt(mToRange(d.rangeM, ru()), 0)} ${ru()}</span>
           <span><b>${esc(d.elev)}</b> ${esc(d.units)}${d.wind ? ` · wind ${esc(d.wind)}` : ''}</span>
         </div>
+        ${store.dopeFromOtherScope(gun, d) ? `<div class="small warn-text">Shot with ${esc(d.scope)}, not the scope on now: not used for truing or the Shoot tab.</div>` : ''}
         <div class="muted small">Calculated ${esc(d.calcElev ?? '–')}${Number.isFinite(delta) ? ` (you were ${delta >= 0 ? '+' : ''}${fmt(delta, 2)})` : ''}
           · ${Number.isFinite(num(c.tempF)) ? `${fmt(showTemp(c.tempF), 0)}${tempLabel()}` : ''}${c.densityAltitudeFt !== undefined ? ` · DA ${Math.round(c.densityAltitudeFt)} ft` : ''} · ${esc(d.date || '')}</div>
         ${d.notes ? `<div class="small">${esc(d.notes)}</div>` : ''}
@@ -1917,6 +2360,14 @@ function viewSettings() {
       </div>
       <label class="full">Wind bracket speeds (${s.windUnit})<input data-setting-text="windBrackets" value="${esc(s.windBrackets)}" placeholder="5, 10, 15"><small class="muted">Up to 5 speeds, shown under the solution and as columns on the range card and small DOPE cards.</small></label>
       <label class="check"><input type="checkbox" data-setting="night" ${s.night ? 'checked' : ''}> Night mode (red display)</label>
+    </div>
+    <div class="card">
+      <h2>Legal shooting light</h2>
+      <div class="grid">
+        <label>Minutes before sunrise<input inputmode="numeric" data-setting-text="legalBeforeMin" value="${esc(s.legalBeforeMin)}"></label>
+        <label>Minutes after sunset<input inputmode="numeric" data-setting-text="legalAfterMin" value="${esc(s.legalAfterMin)}"></label>
+      </div>
+      <p class="hint">Most states use 30 and 30, but some differ by season, species or zone. Set your state's rule; the Shoot tab shows today's times.</p>
     </div>
     ${backupCard()}
     ${restoreCard()}
@@ -2047,6 +2498,18 @@ function route() {
       html = viewLog(a);
       tab = 'guns';
       break;
+    case 'stagecard':
+      html = viewStageCard();
+      tab = 'shoot';
+      break;
+    case 'shots':
+      html = viewShots(a);
+      tab = 'shoot';
+      break;
+    case 'ammo':
+      html = viewAmmo(a, b);
+      tab = 'guns';
+      break;
     case 'chrono':
       if (name !== route.last) chronoDraft = null;
       html = viewChrono(a, b);
@@ -2076,7 +2539,7 @@ function route() {
       html = viewShoot();
   }
   document.body.classList.toggle('night', !!S().night);
-  document.body.classList.toggle('printing-minicard', name === 'minicard');
+  document.body.classList.toggle('printing-minicard', name === 'minicard' || name === 'stagecard');
   route.last = name;
   app.innerHTML = html;
   if (name === 'sharegun') renderShareCode(a);
@@ -2107,6 +2570,13 @@ app.addEventListener('input', (e) => {
   }
   if (el.hasAttribute('data-lib-search')) {
     document.getElementById('lib-results').innerHTML = libResultsHtml(el.value);
+    return;
+  }
+  if (el.dataset.wez) {
+    S().wez = { ...wezSet(), [el.dataset.wez]: el.value.trim() };
+    persist();
+    const out = document.getElementById('wez-out');
+    if (out) out.innerHTML = wezOutHtml();
     return;
   }
   if (el.dataset.spot === 'up' || el.dataset.spot === 'side') {
@@ -2201,6 +2671,15 @@ app.addEventListener('change', async (e) => {
     else rerender();
     return;
   }
+  if (el.dataset.action === 'select-scope') {
+    const { gun } = selected();
+    if (el.value && store.switchScope(gun, el.value)) {
+      persist();
+      toast(`Now using ${store.scopeName(gun.optic)}: sight height, zero, turrets and tracking switched.`);
+    }
+    rerender();
+    return;
+  }
   if (el.dataset.action === 'select-shift') {
     const { gun } = selected();
     gun.activeShift = el.value || null;
@@ -2272,6 +2751,15 @@ app.addEventListener('change', async (e) => {
     if (!chronoDraft.velocities.length) toast('No speeds found in that file.', true);
     return;
   }
+  if (el.dataset.stagecard) {
+    const k = el.dataset.stagecard;
+    if (k === 'stage') state.targetStage = el.value;
+    else S().stagecard = { ...stageSet(), [k]: el.value.trim() };
+    persist();
+    const sheet = document.getElementById('minicard-sheet');
+    if (sheet) sheet.innerHTML = stageCards();
+    return;
+  }
   if (el.dataset.minicard) {
     S().minicard = { ...S().minicard, [el.dataset.minicard]: el.value.trim() };
     persist();
@@ -2288,6 +2776,34 @@ app.addEventListener('change', async (e) => {
     const k = el.dataset.setting;
     S()[k] = el.type === 'checkbox' ? el.checked : el.value;
     rerender();
+    return;
+  }
+  if (el.dataset.action === 'kestrel' && el.files?.[0]) {
+    const f = el.files[0];
+    el.value = '';
+    try {
+      const k = parseKestrel(await f.text());
+      const c = state.conditions;
+      if (k.tempF !== undefined) c.tempF = Number(k.tempF.toFixed(1));
+      if (k.pressureInHg !== undefined) c.pressureInHg = Number(k.pressureInHg.toFixed(2));
+      if (k.humidity !== undefined) c.humidity = Math.round(k.humidity);
+      if (k.windMph !== undefined) {
+        c.weatherWindMph = Number(k.windMph.toFixed(1));
+        c.weatherWindFromDeg = k.windFromDeg !== undefined ? Math.round(k.windFromDeg) : '';
+        c.weatherGustMph = '';
+      }
+      const notes = [];
+      if (k.pressureIsSeaLevel) notes.push('The file had only barometric (sea-level) pressure: replace it with station pressure.');
+      if (k.directionIsMagnetic) notes.push('Wind direction is magnetic, not true.');
+      c.source = 'kestrel';
+      c.fetchedAt = k.at || new Date().toISOString();
+      c.kestrelNote = notes.join(' ');
+      persist();
+      toast(`Kestrel reading loaded (newest of ${k.rows}).`, !!notes.length);
+      rerender();
+    } catch (err) {
+      toast(err.message || 'Could not read the Kestrel file.', true);
+    }
     return;
   }
   if (el.dataset.action === 'import' && el.files?.[0]) {
@@ -2341,11 +2857,24 @@ app.addEventListener('click', async (e) => {
       sh.targetMph = Number(btn.dataset.mph);
       rerender();
       break;
+    case 'ammo-lot-delete': {
+      const l = store.findLoad(state, btn.dataset.gun, btn.dataset.load);
+      const x = l?.ammo.lots.find((y) => y.id === btn.dataset.lot);
+      if (!x || !confirm(`Delete lot ${x.lot || '(no number)'}? The rounds on hand stay as they are; edit the count if they are gone.`)) return;
+      l.ammo.lots = l.ammo.lots.filter((y) => y !== x);
+      persist();
+      rerender();
+      break;
+    }
     case 'delete-log': {
       const g = store.findGun(state, btn.dataset.gun);
       if (!confirm('Delete this log entry?')) return;
       store.snapshot(state, 'Before deleting a log entry');
-      g.log = g.log.filter((x) => x.id !== btn.dataset.entry);
+      const entry = g.log.find((x) => x.id === btn.dataset.entry);
+      const l = entry?.loadId && g.loads.find((y) => y.id === entry.loadId);
+      if (l && entry.ammoTaken) store.useAmmo(l, -entry.ammoTaken); // put the rounds back
+      g.log = g.log.filter((x) => x !== entry);
+      persist();
       rerender();
       break;
     }
@@ -2619,6 +3148,67 @@ app.addEventListener('click', async (e) => {
       toast(`Tracking ${fmt(pct, 1)}%: dialing ${val('dialed')} ${units} moves ${fmt((val('dialed') * pct) / 100, 2)} ${units}. Save the rifle to use it.`);
       break;
     }
+    case 'wez-toggle': {
+      // <summary> toggles the <details> itself; remember it and fill it in.
+      setTimeout(() => {
+        const d = document.getElementById('wez');
+        S().wezOpen = !!d?.open;
+        persist();
+        const out = document.getElementById('wez-out');
+        if (out) out.innerHTML = S().wezOpen ? wezOutHtml() : '';
+      });
+      break;
+    }
+    case 'shot-record': {
+      const { gun, load } = selected();
+      const rangeM = num(sh.rangeM);
+      if (!gun || !load || !(rangeM > 0)) return toast('Enter a range first.', true);
+      let elev = '';
+      try {
+        const row = computeAt([rangeM], gun, load).rows[0];
+        if (row) elev = Number(dialElev(gun, row.elevRad).toFixed(2));
+      } catch {
+        /* still record the hit or miss */
+      }
+      const t = state.targets.find((x) => x.id === sh.targetId);
+      const shot = store.recordShot(gun, {
+        loadId: load.id,
+        rangeM,
+        targetId: t ? t.id : null,
+        target: t ? t.name : '',
+        hit: btn.dataset.hit === '1',
+        elev,
+        units: gun.optic.turretUnits,
+      });
+      persist();
+      toast(`${shot.hit ? 'Hit' : 'Miss'} recorded${shot.cold ? ' (cold bore)' : ''}.`);
+      document.getElementById('shotlog').innerHTML = shotLogHtml();
+      break;
+    }
+    case 'shot-undo': {
+      const { gun } = selected();
+      const last = [...(gun.shots || [])].sort((a, b) => String(a.at).localeCompare(String(b.at))).pop();
+      if (!last || last.logged) return toast(last ? 'That shot is already in the rifle log.' : 'Nothing to undo.', true);
+      gun.shots = gun.shots.filter((x) => x !== last);
+      persist();
+      document.getElementById('shotlog').innerHTML = shotLogHtml();
+      break;
+    }
+    case 'shot-delete': {
+      const g = store.findGun(state, btn.dataset.gun);
+      g.shots = g.shots.filter((x) => x.id !== btn.dataset.shot);
+      persist();
+      rerender();
+      break;
+    }
+    case 'shots-log': {
+      const g = store.findGun(state, btn.dataset.gun);
+      const n = store.logShots(g);
+      persist();
+      toast(`${n} round${n === 1 ? '' : 's'} added to the rifle log.`);
+      rerender();
+      break;
+    }
     case 'target-use': {
       const t = state.targets.find((x) => x.id === btn.dataset.id);
       if (!t) break;
@@ -2771,7 +3361,7 @@ app.addEventListener('click', async (e) => {
       pendingImport = null;
       persist();
       toast(
-        added.rifles + added.loads + added.dope + added.log + added.chrono + added.targets
+        added.rifles + added.loads + added.dope + added.log + added.chrono + added.targets + added.shots
           ? `Added ${store.countsText(null, added)}${added.targets ? ` and ${added.targets} saved target${added.targets === 1 ? '' : 's'}` : ''}.`
           : 'Nothing new in that backup: the phone already has all of it.',
       );
@@ -2806,6 +3396,32 @@ app.addEventListener('click', async (e) => {
       } catch (err) {
         toast(err.message, true);
       }
+      break;
+    }
+    case 'scope-add':
+    case 'scope-use':
+    case 'scope-delete': {
+      const form = btn.closest('form');
+      const gun = store.findGun(state, form?.dataset.id);
+      if (!gun) return;
+      const bad = validateNumbers(form);
+      if (bad) return toast(bad, true);
+      readForm(form, gun); // keep edits made before the click
+      const a = btn.dataset.action;
+      if (a === 'scope-add') {
+        gun.altScopes.push({ id: store.newId(), sightHeight: gun.sightHeight, zeroRange: gun.zeroRange, optic: { ...gun.optic } });
+        gun.optic = { ...store.newGun().optic, turretUnits: gun.optic.turretUnits, reticleUnits: gun.optic.reticleUnits, clickValue: gun.optic.clickValue };
+        toast('Scope kept. Enter the new scope, then Save.');
+      } else if (a === 'scope-use') {
+        store.switchScope(gun, btn.dataset.scope);
+        toast(`Now using ${store.scopeName(gun.optic)}.`);
+      } else {
+        const x = gun.altScopes.find((y) => y.id === btn.dataset.scope);
+        if (!x || !confirm(`Delete ${store.scopeName(x.optic)} from this rifle?`)) return;
+        gun.altScopes = gun.altScopes.filter((y) => y !== x);
+      }
+      persist();
+      rerender();
       break;
     }
     case 'wipe':
@@ -2874,15 +3490,18 @@ app.addEventListener('submit', (e) => {
       toast('Enter rounds fired or a note.', true);
       return;
     }
+    const load = gun.loads.find((l) => l.id === fd.get('loadId'));
+    const left = load && rounds > 0 ? store.useAmmo(load, rounds) : null;
     gun.log.push({
       id: store.newId(),
       date: fd.get('date') || new Date().toISOString().slice(0, 10),
       type: fd.get('type'),
       rounds: rounds > 0 ? rounds : 0,
       text,
+      ...(load ? { loadId: load.id, ammoTaken: left !== null ? rounds : 0 } : {}),
     });
     persist();
-    toast('Logged.');
+    toast(left !== null ? `Logged. ${left} rounds of ${store.loadLabel(load)} left.` : 'Logged.', !!(load && store.ammoLow(load)));
     rerender();
   } else if (kind === 'dev-test') {
     const gun = store.findGun(state, form.dataset.gun);
@@ -2932,6 +3551,30 @@ app.addEventListener('submit', (e) => {
     persist();
     toast('Step added.');
     rerender();
+  } else if (kind === 'ammo-count' || kind === 'ammo-lot') {
+    const load = store.findLoad(state, form.dataset.gun, form.dataset.load);
+    const fd = new FormData(form);
+    if (kind === 'ammo-count') {
+      const n = num(fd.get('onHand'));
+      const w = num(fd.get('lowWarn'));
+      load.ammo.onHand = Number.isFinite(n) ? Math.max(0, Math.round(n)) : '';
+      load.ammo.lowWarn = Number.isFinite(w) ? Math.max(0, Math.round(w)) : '';
+      toast('Count saved.');
+    } else {
+      const count = Math.round(num(fd.get('count')));
+      if (!(count > 0)) return toast('Enter how many rounds.', true);
+      load.ammo.lots.push({
+        id: store.newId(),
+        lot: String(fd.get('lot') || '').trim(),
+        date: fd.get('date') || new Date().toISOString().slice(0, 10),
+        count,
+        notes: String(fd.get('notes') || '').trim(),
+      });
+      load.ammo.onHand = (Number(load.ammo.onHand) || 0) + count;
+      toast(`Added. ${load.ammo.onHand} rounds on hand.`);
+    }
+    persist();
+    rerender();
   } else if (kind === 'chrono') {
     const load = store.findLoad(state, form.dataset.gun, form.dataset.load);
     const fd = new FormData(form);
@@ -2951,6 +3594,7 @@ app.addEventListener('submit', (e) => {
       es: Number(st.es.toFixed(1)),
       tempF: Number.isFinite(t) ? t : null,
       notes: String(fd.get('notes') || '').trim(),
+      lot: String(fd.get('lot') || '').trim(),
       velocities: chronoDraft.velocities.map((v) => Number(v.toFixed(1))),
     });
     chronoDraft = null;
@@ -2984,6 +3628,7 @@ app.addEventListener('submit', (e) => {
       units: tu,
       calcElev,
       conditions: conditionsSnapshot(),
+      scope: store.scopeName(gun.optic),
       setup: activeShift(gun) ? { name: activeShift(gun).name, upIn: activeShift(gun).upIn, rightIn: activeShift(gun).rightIn } : null,
       notes: String(fd.get('notes') || '').trim(),
     });
@@ -3003,6 +3648,7 @@ async function getWeather(btn) {
     pos = await getPosition();
     // GPS works without signal: keep the latitude for Coriolis either way.
     state.conditions.latitude = Number(pos.latitude.toFixed(4));
+    state.conditions.longitude = Number(pos.longitude.toFixed(4));
     persist();
   } catch (err) {
     toast(err.message || 'Could not get your location.', true);
@@ -3047,6 +3693,10 @@ function trueFromDope(dopeId, kind) {
   const { gun, load } = selected();
   const d = load.dope.find((x) => x.id === dopeId);
   if (!d) return;
+  if (store.dopeFromOtherScope(gun, d)) {
+    toast(`This entry was shot with ${d.scope}. Put that scope on (Shoot tab or Edit rifle) to true from it.`, true);
+    return;
+  }
   // What the scope really moved (turret tracking), and an entry shot with
   // a setup (suppressor...) dialed less: undo that shift.
   const elevRad = toRad(d.units, num(d.elev) * trackingOf(gun)) + (d.setup ? Math.atan2(Number(d.setup.upIn) || 0, 3600) : 0);

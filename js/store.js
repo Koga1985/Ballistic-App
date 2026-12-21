@@ -26,7 +26,7 @@
 //               notes }],   saved targets, grouped into stages / spots
 //   targetStage: the stage shown on the Shoot tab,
 //   selection: { gunId, loadId },
-//   conditions: { tempF, pressureInHg, humidity, latitude, elevationFt,
+//   conditions: { tempF, pressureInHg, humidity, latitude, longitude, elevationFt,
 //                 source, fetchedAt, weatherWindMph, weatherWindFromDeg },
 //   shot: { rangeM, lookAngleDeg, windMph, windFromDeg, azimuthDeg,
 //           spinDrift, coriolis },
@@ -43,6 +43,8 @@ export const DEFAULT_SETTINGS = {
   windBrackets: '5, 10, 15', // wind bracket speeds, in windUnit
   minicard: { size: 'stock', layout: 'today', from: 100, to: 800, step: 100, copies: 2 },
   card: { from: 100, to: 1000, step: 50 }, // range card, in rangeUnit
+  legalBeforeMin: 30, // legal shooting light: minutes before sunrise
+  legalAfterMin: 30, // and after sunset (set your state's rule)
 };
 
 export function newId() {
@@ -90,7 +92,9 @@ export function newGun() {
     notes: '',
     barrelLife: '', // expected rounds, for the log's barrel-life gauge
     roundsBeforeLog: '', // rounds already fired when the log started
-    log: [], // { id, date, type: 'rounds'|'clean'|'zero'|'cold'|'note', rounds, text }
+    log: [], // { id, date, type: 'rounds'|'clean'|'zero'|'cold'|'note', rounds, text, loadId?, ammoTaken? }
+    shots: [], // range-session log: { id, at, date, loadId, rangeM, targetId, target, hit, cold, elev, units, logged }
+    altScopes: [], // other scopes for this rifle: { id, sightHeight, zeroRange, optic }
     zeroShifts: [], // { id, name, upIn, rightIn } impact shift at 100 yd
     activeShift: null, // id of the setup in use, or null (as zeroed)
     loadDev: [], // { id, name, date, variable, unit, distanceYd, loadId, notes, rows: [{ id, value, n, avg, sd, es, velocities, groupIn, notes }] }
@@ -120,6 +124,7 @@ export function newLoad() {
     minEnergy: '', // hunting: lowest energy you accept, ft-lb
     chrono: [], // { id, date, n, avg, sd, es, tempF, notes, velocities }
     truing: [], // MV / BC corrections, newest last, so they can be undone
+    ammo: { onHand: '', lowWarn: '', lots: [] }, // lots: { id, lot, date, count, notes }
     dope: [],
   };
 }
@@ -142,6 +147,14 @@ export function normalize(data) {
     const gun = { ...newGun(), ...g, optic: { ...newGun().optic, ...(g.optic || {}) } };
     gun.id = gun.id || newId();
     gun.log = (Array.isArray(g.log) ? g.log : []).map((d) => ({ ...d, id: d.id || newId() }));
+    gun.shots = (Array.isArray(g.shots) ? g.shots : []).map((d) => ({ ...d, id: d.id || newId() }));
+    gun.altScopes = (Array.isArray(g.altScopes) ? g.altScopes : []).map((x) => ({
+      sightHeight: 1.5,
+      zeroRange: 100,
+      ...x,
+      id: x.id || newId(),
+      optic: { ...newGun().optic, ...(x.optic || {}) },
+    }));
     gun.zeroShifts = (Array.isArray(g.zeroShifts) ? g.zeroShifts : []).map((d) => ({ ...d, id: d.id || newId() }));
     gun.loadDev = (Array.isArray(g.loadDev) ? g.loadDev : []).map((t) => ({
       ...t,
@@ -153,6 +166,12 @@ export function normalize(data) {
       load.id = load.id || newId();
       load.dope = (Array.isArray(l.dope) ? l.dope : []).map((d) => ({ ...d, id: d.id || newId() }));
       load.chrono = (Array.isArray(l.chrono) ? l.chrono : []).map((d) => ({ ...d, id: d.id || newId() }));
+      const ammo = l.ammo && typeof l.ammo === 'object' ? l.ammo : {};
+      load.ammo = {
+        onHand: ammo.onHand ?? '',
+        lowWarn: ammo.lowWarn ?? '',
+        lots: (Array.isArray(ammo.lots) ? ammo.lots : []).map((d) => ({ ...d, id: d.id || newId() })),
+      };
       load.truing = (Array.isArray(l.truing) ? l.truing : []).map((d) => ({ ...d, id: d.id || newId() }));
       return load;
     });
@@ -296,6 +315,41 @@ export function findLoad(state, gunId, loadId) {
   return findGun(state, gunId)?.loads.find((l) => l.id === loadId) || null;
 }
 
+/** Take rounds off a load's ammo count (or put them back with a negative
+ *  number). Does nothing if the count was never set. Returns the new count. */
+export function useAmmo(load, rounds) {
+  const have = Number(load?.ammo?.onHand);
+  if (!load?.ammo || load.ammo.onHand === '' || !Number.isFinite(have)) return null;
+  load.ammo.onHand = Math.max(0, have - (Number(rounds) || 0));
+  return load.ammo.onHand;
+}
+
+/** True when a load's ammo is at or under its low-ammo warning. */
+export function ammoLow(load) {
+  const have = Number(load?.ammo?.onHand);
+  const warn = Number(load?.ammo?.lowWarn);
+  return load?.ammo?.onHand !== '' && load?.ammo?.lowWarn !== '' && Number.isFinite(have) && Number.isFinite(warn) && have <= warn;
+}
+
+/** Chronograph averages per ammo lot: [{ lot, sessions, shots, avg, sd }]. */
+export function chronoByLot(load) {
+  const by = new Map();
+  for (const x of load?.chrono || []) {
+    if (!x.lot) continue;
+    const v = by.get(x.lot) || { lot: x.lot, sessions: 0, velocities: [] };
+    v.sessions++;
+    if (Array.isArray(x.velocities) && x.velocities.length) v.velocities.push(...x.velocities);
+    else for (let i = 0; i < (x.n || 1); i++) v.velocities.push(x.avg);
+    by.set(x.lot, v);
+  }
+  return [...by.values()].map((v) => {
+    const n = v.velocities.length;
+    const avg = v.velocities.reduce((a, b) => a + b, 0) / n;
+    const sd = n > 1 ? Math.sqrt(v.velocities.reduce((a, b) => a + (b - avg) ** 2, 0) / (n - 1)) : 0;
+    return { lot: v.lot, sessions: v.sessions, shots: n, avg, sd };
+  });
+}
+
 /** A label like "140 gr Hornady ELD-M". */
 export function loadLabel(load) {
   const parts = [];
@@ -309,10 +363,35 @@ export function gunLabel(gun) {
   return gun.name || [gun.make, gun.model].filter(Boolean).join(' ') || gun.caliber || 'Unnamed rifle';
 }
 
-/** Saved DOPE entry closest to a range (within tolerance metres), or null. */
-export function dopeNear(load, rangeM, toleranceM = 5) {
+/** Name a scope is known by (DOPE entries record it). */
+export function scopeName(optic) {
+  return String(optic?.name || '').trim() || `${optic?.turretUnits || ''} scope`.trim();
+}
+
+/** Put one of the rifle's other scopes on: the current one joins the list. */
+export function switchScope(gun, altId) {
+  const i = (gun.altScopes || []).findIndex((x) => x.id === altId);
+  if (i < 0) return false;
+  const next = gun.altScopes[i];
+  const current = { id: newId(), sightHeight: gun.sightHeight, zeroRange: gun.zeroRange, optic: { ...gun.optic } };
+  gun.altScopes.splice(i, 1, current);
+  gun.sightHeight = next.sightHeight;
+  gun.zeroRange = next.zeroRange;
+  gun.optic = { ...newGun().optic, ...next.optic };
+  return true;
+}
+
+/** True when a DOPE entry was shot with another scope than the one on now. */
+export function dopeFromOtherScope(gun, d) {
+  return !!(d?.scope && (gun?.altScopes || []).length && d.scope !== scopeName(gun.optic));
+}
+
+/** Saved DOPE entry closest to a range (within tolerance metres), or null.
+ *  With a rifle, entries shot with another of its scopes are skipped. */
+export function dopeNear(load, rangeM, toleranceM = 5, gun = null) {
   let best = null;
   for (const d of load?.dope || []) {
+    if (gun && dopeFromOtherScope(gun, d)) continue;
     const diff = Math.abs(d.rangeM - rangeM);
     if (diff <= toleranceM && (!best || diff < Math.abs(best.rangeM - rangeM))) best = d;
   }
@@ -356,14 +435,16 @@ function addMissing(target, key, items) {
  * loads and DOPE entries. Anything already on the phone is kept as it is.
  */
 export function mergeInto(current, incoming) {
-  const added = { rifles: 0, loads: 0, dope: 0, log: 0, chrono: 0, targets: 0 };
+  const added = { rifles: 0, loads: 0, dope: 0, log: 0, chrono: 0, targets: 0, shots: 0 };
   const out = structuredClone(current);
   added.targets = addMissing(out, 'targets', incoming.targets);
   for (const g of incoming.guns) {
     const mine = out.guns.find((x) => x.id === g.id);
     if (mine) {
       added.log = (added.log || 0) + addMissing(mine, 'log', g.log);
+      added.shots = (added.shots || 0) + addMissing(mine, 'shots', g.shots);
       addMissing(mine, 'zeroShifts', g.zeroShifts);
+      addMissing(mine, 'altScopes', g.altScopes);
       addMissing(mine, 'loadDev', g.loadDev);
     }
     if (!mine) {
@@ -383,6 +464,7 @@ export function mergeInto(current, incoming) {
       }
       added.chrono = (added.chrono || 0) + addMissing(myLoad, 'chrono', l.chrono);
       addMissing(myLoad, 'truing', l.truing);
+      addMissing(myLoad.ammo, 'lots', l.ammo?.lots);
       for (const d of l.dope) {
         if (!myLoad.dope.some((x) => x.id === d.id)) {
           myLoad.dope.push(structuredClone(d));
@@ -455,6 +537,105 @@ export function roundsSinceClean(gun) {
     else if (since !== null) since += Number(e.rounds) || 0;
   }
   return since;
+}
+
+// ---------- range-session log ----------
+
+const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+
+/** Is the next shot with this rifle a cold-bore shot? (Nothing fired today yet.) */
+export function nextShotCold(gun, now = new Date()) {
+  const today = localDate(now);
+  if ((gun.shots || []).some((x) => x.date === today)) return false;
+  return !(gun.log || []).some((e) => e.date === today && Number(e.rounds) > 0);
+}
+
+/** Record a hit or miss. Returns the shot. */
+export function recordShot(gun, shot, now = new Date()) {
+  const s = { id: newId(), at: now.toISOString(), date: localDate(now), cold: nextShotCold(gun, now), logged: false, ...shot };
+  gun.shots = gun.shots || [];
+  gun.shots.push(s);
+  return s;
+}
+
+/** A shot is a first-round shot when it is cold, the first of its day, or the
+ *  first at a new target or range (more than 10 m from the last). */
+function markFirsts(shots) {
+  const sorted = [...shots].sort((a, b) => String(a.at).localeCompare(String(b.at)));
+  return sorted.map((x, i) => {
+    const p = sorted[i - 1];
+    const first =
+      x.cold || !p || p.date !== x.date || (x.targetId || p.targetId ? x.targetId !== p.targetId : false) || Math.abs(Number(x.rangeM) - Number(p.rangeM)) > 10;
+    return { ...x, first };
+  });
+}
+
+/**
+ * Hit rates by range band (yards): [{ from, to, shots, hits, firsts, firstHits }],
+ * plus the cold-bore record and totals.
+ */
+export function shotStats(gun, bandYd = 100) {
+  const shots = markFirsts(gun.shots || []);
+  const bands = new Map();
+  for (const x of shots) {
+    const yd = Number(x.rangeM) / 0.9144;
+    const from = Math.floor(Math.round(yd) / bandYd) * bandYd;
+    const b = bands.get(from) || { from, to: from + bandYd, shots: 0, hits: 0, firsts: 0, firstHits: 0 };
+    b.shots++;
+    if (x.hit) b.hits++;
+    if (x.first) {
+      b.firsts++;
+      if (x.hit) b.firstHits++;
+    }
+    bands.set(from, b);
+  }
+  const cold = shots.filter((x) => x.cold).reverse();
+  const firsts = shots.filter((x) => x.first);
+  return {
+    bands: [...bands.values()].sort((a, b) => a.from - b.from),
+    cold,
+    total: shots.length,
+    hits: shots.filter((x) => x.hit).length,
+    firsts: firsts.length,
+    firstHits: firsts.filter((x) => x.hit).length,
+  };
+}
+
+/** Recorded shots not yet added to the rifle log, grouped by day and load. */
+export function unloggedShots(gun) {
+  const by = new Map();
+  for (const x of gun.shots || []) {
+    if (x.logged) continue;
+    const k = `${x.date}|${x.loadId || ''}`;
+    const g = by.get(k) || { date: x.date, loadId: x.loadId || '', shots: [] };
+    g.shots.push(x);
+    by.set(k, g);
+  }
+  return [...by.values()].sort((a, b) => a.date.localeCompare(b.date));
+}
+
+/** Put recorded shots into the rifle log (one entry per day and load), and
+ *  take them off the ammo count. Returns the number of rounds logged. */
+export function logShots(gun) {
+  let n = 0;
+  for (const grp of unloggedShots(gun)) {
+    const load = (gun.loads || []).find((l) => l.id === grp.loadId);
+    const rounds = grp.shots.length;
+    const left = load ? useAmmo(load, rounds) : null;
+    const hits = grp.shots.filter((x) => x.hit).length;
+    const cold = grp.shots.find((x) => x.cold);
+    gun.log.push({
+      id: newId(),
+      date: grp.date,
+      type: 'rounds',
+      rounds,
+      text: `Range session: ${hits}/${rounds} hits${cold ? `, cold bore ${cold.hit ? 'hit' : 'miss'} at ${Math.round(Number(cold.rangeM) / 0.9144)} yd` : ''}`,
+      ...(load ? { loadId: load.id, ammoTaken: left !== null ? rounds : 0 } : {}),
+    });
+    for (const x of grp.shots) x.logged = true;
+    n += rounds;
+  }
+  return n;
 }
 
 // ---------- saved targets ----------

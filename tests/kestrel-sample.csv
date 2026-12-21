@@ -1,0 +1,7 @@
+Device Name,Kestrel 5700 - 2345678
+Device Model,5700 Elite
+Serial Number,2345678
+FORMATTED DATE_TIME,Temperature,Wet Bulb Temp,Relative Humidity,Barometric Pressure,Altitude,Station Pressure,Wind Speed,Heat Index,Dew Point,Density Altitude,Crosswind,Headwind,Compass Magnetic Direction,Compass True Direction,Wind Chill,Data Type
+yyyy-MM-dd hh:mm:ss a,°F,°F,%,inHg,ft,inHg,mph,°F,°F,ft,mph,mph,Deg,Deg,°F,
+2026-10-03 07:12:00 AM,48.2,44.1,71.3,30.05,5280,24.83,6.1,48.2,39.2,5400,3.2,4.1,95,103,46.0,Point
+2026-10-03 07:15:00 AM,49.0,44.6,70.1,30.04,5280,24.82,7.4,49.0,39.5,5480,4.1,5.0,100,108,46.4,Point

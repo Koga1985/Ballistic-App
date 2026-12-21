@@ -79,6 +79,25 @@ screen like an app, works offline, and keeps everything on the phone.
 - **Setups that move the point of impact** (suppressor on/off...): enter the
   shift at 100 yd and pick the setup on the Shoot tab; holds and saved DOPE
   account for it.
+- **Hit probability:** enter the target size and how far off your wind
+  call, range, group size and velocity spread can be; get the chance of a
+  first-round hit, the biggest cause of misses, and the ranges for 80% and
+  50% hits. An estimate that treats each error as random.
+- **Stage card:** print a stage or hunting spot from your saved targets:
+  range, angle, elevation to dial, wind hold now and for an extra 5 mph.
+- **Range-session log:** tap Hit or Miss after each shot. First-round and
+  overall hit rates by 100 yd band, the cold-bore record, and one tap to
+  add the shots to the rifle log.
+- **Ammo inventory:** rounds on hand per load, lots with lot numbers, a
+  low-ammo warning, rounds taken off when logged, and chronograph averages
+  per lot.
+- **Sunrise, sunset and legal shooting light** for your GPS spot, worked
+  out on the phone (no signal). Set your state's rule in Settings.
+- **Kestrel import:** load a CSV exported from the Kestrel LiNK app; the
+  newest reading fills temperature, station pressure, humidity and wind.
+- **Several scopes per rifle:** each keeps its own sight height, zero,
+  turrets and tracking. Switch on the Shoot tab; DOPE records the scope it
+  was shot with.
 - Spin drift (Litz), Coriolis, uphill/downhill angle, wind by clock face,
   shot direction from the phone's compass, and a red night mode.
 

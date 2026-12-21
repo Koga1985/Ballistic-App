@@ -305,3 +305,129 @@ test('map ranging: distance, bearing, slant range and angle', async () => {
     [1000, 1051],
   );
 });
+
+test('sunrise and sunset match published times', async () => {
+  const { sunTimes, legalLight } = await import('../js/sun.js');
+  const hm = (d) => d.toISOString().slice(11, 16);
+  const near = (d, want, tolMin = 2) => {
+    const [h, m] = want.split(':').map(Number);
+    const got = d.getUTCHours() * 60 + d.getUTCMinutes();
+    return Math.abs(((got - (h * 60 + m) + 720) % 1440) - 720) <= tolMin;
+  };
+  // Local calendar dates (the tests run with TZ=UTC or any zone: use noon UTC).
+  const denver = sunTimes(new Date(2026, 5, 21, 12), 39.7392, -104.9903); // 5:32 am / 8:31 pm MDT
+  assert.ok(near(denver.sunrise, '11:32') && near(denver.sunset, '02:31'), `${hm(denver.sunrise)} ${hm(denver.sunset)}`);
+  const nyc = sunTimes(new Date(2026, 11, 21, 12), 40.7128, -74.006); // 7:16 am / 4:32 pm EST
+  assert.ok(near(nyc.sunrise, '12:16') && near(nyc.sunset, '21:32'), `${hm(nyc.sunrise)} ${hm(nyc.sunset)}`);
+  assert.equal(sunTimes(new Date(2026, 11, 21, 12), 78, 15).polar, 'night');
+  assert.equal(sunTimes(new Date(2026, 5, 21, 12), 78, 15).polar, 'day');
+  const legal = legalLight(nyc, 30, 30);
+  assert.equal(nyc.sunrise - legal.start, 30 * 60000);
+  assert.equal(legalLight({ polar: 'night' }), null);
+});
+
+test('Kestrel export: newest reading, units converted', async () => {
+  const { parseKestrel } = await import('../js/kestrel.js');
+  const fs = await import('node:fs');
+  const k = parseKestrel(fs.readFileSync(new URL('./kestrel-sample.csv', import.meta.url), 'utf8'));
+  assert.equal(k.rows, 2);
+  assert.equal(k.tempF, 49);
+  assert.equal(k.pressureInHg, 24.82); // station, not barometric
+  assert.equal(k.humidity, 70.1);
+  assert.equal(k.windMph, 7.4);
+  assert.equal(k.windFromDeg, 108); // true direction preferred
+  const m = parseKestrel(
+    'Time;Temperature (°C);Relative Humidity (%);Barometric Pressure (hPa);Wind Speed (km/h);Direction, Mag (deg)\n2026-10-03 07:12;10,5;60;1013,2;16,1;270',
+  );
+  assert.ok(Math.abs(m.tempF - 50.9) < 0.01);
+  assert.ok(Math.abs(m.pressureInHg - 29.92) < 0.01);
+  assert.equal(m.pressureIsSeaLevel, true);
+  assert.equal(m.directionIsMagnetic, true);
+  assert.ok(Math.abs(m.windMph - 10) < 0.01);
+  assert.throws(() => parseKestrel('a,b\n1,2'), /Kestrel/);
+});
+
+test('hit probability: error budget and worst factor', async () => {
+  const { erf, pWithin, errorBudget, hitProbability } = await import('../js/wez.js');
+  assert.ok(Math.abs(erf(1) - 0.8427) < 1e-4);
+  assert.ok(Math.abs(pWithin(2, 1) - 0.6827) < 1e-4); // ±1 sigma
+  const b = errorBudget({
+    precisionRad: 0.0002,
+    windSigmaMph: 2,
+    windPerMphRad: 0.0003,
+    mvSdFps: 8,
+    elevPerFpsRad: 0.00002,
+    rangeSigmaM: 5,
+    elevPerMRad: 0.00002,
+  });
+  assert.ok(Math.abs(b.sigmaH - Math.hypot(0.0002, 0.0006)) < 1e-9);
+  const r = hitProbability(0.3, 0.45, 600, b);
+  assert.equal(r.worst, 'wind');
+  assert.ok(r.p > 0 && r.p < r.pH + 1e-12 && Math.abs(r.p - r.pH * r.pV) < 1e-12);
+  // A bigger target is easier, a perfect shooter always hits.
+  assert.ok(hitProbability(0.6, 0.9, 600, b).p > r.p);
+  assert.equal(hitProbability(0.3, 0.45, 600, errorBudget({})).p, 1);
+});
+
+test('ammo count, range-session log and scopes', async () => {
+  const store = await import('../js/store.js');
+  const s = store.normalize({ guns: [{ name: 'R', loads: [{ id: 'l1', weight: 140 }] }] });
+  const gun = s.guns[0];
+  const load = gun.loads[0];
+  assert.equal(store.useAmmo(load, 5), null); // count never set: untouched
+  load.ammo.onHand = 50;
+  load.ammo.lowWarn = 20;
+  assert.equal(store.useAmmo(load, 30), 20);
+  assert.ok(store.ammoLow(load));
+  assert.equal(store.useAmmo(load, -10), 30);
+  assert.ok(!store.ammoLow(load));
+
+  load.chrono = [
+    { lot: 'A1', velocities: [2700, 2710] },
+    { lot: 'B2', n: 2, avg: 2680 },
+  ];
+  const lots = store.chronoByLot(load);
+  assert.equal(lots.find((x) => x.lot === 'A1').avg, 2705);
+  assert.equal(lots.find((x) => x.lot === 'B2').shots, 2);
+
+  const day = new Date(2026, 9, 3, 8, 0);
+  assert.ok(store.nextShotCold(gun, day));
+  const first = store.recordShot(gun, { loadId: 'l1', rangeM: 548.6, hit: true }, day);
+  assert.ok(first.cold);
+  store.recordShot(gun, { loadId: 'l1', rangeM: 548.6, hit: false }, new Date(2026, 9, 3, 8, 1));
+  store.recordShot(gun, { loadId: 'l1', rangeM: 731.5, hit: false }, new Date(2026, 9, 3, 8, 2)); // new range: first round
+  store.recordShot(gun, { loadId: 'l1', rangeM: 731.5, hit: true }, new Date(2026, 9, 3, 8, 3));
+  const st = store.shotStats(gun);
+  assert.equal(st.total, 4);
+  assert.equal(st.firsts, 2);
+  assert.equal(st.firstHits, 1);
+  assert.equal(st.cold.length, 1);
+  assert.deepEqual(
+    st.bands.map((b) => [b.from, b.shots, b.firsts]),
+    [
+      [600, 2, 1],
+      [800, 2, 1],
+    ],
+  );
+  assert.equal(store.logShots(gun), 4);
+  assert.equal(store.roundCount(gun), 4);
+  assert.equal(load.ammo.onHand, 26);
+  assert.equal(store.unloggedShots(gun).length, 0);
+  assert.ok(!store.nextShotCold(gun, new Date(2026, 9, 3, 12)));
+  assert.ok(store.nextShotCold(gun, new Date(2026, 9, 4, 8)));
+
+  gun.optic.name = 'Match scope';
+  gun.sightHeight = 2;
+  gun.altScopes = [{ id: 's2', sightHeight: 1.6, zeroRange: 200, optic: { ...gun.optic, name: 'Hunting scope', turretUnits: 'MOA' } }];
+  load.dope = [
+    { id: 'd1', rangeM: 500, scope: 'Match scope' },
+    { id: 'd2', rangeM: 500, scope: 'Hunting scope' },
+  ];
+  assert.equal(store.dopeNear(load, 500, 5, gun).id, 'd1');
+  assert.ok(store.switchScope(gun, 's2'));
+  assert.equal(gun.optic.name, 'Hunting scope');
+  assert.equal(gun.sightHeight, 1.6);
+  assert.equal(gun.zeroRange, 200);
+  assert.equal(gun.altScopes[0].optic.name, 'Match scope');
+  assert.equal(store.dopeNear(load, 500, 5, gun).id, 'd2');
+});

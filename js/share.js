@@ -5,17 +5,20 @@
 
 const PREFIX = 'share/';
 
-/** The rifle as it is shared: no log, load tests, chrono sessions or truing history. */
+/** The rifle as it is shared: no log, load tests, chrono sessions, truing history or ammo count. */
 export function sharedGun(gun, { includeDope = false } = {}) {
   const g = structuredClone(gun);
   delete g.log;
   delete g.loadDev;
+  delete g.shots;
+  delete g.altScopes;
   delete g.roundsBeforeLog;
   g.activeShift = null;
   g.loads = g.loads.map((l) => {
     const out = { ...l };
     delete out.chrono;
     delete out.truing;
+    delete out.ammo;
     out.dope = includeDope ? l.dope.map((d) => ({ ...d })) : [];
     return out;
   });
