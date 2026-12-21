@@ -90,6 +90,7 @@ export function newGun() {
       calibratedMag: '',
       maxElevation: '',
       elevationTracking: '',
+      tubeMm: '', // main tube diameter, for the sight height helper
     },
     notes: '',
     barrelLife: '', // expected rounds, for the log's barrel-life gauge

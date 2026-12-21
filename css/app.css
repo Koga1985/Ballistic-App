@@ -1398,3 +1398,10 @@ dialog a {
   font-weight: 500;
   vertical-align: middle;
 }
+.grid > .span-all {
+  grid-column: 1 / -1;
+}
+.inline > input {
+  flex: 1;
+  min-width: 0;
+}

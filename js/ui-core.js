@@ -22,6 +22,7 @@ export const ui = {
   timerTick: null,
   audio: null,
   libResults: [],
+  scopeResults: [],
   devDraft: null,
   leafletMap: null,
   mapLayers: {},

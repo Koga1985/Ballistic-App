@@ -1,5 +1,6 @@
 // Rifles, scopes and loads: forms, rifle pages, load development, sharing,
 // the rifle log, ammo, chronograph sessions, DOPE and truing.
+import { searchScopes, opticFrom } from './scopes.js';
 import * as store from './store.js';
 import { solve, fitMvBc } from './solver.js';
 import { encodeGun, decodeGun, shareUrl, QR_COMFORTABLE, QR_MAX } from './share.js';
@@ -154,8 +155,12 @@ export function viewGunForm(id) {
       ${ufield(`Sight height ${tip('sightHeight')}`, 'len', 'sightHeight', g.sightHeight, `${NUM} required`, 'Center of bore to center of scope')}
     </div>
     <h3>Optic</h3>
+    <div class="lib-box">
+      <label class="full">Scope library<input data-scope-search aria-label="Search the scope library" placeholder="Search: tango dmr, nightforce 5-25 mil, razor 1-10…" autocomplete="off"></label>
+      <div id="scope-results"><p class="hint">Fills in the turrets, click value, focal plane, elevation travel and tube size. Works offline.</p></div>
+    </div>
     <div class="grid">
-      ${field('Scope', 'optic.name', o.name, 'placeholder="e.g. Vortex Razor HD Gen III 6-36x56"')}
+      <label class="span-all">Scope<div class="inline"><input name="optic.name" value="${esc(o.name ?? '')}" placeholder="e.g. Sig Sauer Tango-DMR 3-18x44"><button class="btn small" type="button" data-action="scope-lookup">Look up specs</button></div><small class="muted">Not in the library? Look up opens a web search for its spec sheet.</small></label>
       ${select('Turret units', 'optic.turretUnits', o.turretUnits, [
         ['MIL', 'MIL (MRAD)'],
         ['MOA', 'MOA'],
@@ -172,7 +177,24 @@ export function viewGunForm(id) {
       ${field('SFP calibrated power', 'optic.calibratedMag', o.calibratedMag, NUM, 'Only for SFP')}
       ${field('Elevation travel (turret units)', 'optic.maxElevation', o.maxElevation, NUM, 'Optional: warns when a shot needs more')}
       ${field(`Elevation tracking (%) ${tip('tracking')}`, 'optic.elevationTracking', o.elevationTracking, NUM, '100 = moves what it says. From a tall-target test; blank if untested')}
+      ${select('Main tube', 'optic.tubeMm', o.tubeMm, [
+        ['', 'Not set'],
+        ['25.4', '1 in'],
+        ['30', '30 mm'],
+        ['34', '34 mm'],
+        ['35', '35 mm'],
+        ['36', '36 mm'],
+      ])}
     </div>
+    <details class="mover" id="sh-helper">
+      <summary>Sight height helper</summary>
+      <p class="hint">With the scope mounted, measure from the top of the scope tube (above the bolt) down to the top of the bolt body, and the bolt's diameter. Sight height = that − half the tube + half the bolt.</p>
+      <div class="grid">
+        <label>Top of tube to top of bolt (${lenLabel()})<input data-sh="top" ${NUM}></label>
+        <label>Bolt diameter (${lenLabel()})<input data-sh="bolt" ${NUM} value="${metric() ? '1.78' : '0.70'}"></label>
+      </div>
+      <button class="btn small" type="button" data-action="sight-height">Work out sight height</button>
+    </details>
     <details class="mover">
       <summary>Tall-target test calculator</summary>
       <p class="hint">Hang a tall target with a plumb line at a measured distance (100 yd is typical). Shoot a group at your zero, dial up a lot (10 MIL or 30 MOA), and shoot a second group. Measure between the group centers.</p>
@@ -292,6 +314,36 @@ export function viewLoadForm(gunId, loadId) {
       ${existing ? `<button class="btn danger" type="button" data-action="delete-load" data-gun="${gun.id}" data-load="${l.id}">Delete load</button>` : ''}
     </div>
   </form>`;
+}
+
+export function scopeResultsHtml(query) {
+  ui.scopeResults = searchScopes(query);
+  if (!String(query).trim()) return '<p class="hint">Fills in the turrets, click value, focal plane, elevation travel and tube size. Works offline.</p>';
+  if (!ui.scopeResults.length)
+    return '<p class="hint">Not in the library. Type the name in Scope and tap <b>Look up specs</b>, then copy the numbers from the spec sheet.</p>';
+  return `<ul class="lib-list">${ui.scopeResults
+    .map(
+      (s, i) => `<li><button type="button" data-action="scope-pick" data-idx="${i}">
+        <span class="lib-kind">${s.units}</span>
+        <b>${esc(`${s.maker} ${s.model} ${s.mag}`)}</b>
+        <small>${s.focalPlane} · ${s.click} ${s.units}/click · ${s.elev ? `${s.elev} ${s.units} elevation` : 'elevation travel not confirmed'} · ${s.tubeMm} mm tube</small>
+      </button></li>`,
+    )
+    .join('')}</ul>`;
+}
+
+export function fillScopeForm(entry) {
+  const form = document.querySelector('form[data-form="gun"]');
+  if (!form) return;
+  for (const [k, v] of Object.entries(opticFrom(entry))) {
+    const el = form.elements[`optic.${k}`];
+    if (el) el.value = v;
+  }
+  const notes = [`Filled in from ${entry.maker}'s published specs.`];
+  if (!entry.elev) notes.push('Elevation travel is not confirmed for this scope: check the manual and enter it.');
+  if (entry.note) notes.push(entry.note);
+  notes.push('Sight height depends on your rings or mount: measure it (the helper below uses the tube size).');
+  toast(notes.join(' '));
 }
 
 export function libResultsHtml(query) {

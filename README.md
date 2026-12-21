@@ -146,7 +146,13 @@ checklist: rifle and scope, load from the library, check the zero, weather)
 or **Try it with sample data** (a made-up 6.5 Creedmoor you can remove from
 the Rifles tab). After setup the Shoot tab opens in **Trigger view**.
 
-1. **Rifles → Add a rifle.** Sight height is from the center of the bore
+1. **Rifles → Add a rifle.** Under *Optic*, search the **scope library**
+   (e.g. "tango dmr", "nightforce 5-25 mil") to fill in the turrets, click
+   value, focal plane, elevation travel and tube size from the maker's
+   published specs. For a scope that isn't listed, type its name and tap
+   **Look up specs**: it opens a web search for the spec sheet. The
+   **Sight height helper** works it out from two measurements and the tube
+   size. Sight height is from the center of the bore
    to the center of the scope (often 1.5–2.0 in). Twist is the number in
    "1:8" (8).
 2. Then **Add load.** You need the bullet weight, a **ballistic

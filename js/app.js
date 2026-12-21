@@ -6,6 +6,7 @@ import { parseKestrel } from './kestrel.js';
 import { getPosition, fetchConditions, relativeWindDeg, degToClock } from './weather.js';
 import { readHeading, readTilt } from './compass.js';
 import { tableToPng } from './cardimage.js';
+import { specSearchUrl } from './scopes.js';
 import { radTo, toRad, rangeToM, mToRange } from './units.js';
 import {
   S,
@@ -21,6 +22,8 @@ import {
   num,
   persist,
   readLen,
+  fmtLen,
+  showLen,
   readPress,
   readShift,
   readTemp,
@@ -78,6 +81,8 @@ import {
   devPreview,
   dopeEnv,
   fillLoadForm,
+  fillScopeForm,
+  scopeResultsHtml,
   libResultsHtml,
   readForm,
   renderIncoming,
@@ -263,6 +268,10 @@ app.addEventListener('input', (e) => {
   }
   if (el.hasAttribute('data-chrono-paste')) {
     updateChronoDraft(el.value);
+    return;
+  }
+  if (el.hasAttribute('data-scope-search')) {
+    document.getElementById('scope-results').innerHTML = scopeResultsHtml(el.value);
     return;
   }
   if (el.hasAttribute('data-lib-search')) {
@@ -785,6 +794,46 @@ app.addEventListener('click', async (e) => {
       const input = document.querySelector('[data-lib-search]');
       input.value = btn.dataset.q;
       document.getElementById('lib-results').innerHTML = libResultsHtml(input.value);
+      break;
+    }
+    case 'scope-pick': {
+      const entry = ui.scopeResults[Number(btn.dataset.idx)];
+      if (entry) fillScopeForm(entry);
+      break;
+    }
+    case 'scope-lookup': {
+      const form = btn.closest('form');
+      const name = form.elements['optic.name'].value.trim() || document.querySelector('[data-scope-search]')?.value.trim();
+      if (!name) {
+        toast('Type the scope name first (maker, model and power).', true);
+        form.elements['optic.name'].focus();
+        break;
+      }
+      if (navigator.onLine === false) toast('No signal: the search will open when you are back online.', true);
+      window.open(specSearchUrl(name), '_blank', 'noopener');
+      break;
+    }
+    case 'sight-height': {
+      const form = btn.closest('form');
+      const top = num(document.querySelector('[data-sh="top"]').value);
+      const bolt = num(document.querySelector('[data-sh="bolt"]').value);
+      const tubeMm = num(form.elements['optic.tubeMm'].value);
+      if (!(top > 0) || !(bolt > 0)) {
+        toast('Enter both measurements.', true);
+        break;
+      }
+      if (!(tubeMm > 0)) {
+        toast('Pick the main tube size first.', true);
+        break;
+      }
+      const tubeIn = tubeMm / 25.4;
+      const shIn = readLen(top) - tubeIn / 2 + readLen(bolt) / 2;
+      if (!(shIn > 0.5 && shIn < 6)) {
+        toast(`That gives ${fmtLen(shIn, 2)}, which looks wrong: check the measurements.`, true);
+        break;
+      }
+      form.elements.sightHeight.value = fmtIn(showLen(shIn), 2);
+      toast(`Sight height ${fmtLen(shIn, 2)} (center of bore to center of scope). Save to keep it.`);
       break;
     }
     case 'lib-pick': {
