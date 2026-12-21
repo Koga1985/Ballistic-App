@@ -61,6 +61,7 @@ export function emptyState() {
     selection: { gunId: null, loadId: null },
     targets: [],
     targetStage: '',
+    fieldTest: {}, // field-test checklist marks: { key: { status, note, at } }
     timerRuns: [], // stage timer: { id, at, date, stage, gunId, par, total, shots: [{ targetId, target, rangeM, hit, t }] }
     map: { view: null, me: null, target: null, layer: 'topo', tapSets: 'target' }, // map ranging
     meta: { lastBackupAt: null, lastChangeAt: null, setupDone: false },
@@ -557,6 +558,36 @@ export function nextShotCold(gun, now = new Date()) {
   const today = localDate(now);
   if ((gun.shots || []).some((x) => x.date === today)) return false;
   return !(gun.log || []).some((e) => e.date === today && Number(e.rounds) > 0);
+}
+
+/**
+ * Where cold-bore shots land compared with the aim point, averaged over the
+ * last `max` cold-bore shots that have a measured impact: { upRad, rightRad, n }
+ * (positive = high / right), or null. A shot fired with the correction already
+ * applied counts the correction back in, so the average is the full shift.
+ */
+export function coldBoreOffset(gun, max = 10) {
+  const xs = (gun?.shots || []).filter((x) => x.cold && Number.isFinite(x.offUpRad) && Number.isFinite(x.offRightRad)).slice(-max);
+  if (!xs.length) return null;
+  const sum = xs.reduce((a, x) => ({ up: a.up + x.offUpRad + (Number(x.coldUpRad) || 0), right: a.right + x.offRightRad + (Number(x.coldRightRad) || 0) }), {
+    up: 0,
+    right: 0,
+  });
+  return { upRad: sum.up / xs.length, rightRad: sum.right / xs.length, n: xs.length };
+}
+
+/** Cold-bore shots needed before the correction is applied on its own. */
+export const COLD_BORE_MIN = 2;
+
+/**
+ * The cold-bore correction to use for the next shot, or null: only when the
+ * next shot is the first of the day, at least COLD_BORE_MIN cold-bore impacts
+ * are recorded, and it isn't turned off for this rifle.
+ */
+export function coldBoreNow(gun, now = new Date()) {
+  if (!gun || gun.coldBoreApply === false || !nextShotCold(gun, now)) return null;
+  const off = coldBoreOffset(gun);
+  return off && off.n >= COLD_BORE_MIN ? off : null;
 }
 
 /** Record a hit or miss. Returns the shot. */

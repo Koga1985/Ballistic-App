@@ -28,3 +28,16 @@ test('home-screen shortcuts point at routes the app handles', () => {
     assert.ok(app.includes(`case '${route}':`), `${s.url} has no route`);
   }
 });
+
+test('the app version matches the service worker version', async () => {
+  const { APP_VERSION } = await import('../js/version.js');
+  assert.match(sw, new RegExp(`const VERSION = '${APP_VERSION}';`));
+});
+
+test('index.html preloads every module, and not the map stylesheet', () => {
+  const html = readFileSync(new URL('../index.html', import.meta.url), 'utf8');
+  for (const f of readdirSync(new URL('../js/', import.meta.url)).filter((x) => x.endsWith('.js'))) {
+    assert.ok(html.includes(`<link rel="modulepreload" href="js/${f}">`), `index.html should modulepreload js/${f}`);
+  }
+  assert.ok(!html.includes('leaflet.css'), 'leaflet.css loads with the map, not at startup');
+});

@@ -10,6 +10,10 @@ export const TERMS = {
     title: 'Station pressure',
     text: 'The real air pressure where you are standing. Forecasts and phone weather apps show sea-level pressure (about 29.9 inHg / 1013 hPa) instead; at 5,000 ft the station pressure is nearer 24.9 inHg. Get weather here and a Kestrel both give station pressure. Using the sea-level number makes the app think the air is thicker than it is, so long shots land high.',
   },
+  ammoTemp: {
+    title: 'Ammo temperature',
+    text: "Powder burns faster when it is warm, so muzzle velocity follows the temperature of the cartridges, not the air. Rounds left in the sun, on a hot mat or in a warm pocket can be 20–40 °F warmer than the air. Leave this blank to use the air temperature. It only matters for a load with a powder temperature sensitivity (fps per degree) set, and it clears itself after 12 hours so yesterday's number isn't used by mistake.",
+  },
   densityAltitude: {
     title: 'Density altitude',
     text: 'Temperature, pressure and humidity rolled into one number: the altitude that has air this thin on a standard day. Thinner air (higher density altitude) means less drag and less drop. Hot days and high ground both raise it.',

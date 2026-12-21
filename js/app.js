@@ -7,6 +7,7 @@ import { getPosition, fetchConditions, relativeWindDeg, degToClock } from './wea
 import { readHeading, readTilt } from './compass.js';
 import { tableToPng } from './cardimage.js';
 import { specSearchUrl } from './scopes.js';
+import { viewFieldTest, fieldMark, fieldNote, copyFieldReport } from './ui-fieldtest.js';
 import { radTo, toRad, rangeToM, mToRange } from './units.js';
 import {
   S,
@@ -14,6 +15,7 @@ import {
   activeShift,
   app,
   computeAt,
+  computeShot,
   dialElev,
   dirLabel,
   ensureSelection,
@@ -167,6 +169,10 @@ function route() {
     case 'settings':
       html = viewSettings();
       break;
+    case 'fieldtest':
+      html = viewFieldTest();
+      tab = 'settings';
+      break;
     case 'help':
       html = viewHelp();
       tab = 'settings';
@@ -270,6 +276,10 @@ app.addEventListener('input', (e) => {
     updateChronoDraft(el.value);
     return;
   }
+  if (el.dataset.fieldNote) {
+    fieldNote(el.dataset.fieldNote, el.value);
+    return;
+  }
   if (el.hasAttribute('data-scope-search')) {
     document.getElementById('scope-results').innerHTML = scopeResultsHtml(el.value);
     return;
@@ -329,6 +339,10 @@ app.addEventListener('input', (e) => {
     case 'cond.temp':
       c.tempF = Number.isFinite(n) ? readTemp(n) : '';
       c.source = 'manual';
+      break;
+    case 'cond.ammoTemp':
+      c.ammoTempF = Number.isFinite(n) ? readTemp(n) : '';
+      c.ammoTempAt = Number.isFinite(n) ? new Date().toISOString() : '';
       break;
     case 'cond.pressure':
       c.pressureInHg = Number.isFinite(n) ? readPress(n) : '';
@@ -441,6 +455,12 @@ app.addEventListener('change', async (e) => {
     state.targetStage = el.value;
     persist();
     rerender();
+    return;
+  }
+  if (el.dataset.action === 'cold-apply') {
+    const g = store.findGun(state, el.dataset.gun);
+    if (g) g.coldBoreApply = el.checked;
+    persist();
     return;
   }
   if (el.dataset.action === 'hold-elev') {
@@ -796,6 +816,19 @@ app.addEventListener('click', async (e) => {
       document.getElementById('lib-results').innerHTML = libResultsHtml(input.value);
       break;
     }
+    case 'field-mark':
+      fieldMark(btn.dataset.key, btn.dataset.status);
+      rerender();
+      break;
+    case 'field-report':
+      await copyFieldReport();
+      break;
+    case 'field-reset':
+      if (!confirm('Clear all the field-test marks?')) break;
+      state.fieldTest = {};
+      persist();
+      rerender();
+      break;
     case 'scope-pick': {
       const entry = ui.scopeResults[Number(btn.dataset.idx)];
       if (entry) fillScopeForm(entry);
@@ -1038,8 +1071,11 @@ app.addEventListener('click', async (e) => {
       const rangeM = num(sh.rangeM);
       if (!gun || !load || !(rangeM > 0)) return toast('Enter a range first.', true);
       let elev = '';
+      let cb = null;
       try {
-        const row = computeAt([rangeM], gun, load).rows[0];
+        const res = computeShot([rangeM], gun, load);
+        const row = res.rows[0];
+        cb = res.coldBore || null;
         if (row) elev = Number(dialElev(gun, row.elevRad).toFixed(2));
       } catch {
         /* still record the hit or miss */
@@ -1053,10 +1089,43 @@ app.addEventListener('click', async (e) => {
         hit: btn.dataset.hit === '1',
         elev,
         units: gun.optic.turretUnits,
+        ...(cb ? { coldUpRad: cb.upRad, coldRightRad: cb.rightRad } : {}),
       });
       persist();
       toast(`${shot.hit ? 'Hit' : 'Miss'} recorded${shot.cold ? ' (cold bore)' : ''}.`);
       document.getElementById('shotlog').innerHTML = shotLogHtml();
+      break;
+    }
+    case 'cold-offset': {
+      const { gun } = selected();
+      const shot = (gun?.shots || []).find((x) => x.id === btn.dataset.shot);
+      if (!shot) break;
+      const box = btn.closest('.cold-offset');
+      const units = box.querySelector('[data-cold="units"]').value;
+      const sign = (k, pos) => (box.querySelector(`[data-cold="${k}dir"]`).value === pos ? 1 : -1);
+      const up = num(box.querySelector('[data-cold="up"]').value);
+      const right = num(box.querySelector('[data-cold="right"]').value);
+      if (!Number.isFinite(up) && !Number.isFinite(right)) return toast('Enter how far it landed from your aim (0 if centered).', true);
+      shot.offUpRad = toRad(units, (Number.isFinite(up) ? up : 0) * sign('up', 'high'));
+      shot.offRightRad = toRad(units, (Number.isFinite(right) ? right : 0) * sign('right', 'right'));
+      persist();
+      const off = store.coldBoreOffset(gun);
+      toast(
+        off.n >= store.COLD_BORE_MIN
+          ? `Saved. Average of ${off.n} cold-bore shots will be applied to your first shot each day.`
+          : `Saved. After ${store.COLD_BORE_MIN - off.n} more cold-bore shot${store.COLD_BORE_MIN - off.n === 1 ? '' : 's'} the app applies the average.`,
+      );
+      document.getElementById('shotlog').innerHTML = shotLogHtml();
+      break;
+    }
+    case 'cold-clear': {
+      const g = store.findGun(state, btn.dataset.gun);
+      const x = (g?.shots || []).find((s) => s.id === btn.dataset.shot);
+      if (!x) break;
+      delete x.offUpRad;
+      delete x.offRightRad;
+      persist();
+      rerender();
       break;
     }
     case 'shot-undo': {

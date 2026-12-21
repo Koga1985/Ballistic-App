@@ -44,9 +44,19 @@ export function viewMap() {
     </div>`;
 }
 
+/** Add a stylesheet once (the map's, only when the map opens). */
+function loadStyle(href) {
+  if (document.querySelector(`link[href="${href}"]`)) return;
+  const l = document.createElement('link');
+  l.rel = 'stylesheet';
+  l.href = href;
+  document.head.appendChild(l);
+}
+
 export async function initMap() {
   const el = document.getElementById('map');
   try {
+    loadStyle('vendor/leaflet/leaflet.css');
     await loadScript('vendor/leaflet/leaflet.js');
   } catch {
     el.innerHTML = '<p class="bad">The map needs signal the first time it opens.</p>';

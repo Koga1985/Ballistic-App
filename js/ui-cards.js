@@ -10,6 +10,8 @@ import {
   bracketSpeedsMph,
   computeAt,
   dialElev,
+  cardElev,
+  travelSplit,
   dirLabel,
   ensureSelection,
   envFromConditions,
@@ -148,8 +150,8 @@ export function cardTable() {
       const cls = `${r.mach < 0.9 ? 'sub' : r.mach < 1.2 ? 'trans' : ''}${beyond ? ' beyond' : ''}`;
       return `<tr class="${cls}">
         <td>${fmt(mToRange(r.rangeM, ru()), 0)}</td>
-        <td><b>${fmt(e, d)}</b></td>
-        <td>${Math.round(e / click)}</td>
+        <td><b>${cardElev(gun, r.elevRad, d)}</b></td>
+        <td>${Math.round((travelSplit(gun, r.elevRad)?.dial ?? e) / click)}</td>
         <td>${windMph ? `${dirLabel(r.windRad, 'R', 'L')} ${fmt(Math.abs(w), rd)}` : '–'}</td>
         ${(fv[i] || []).map((b) => `<td>${fmt(radTo(rtu, b.rad), rd)}</td>`).join('')}
         <td>${fmt(r.velocityFps, 0)}</td>
@@ -164,7 +166,7 @@ export function cardTable() {
       .map((m) => `<th>${windLabel(m)} ${S().windUnit}</th>`)
       .join('')}<th>fps</th><th>ft-lb</th><th>TOF</th><th>DOPE</th></tr></thead>
     <tbody>${body}</tbody></table></div>
-    <p class="hint">Wind columns: ${rtu} hold for a full-value (3 or 9 o'clock) wind at each speed, without spin drift; "Wind now" uses the Shoot tab's wind and includes spin drift. Shaded rows: transonic (orange) and subsonic (red). DOPE column: your saved elevation at that range.</p>`;
+    <p class="hint">Wind columns: ${rtu} hold for a full-value (3 or 9 o'clock) wind at each speed, without spin drift; "Wind now" uses the Shoot tab's wind and includes spin drift. Shaded rows: transonic (orange) and subsonic (red).${num(o.maxElevation) > 0 ? ` "45.0+2.3" means dial ${tu} to the top of the turret (${o.maxElevation}), then hold the rest (${rtu}) in the reticle.` : ''} DOPE column: your saved elevation at that range.</p>`;
 }
 
 // ---------- small DOPE cards ----------
@@ -255,7 +257,7 @@ export function miniCards() {
       head = [ru(), ...DA_COLUMNS.map((a) => (a ? `${a / 1000}k` : 'DA 0')), ...speeds.map((x) => `W${windLabel(x)}`)];
       rows = ranges.map((r, i) => [
         fmt(r, 0),
-        ...cols.map((c) => (c[i] ? fmt(dialElev(gun, c[i].elevRad), d) : '–')),
+        ...cols.map((c) => (c[i] ? cardElev(gun, c[i].elevRad, d) : '–')),
         ...(wind[i] || []).slice(0, speeds.length).map((b) => fmt(radTo(rtu, b.rad), rd)),
       ]);
       sub = `elev ${tu} by DA · wind ${rtu} full value, ${S().windUnit}`;
@@ -265,7 +267,7 @@ export function miniCards() {
       head = [ru(), `Elev`, ...speeds.map((x) => `W${windLabel(x)}`)];
       rows = ranges.map((r, i) => [
         fmt(r, 0),
-        res.rows[i] ? fmt(dialElev(gun, res.rows[i].elevRad), d) : '–',
+        res.rows[i] ? cardElev(gun, res.rows[i].elevRad, d) : '–',
         ...(wind[i] || []).map((b) => fmt(radTo(rtu, b.rad), rd)),
       ]);
       const a = airProperties(env);
@@ -589,7 +591,7 @@ export function stageCards() {
         t.name,
         fmt(mToRange(t.rangeM, ru()), 0),
         num(t.lookAngleDeg) ? `${num(t.lookAngleDeg) > 0 ? '+' : ''}${fmt(num(t.lookAngleDeg), 0)}°` : '',
-        fmt(dialElev(gun, r.elevRad), d),
+        cardElev(gun, r.elevRad, d),
         windNow || state.shot.windZonesOn ? `${dirLabel(r.windRad, 'R', 'L')}${fmt(Math.abs(w), rd)}` : '0',
         ...(extra ? [fmt(radTo(rtu, r.windPerMphRad * extra), rd)] : []),
       ];

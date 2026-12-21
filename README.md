@@ -45,8 +45,19 @@ screen like an app, works offline, and keeps everything on the phone.
   your own readings (Kestrel, the phone's barometer).
 - **Firing solution:** elevation and windage in your turret units and in
   clicks, reticle holds, wind per 1 mph, velocity, energy, time of flight,
-  density altitude, and warnings for transonic range, marginal stability
-  and running out of scope travel.
+  density altitude, and warnings for transonic range and marginal
+  stability.
+- **Past the turret:** when a shot needs more elevation than the scope's
+  travel (set it on the rifle), the Shoot tab, Talk and the range cards say
+  *dial to the top, then hold the rest*: "6.0+2.3" on a card means dial 6.0
+  and hold 2.3 more in the reticle.
+- **Cold-bore correction:** after a cold-bore shot, enter where it landed.
+  Once two are recorded, the app shifts the first shot of each day by their
+  average (last 10 at most). Hit rates → Cold-bore record turns it off.
+- **Ammo temperature:** enter it under Conditions when the rounds are warmer
+  or colder than the air (left in the sun, in a pocket). The muzzle velocity
+  follows it for loads with a powder temperature sensitivity; it clears
+  itself after 12 hours.
 - **Bullet library (offline):** search ("6.5 147", "308 175 gold medal")
   and tap to fill in the bullet, weight, diameter and BC, plus the box
   velocity for factory ammo. One-tap shortcuts for .308, 5.56, .223,
@@ -186,6 +197,10 @@ picture.
 
 Deleting anything shows **Undo** for a few seconds instead of asking first.
 
+**Settings → Field test** is a checklist of the features only your phone
+can prove (compass, level, Talk, sharing, offline, printing...). Mark each
+one, and **Copy report** gives a text with anything that failed.
+
 1. **Shoot** tab: pick the rifle and load, tap **Get weather here**.
 2. Enter the range, wind speed and the clock direction the wind comes
    from (or set the shot direction and tap *Use it* to take the weather
@@ -244,8 +259,15 @@ Plain HTML, CSS and JavaScript modules: no build step, no dependencies.
 
 ```bash
 npm test          # solver, storage, library, feature and offline-list tests (Node 22+)
+npm run e2e       # browser tests: clicks through the app in a phone-sized Chromium
 npm start         # serves the app at http://localhost:8080
 ```
+
+`npm run e2e` needs Playwright (`npm install --no-save playwright@1 &&
+npx playwright install chromium`). Each `tests/e2e/NN-*.cjs` script drives
+one area; `npm run e2e -- 15` runs the ones whose name contains "15".
+Screenshots go to the system temp folder (`ballistic-e2e`). GitHub runs
+both suites on every push.
 
 The solver (`js/solver.js`) is a point-mass model integrated with RK4 over
 the standard G1/G7 drag tables. Its drop, velocity, wind drift and spin
@@ -258,7 +280,8 @@ The screens are split by area: `js/app.js` (routing and events),
 `ui-cards.js`, `ui-rifles.js`, `ui-map.js` and `ui-settings.js`.
 
 When you change any file the service worker caches, bump `VERSION` in
-`sw.js` so installed copies pick up the update. `tests/offline.test.js`
+`sw.js` and `APP_VERSION` in `js/version.js` so installed copies pick up the
+update. `index.html` preloads every module so they download together. `tests/offline.test.js`
 fails if a JavaScript file is missing from its list.
 
 ## Third-party code

@@ -3,7 +3,7 @@
 import * as store from './store.js';
 import { solve, zonesForRange, applyZeroShift } from './solver.js';
 import { searchLibrary, loadFieldsFrom } from './bullets.js';
-import { radTo, fToC, cToF, hPaToInHg, inHgToHPa } from './units.js';
+import { radTo, toRad, fToC, cToF, hPaToInHg, inHgToHPa } from './units.js';
 import { conditionsSource, fmtIn } from './ui-shoot.js';
 import { field } from './ui-rifles.js';
 import { rerender } from './app.js';
@@ -154,9 +154,17 @@ export function ensureSelection() {
   state.selection = { gunId: null, loadId: null };
 }
 
+/** Ammo temperature entered within the last 12 hours, else NaN (use the air's). */
+export function ammoTempF(c = state.conditions) {
+  const t = num(c.ammoTempF);
+  const at = Date.parse(c.ammoTempAt || '');
+  return Number.isFinite(t) && Number.isFinite(at) && Date.now() - at < 12 * 3600e3 ? t : NaN;
+}
+
 export function envFromConditions(c = state.conditions) {
   return {
     tempF: num(c.tempF),
+    ammoTempF: c === state.conditions ? ammoTempF(c) : NaN,
     pressureInHg: num(c.pressureInHg),
     humidity: Number.isFinite(num(c.humidity)) ? num(c.humidity) : 0,
     latitude: num(c.latitude),
@@ -274,6 +282,24 @@ export function computeAt(rangesM, gun, load, shot = state.shot, env = envFromCo
 }
 
 /**
+ * The solution for the shot about to be fired: computeAt plus the cold-bore
+ * correction when this is the rifle's first shot of the day and its cold-bore
+ * shift is known (impact high → dial less). Range cards don't use it.
+ */
+export function computeShot(rangesM, gun, load, shot = state.shot) {
+  const res = computeAt(rangesM, gun, load, shot);
+  const cb = store.coldBoreNow(gun);
+  if (!cb) return res;
+  const rows = res.rows.map((r) => ({
+    ...r,
+    elevRad: r.elevRad - cb.upRad,
+    windRad: r.windRad - cb.rightRad,
+    windBrackets: (r.windBrackets || []).map((w) => ({ ...w, windRad: w.windRad - cb.rightRad })),
+  }));
+  return { ...res, rows, coldBore: cb };
+}
+
+/**
  * Turret tracking: the fraction of the dialed amount the scope really moves
  * (from a tall-target test; 1 when untested). Dial values are divided by it.
  */
@@ -284,6 +310,29 @@ export function trackingOf(gun) {
 
 /** Elevation to dial, in turret units, for a true angle. */
 export const dialElev = (gun, rad) => radTo(gun.optic.turretUnits, rad) / trackingOf(gun);
+
+/**
+ * When a shot needs more elevation than the turret has: dial the top of the
+ * turret and hold the rest in the reticle. Returns null when it fits (or the
+ * travel is not set), else { dial, hold, tu, rtu } with dial in turret units
+ * and hold in reticle units (a true angle: tracking only affects the dial).
+ */
+export function travelSplit(gun, rad) {
+  const o = gun?.optic || {};
+  const max = num(o.maxElevation);
+  const e = dialElev(gun, rad);
+  if (!(max > 0) || !(e > max + 1e-9)) return null;
+  const tu = o.turretUnits;
+  const rtu = o.reticleUnits || tu;
+  const restRad = toRad(tu, (e - max) * trackingOf(gun));
+  return { dial: max, hold: radTo(rtu, restRad), tu, rtu };
+}
+
+/** Elevation for a card cell: "12.3", or "45.0+2.3" (dial the top, then hold the rest). */
+export function cardElev(gun, rad, d) {
+  const sp = travelSplit(gun, rad);
+  return sp ? `${fmt(sp.dial, d)}+${fmt(sp.hold, sp.rtu === 'MIL' ? 1 : 2)}` : fmt(dialElev(gun, rad), d);
+}
 
 /** The point-of-impact setup in use on this rifle (suppressor etc.), or null. */
 export function activeShift(gun) {

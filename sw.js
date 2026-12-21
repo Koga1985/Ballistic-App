@@ -2,7 +2,7 @@
 // Map tiles you have looked at are kept too (up to MAX_TILES). Weather and
 // terrain-height requests always go to the network.
 // Bump VERSION whenever a file below changes, so phones pick up the update.
-const VERSION = 'v10';
+const VERSION = 'v11';
 const CACHE = `ballistic-app-${VERSION}`;
 const FILES = [
   './',
@@ -31,6 +31,8 @@ const FILES = [
   './js/help.js',
   './js/cardimage.js',
   './js/scopes.js',
+  './js/version.js',
+  './js/ui-fieldtest.js',
   './js/ui-core.js',
   './js/ui-shoot.js',
   './js/ui-cards.js',

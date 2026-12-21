@@ -157,12 +157,16 @@ const say = (n, d) => {
  * The words to speak for a solution: range first (so a mishearing is
  * caught), then elevation with clicks, then wind.
  */
-export function spokenSolution({ range, rangeUnit, units, elev, elevClicks, wind, windClicks, windMph, windClock, holdOnly }) {
+export function spokenSolution({ range, rangeUnit, units, elev, elevClicks, wind, windClicks, windMph, windClock, holdOnly, overHold, overUnits }) {
   const d = 1;
   const unitWord = units === 'MIL' ? (Math.abs(elev) === 1 ? 'mil' : 'mils') : 'M O A';
   const parts = [`${Math.round(range)} ${rangeUnit === 'm' ? 'meters' : 'yards'}`];
   if (windMph !== undefined) parts.push(windMph ? `Wind ${say(windMph, 0)} from ${windClock} o'clock` : 'no wind');
-  parts.push(`${elev >= 0 ? 'Up' : 'Down'} ${say(elev, d)} ${unitWord}${holdOnly ? '' : `, ${elevClicks} clicks`}`);
+  if (overHold > 0)
+    parts.push(
+      `Up ${say(elev, d)} ${unitWord}, top of the turret. Then hold over ${say(overHold, d)} more ${(overUnits || units) === 'MIL' ? 'mils' : 'M O A'}`,
+    );
+  else parts.push(`${elev >= 0 ? 'Up' : 'Down'} ${say(elev, d)} ${unitWord}${holdOnly ? '' : `, ${elevClicks} clicks`}`);
   if (Math.abs(wind) >= 0.05)
     parts.push(`Hold ${wind > 0 ? 'right' : 'left'} ${say(wind, d)} ${units === 'MIL' ? 'mils' : 'M O A'}${holdOnly ? '' : `, ${windClicks} clicks`}`);
   else parts.push('No wind hold');

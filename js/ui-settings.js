@@ -50,6 +50,7 @@ export function viewSettings() {
     `<select data-setting="${name}">${options.map(([v, t]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   return `
     <div class="card row space"><div><b>Help</b><div class="muted small">What the terms mean, and how to true your rifle.</div></div><a class="btn small" href="#help">Open</a></div>
+    <div class="card row space"><div><b>Field test</b><div class="muted small">A checklist for trying the sensor, speech, sharing and offline features on your phone.</div></div><a class="btn small" href="#fieldtest">Open</a></div>
     <div class="card">
       <h2>Units</h2>
       <div class="grid">

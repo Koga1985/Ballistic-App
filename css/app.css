@@ -1186,9 +1186,25 @@ details.card > summary h2 {
   padding: 0;
   margin: 0 0 8px;
 }
-#toast.undo { pointer-events: auto; display: flex; align-items: center; gap: 12px; }
-.toast-undo { background: none; border: none; color: var(--accent); font-weight: 800; font-size: 1rem; padding: 6px 4px; text-transform: uppercase; }
-body.night .toast-undo { color: var(--bg); text-decoration: underline; }
+#toast.undo {
+  pointer-events: auto;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+.toast-undo {
+  background: none;
+  border: none;
+  color: var(--accent);
+  font-weight: 800;
+  font-size: 1rem;
+  padding: 6px 4px;
+  text-transform: uppercase;
+}
+body.night .toast-undo {
+  color: var(--bg);
+  text-decoration: underline;
+}
 
 /* ---------- round 9: rifle pages, setup, folding cards ---------- */
 .rifle-row {
@@ -1404,4 +1420,40 @@ dialog a {
 .inline > input {
   flex: 1;
   min-width: 0;
+}
+.ft-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.ft-item {
+  border-top: 1px solid var(--line);
+  padding: 12px 0;
+}
+.ft-item:first-child {
+  border-top: 0;
+}
+.ft-item.pass > .row b {
+  color: var(--accent);
+}
+.ft-item.fail > .row b {
+  color: var(--bad);
+}
+.ft-item p {
+  margin: 4px 0 8px;
+}
+.btn.danger.on {
+  background: var(--bad);
+  color: #000;
+}
+.over-hold {
+  margin: 6px 0;
+  padding: 6px 10px;
+  border-left: 4px solid var(--warn, #e0a000);
+  background: rgba(224, 160, 0, 0.12);
+}
+.cold-offset {
+  border-top: 1px solid var(--line);
+  margin-top: 8px;
+  padding-top: 8px;
 }

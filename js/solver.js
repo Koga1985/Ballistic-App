@@ -212,7 +212,9 @@ export function solve(gun, load, env, shot, rangesM) {
   const boreAngle = solveBoreAngle({ mv: zeroMv, bc, bcBands, dragModel, sightHeight, zeroRange, air: zeroAir });
 
   const air = airProperties(env);
-  const mvFps = muzzleVelocityFps(load, env.tempF);
+  // Powder temperature: the ammo's own temperature when given (rounds in the
+  // sun or a warm pocket), else the air's.
+  const mvFps = muzzleVelocityFps(load, Number.isFinite(env.ammoTempF) ? env.ammoTempF : env.tempF);
   const mv = mvFps * FT;
   const look = ((Number(shot.lookAngleDeg) || 0) * Math.PI) / 180;
   const wind = windVector(Number(shot.windMph), Number(shot.windFromDeg));

@@ -2,6 +2,7 @@
 // solution, hit probability, spotting corrections, shot log, saved targets.
 import * as store from './store.js';
 import { leadRad } from './hunting.js';
+import { muzzleVelocityFps } from './solver.js';
 import { reticleSvg } from './reticle.js';
 import { airProperties } from './atmosphere.js';
 import { sunTimes, legalLight } from './sun.js';
@@ -13,9 +14,13 @@ import {
   S,
   computeAt,
   dialElev,
+  computeShot,
+  travelSplit,
+  cardElev,
   dirLabel,
   ensureSelection,
   envFromConditions,
+  ammoTempF,
   esc,
   fmt,
   fmtSigned,
@@ -55,7 +60,7 @@ export function dialNow() {
   if (!(rangeM > 0)) return { error: 'Enter a range.' };
   let res;
   try {
-    res = computeAt([rangeM], gun, load);
+    res = computeShot([rangeM], gun, load);
   } catch (e) {
     return { error: e.message };
   }
@@ -65,10 +70,12 @@ export function dialNow() {
   const tu = o.turretUnits;
   const rtu = o.reticleUnits || tu;
   const click = num(o.clickValue) || (tu === 'MIL' ? 0.1 : 0.25);
-  const elev = dialElev(gun, row.elevRad);
+  const split = travelSplit(gun, row.elevRad);
+  const elev = split ? split.dial : dialElev(gun, row.elevRad);
   const tMph = (num(state.shot.targetMph) || 0) * (state.shot.targetDir === 'L' ? -1 : 1);
   const lead = leadRad(tMph, row.time, rangeM);
   return {
+    split,
     gun,
     load,
     res,
@@ -132,18 +139,18 @@ function viewQuick() {
 function quickSolHtml() {
   const s = dialNow();
   if (s.error) return `<p class="bad">${esc(s.error)}</p>`;
-  const { row, res, tu, rtu, elev, elevClicks, windHold, windClicks, d, rd, lead, gun, load } = s;
+  const { row, res, tu, rtu, elev, elevClicks, windHold, windClicks, d, rd, lead, gun, load, split } = s;
   const warn = [];
   if (row.mach < 1.2) warn.push(row.mach < 0.9 ? 'Subsonic' : 'Transonic');
-  const maxElev = num(gun.optic.maxElevation);
-  if (Number.isFinite(maxElev) && elev > maxElev) warn.push(`Past scope travel (${maxElev} ${tu})`);
   if (num(load.minVelocity) > 0 && row.velocityFps < num(load.minVelocity)) warn.push('Below minimum velocity');
   if (res.shift) warn.push(res.shift.name);
+  if (res.coldBore) warn.push('Cold-bore correction in');
   if (lead) warn.push('Hold includes lead');
   return `<div class="quick-sol">
-      <div><small>Dial</small><b>${row.elevRad >= 0 ? 'U' : 'D'} ${fmt(Math.abs(elev), d)}</b><span>${tu} · ${elevClicks} clicks</span></div>
+      <div><small>Dial</small><b>${row.elevRad >= 0 ? 'U' : 'D'} ${fmt(Math.abs(elev), d)}</b><span>${split ? `${tu} · top of turret` : `${tu} · ${elevClicks} clicks`}</span></div>
       <div><small>Wind</small><b>${Math.abs(windHold) < 0.05 ? '0' : `${dirLabel(row.windRad + lead, 'R', 'L')} ${fmt(Math.abs(windHold), rd)}`}</b><span>${rtu} hold${lead ? '' : ` · or ${windClicks} clicks`}</span></div>
     </div>
+    ${split ? `<div class="over-hold">Then <b>hold over ${fmt(split.hold, rd)} ${rtu}</b> more in the reticle</div>` : ''}
     ${bracketsLine(row, rtu, rd)}
     <div class="quick-facts small muted">${fmt(row.velocityFps, 0)} fps · ${fmt(row.time, 2)} s · DA ${fmt(res.air.densityAltitudeFt, 0)} ft</div>
     ${warn.length ? `<div class="warn">${esc(warn.join(' · '))}</div>` : ''}`;
@@ -183,6 +190,8 @@ export function speakSolution(includeWind) {
       windMph: includeWind && !sh.windZonesOn ? showWind(num(sh.windMph) || 0) : undefined,
       windClock: degToClock(num(sh.windFromDeg) || 0),
       holdOnly: !!s.lead,
+      overHold: s.split ? s.split.hold : 0,
+      overUnits: s.split ? s.split.rtu : s.tu,
     }),
   );
 }
@@ -280,7 +289,7 @@ function solutionHtml() {
   if (!(rangeM > 0)) return '<p class="muted">Enter a range.</p>';
   let res;
   try {
-    res = computeAt([rangeM], gun, load);
+    res = computeShot([rangeM], gun, load);
   } catch (e) {
     return `<p class="bad">${esc(e.message)}</p>`;
   }
@@ -290,7 +299,8 @@ function solutionHtml() {
   const tu = o.turretUnits;
   const rtu = o.reticleUnits || tu;
   const click = num(o.clickValue) || (tu === 'MIL' ? 0.1 : 0.25);
-  const elev = dialElev(gun, row.elevRad);
+  const split = travelSplit(gun, row.elevRad);
+  const elev = split ? split.dial : dialElev(gun, row.elevRad);
   const wind = radTo(tu, row.windRad);
   const elevClicks = Math.round(Math.abs(elev) / click);
   const windClicks = Math.round(Math.abs(wind) / click);
@@ -300,15 +310,16 @@ function solutionHtml() {
   const d = tu === 'MIL' ? 1 : 2;
   const rd = rtu === 'MIL' ? 1 : 2;
   const dope = store.dopeNear(load, rangeM, rangeToM(5, ru()), gun);
-  const maxElev = num(o.maxElevation);
 
   const warn = [];
   if (row.mach < 1.2 && row.mach >= 0.9) warn.push('Transonic: bullet is near the speed of sound here, so expect more spread and less accurate predictions.');
   if (row.mach < 0.9) warn.push('Subsonic at this range.');
   if (res.stability !== null && res.stability < 1.4)
     warn.push(`Stability factor ${fmt(res.stability, 2)} is marginal (under 1.4). Check bullet length and twist.`);
-  if (Number.isFinite(maxElev) && elev > maxElev)
-    warn.push(`Needs ${fmt(elev, d)} ${tu}, past your scope's ${maxElev} ${tu} of travel. Hold over for the rest.`);
+  if (split)
+    warn.push(
+      `Needs ${fmt(dialElev(gun, row.elevRad), d)} ${tu}, past your scope's ${fmt(split.dial, d)} ${tu} of travel: dial to the top, then hold over ${fmt(split.hold, rd)} ${rtu}.${o.focalPlane === 'SFP' ? ' Second focal plane: hold at the calibrated power.' : ''}`,
+    );
   if (o.focalPlane === 'SFP') {
     const mag = num(o.calibratedMag);
     warn.push(`Second focal plane: reticle holds are true only at ${Number.isFinite(mag) ? mag + '×' : 'the calibrated power'}.`);
@@ -325,6 +336,12 @@ function solutionHtml() {
     );
   }
   if (trackingOf(gun) !== 1) warn.push(`Elevation dial corrected for your turret's ${fmt(trackingOf(gun) * 100, 1)}% tracking.`);
+  if (res.coldBore) {
+    const r2 = (v) => fmt(Math.abs(radTo(rtu, v)), rd + 1);
+    warn.unshift(
+      `Cold-bore correction applied (first shot today): your cold-bore shots land ${r2(res.coldBore.upRad)} ${rtu} ${res.coldBore.upRad >= 0 ? 'high' : 'low'} and ${r2(res.coldBore.rightRad)} ${rtu} ${res.coldBore.rightRad >= 0 ? 'right' : 'left'} on average (${res.coldBore.n} shots). Turn it off on the Hit rates page.`,
+    );
+  }
   if (res.shift)
     warn.push(`Setup "${res.shift.name}" applied (${fmtSigned(res.shift.upIn)} up, ${fmtSigned(res.shift.rightIn)} right at 100 ${metric() ? 'm' : 'yd'}).`);
 
@@ -338,10 +355,10 @@ function solutionHtml() {
         Wind + lead: <b>${dirLabel(row.windRad + lead, 'R', 'L')} ${fmt(Math.abs(totalWind), rd)} ${rtu}</b> — hold it, don't dial it.</div>`
     : '';
   const reticle = `<div class="reticle-box">
-      ${reticleSvg({ units: rtu, elev: holdElev ? elevHold : 0, wind: totalWind })}
+      ${reticleSvg({ units: rtu, elev: holdElev ? elevHold : split ? split.hold : 0, wind: totalWind })}
       <div class="reticle-side">
         <div class="lbl">Put the target on the circle</div>
-        <p class="small muted">${holdElev ? 'Holding elevation and wind in the reticle.' : `Dial ${row.elevRad >= 0 ? 'U' : 'D'} ${fmt(Math.abs(elev), d)} ${tu}, then hold wind${lead ? ' and lead' : ''}.`}</p>
+        <p class="small muted">${holdElev ? 'Holding elevation and wind in the reticle.' : split ? `Dial U ${fmt(elev, d)} ${tu} (top of the turret), then hold ${fmt(split.hold, rd)} ${rtu} over, plus wind${lead ? ' and lead' : ''}.` : `Dial ${row.elevRad >= 0 ? 'U' : 'D'} ${fmt(Math.abs(elev), d)} ${tu}, then hold wind${lead ? ' and lead' : ''}.`}</p>
         <label class="check small"><input type="checkbox" data-action="hold-elev" ${holdElev ? 'checked' : ''}> Hold elevation too (no dialing)</label>
       </div>
     </div>`;
@@ -352,7 +369,7 @@ function solutionHtml() {
       <div class="big">
         <div class="lbl">Elevation</div>
         <div class="val">${row.elevRad >= 0 ? 'U' : 'D'} ${fmt(Math.abs(elev), d)} <small>${tu}</small></div>
-        <div class="sub">${elevClicks} clicks ${row.elevRad >= 0 ? 'up' : 'down'}${rtu !== tu ? ` · hold ${fmt(Math.abs(elevHold), rd)} ${rtu}` : ''}</div>
+        <div class="sub">${split ? `top of the turret (${elevClicks} clicks) · <b>then hold over ${fmt(split.hold, rd)} ${rtu}</b>` : `${elevClicks} clicks ${row.elevRad >= 0 ? 'up' : 'down'}${rtu !== tu ? ` · hold ${fmt(Math.abs(elevHold), rd)} ${rtu}` : ''}`}</div>
       </div>
       <div class="big">
         <div class="lbl">Wind</div>
@@ -459,7 +476,9 @@ export function viewShoot() {
         <label>Station pressure ${S().pressureUnit} ${tip('stationPressure')}<input inputmode="decimal" data-bind="cond.pressure" value="${esc(fmtIn(showPress(num(c.pressureInHg)), S().pressureUnit === 'hPa' ? 1 : 2))}"></label>
         <label>Humidity %<input inputmode="decimal" data-bind="cond.humidity" value="${esc(c.humidity ?? '')}"></label>
         <label>Latitude<input inputmode="decimal" data-bind="cond.latitude" value="${esc(fmtIn(num(c.latitude), 4))}"></label>
+        <label>Ammo temp ${tempLabel()} ${tip('ammoTemp')}<input inputmode="decimal" data-bind="cond.ammoTemp" placeholder="same as air" value="${esc(Number.isFinite(ammoTempF()) ? fmtIn(showTemp(ammoTempF()), 0) : '')}"></label>
       </div>
+      ${ammoTempHint(load)}
       <div class="hint" id="air">${air}</div>
       <div class="row">
         <button class="btn primary" data-action="weather">Get weather here</button>
@@ -655,6 +674,15 @@ function ago(iso) {
   return new Date(iso).toLocaleDateString();
 }
 
+function ammoTempHint(load) {
+  const at = ammoTempF();
+  if (!Number.isFinite(at)) return '';
+  if (!(num(load?.mvTempSensitivity) && Number.isFinite(num(load?.mvTempF))))
+    return '<p class="hint warn-text">This load has no powder temperature sensitivity set (Edit load → Muzzle velocity), so ammo temperature changes nothing yet.</p>';
+  const v = muzzleVelocityFps(load, at);
+  return `<p class="hint">Muzzle velocity at ${fmt(showTemp(at), 0)} ${tempLabel()} ammo: <b>${fmt(v, 0)} fps</b>. Clears itself after 12 hours.</p>`;
+}
+
 function conditionsSummary() {
   const c = state.conditions;
   const t = num(c.tempF);
@@ -663,6 +691,7 @@ function conditionsSummary() {
   if (Number.isFinite(t)) parts.push(`${fmt(showTemp(t), 0)} ${tempLabel()}`);
   if (Number.isFinite(p)) parts.push(`${fmt(showPress(p), S().pressureUnit === 'hPa' ? 0 : 2)} ${S().pressureUnit}`);
   if (Number.isFinite(num(c.humidity))) parts.push(`${fmt(num(c.humidity), 0)}% RH`);
+  if (Number.isFinite(ammoTempF())) parts.push(`ammo ${fmt(showTemp(ammoTempF()), 0)} ${tempLabel()}`);
   parts.push(c.fetchedAt ? ago(c.fetchedAt) : 'by hand');
   return parts.join(' · ');
 }
@@ -853,7 +882,27 @@ export function shotLogHtml() {
       todays.length
         ? `Today: ${todays.length} shot${todays.length === 1 ? '' : 's'}, ${hits} hit${hits === 1 ? '' : 's'}. <button class="btn small" data-action="shot-undo">Undo last</button>`
         : 'Records the range'
-    }${todays.length ? '' : `${t ? `, target ${esc(t.name)}` : ''} and hold with the result, for first-round hit rates by distance.`}</p>`;
+    }${todays.length ? '' : `${t ? `, target ${esc(t.name)}` : ''} and hold with the result, for first-round hit rates by distance.`}</p>
+    ${coldOffsetForm(gun, todays)}`;
+}
+
+/** After a cold-bore shot: where did it land? Feeds the cold-bore correction. */
+function coldOffsetForm(gun, todays) {
+  const c = todays.find((x) => x.cold);
+  if (!c || Number.isFinite(c.offUpRad)) return '';
+  const rtu = gun.optic.reticleUnits || gun.optic.turretUnits;
+  const sel = (k, a, b) => `<select data-cold="${k}" aria-label="${k === 'units' ? 'Units' : 'Direction'}"><option>${a}</option><option>${b}</option></select>`;
+  return `<div class="cold-offset">
+      <p class="small"><b>Where did the cold-bore shot land</b> compared with where you aimed? Measure it on the target or in the reticle (0 if centered). After ${store.COLD_BORE_MIN} cold-bore shots the app corrects your first shot each day.</p>
+      <div class="grid three">
+        <label>Up/down<input inputmode="decimal" data-cold="up" placeholder="0.2"></label>
+        <label>&nbsp;${sel('updir', 'high', 'low')}</label>
+        <label>Units${sel('units', rtu, rtu === 'MIL' ? 'MOA' : 'MIL')}</label>
+        <label>Left/right<input inputmode="decimal" data-cold="right" placeholder="0.1"></label>
+        <label>&nbsp;${sel('rightdir', 'right', 'left')}</label>
+        <label>&nbsp;<button class="btn primary" data-action="cold-offset" data-shot="${c.id}">Save</button></label>
+      </div>
+    </div>`;
 }
 
 export function viewShots(gunId) {
@@ -898,11 +947,11 @@ export function viewShots(gunId) {
     }
     ${
       st.cold.length
-        ? `<div class="card"><h2>Cold-bore record</h2><ul class="log-list">${st.cold
+        ? `<div class="card"><h2>Cold-bore record</h2>${coldSummary(gun)}<ul class="log-list">${st.cold
             .slice(0, 20)
             .map(
               (x) =>
-                `<li><div><b class="${x.hit ? 'hit-text' : 'warn-text'}">${x.hit ? 'Hit' : 'Miss'}</b> · ${fmt(mToRange(x.rangeM, ru()), 0)} ${ru()}${x.elev !== undefined && x.elev !== '' ? ` · dialed ${esc(x.elev)} ${esc(x.units || '')}` : ''}<div class="muted small">${esc(x.date)}${x.target ? ` · ${esc(x.target)}` : ''} · ${esc(loadName(x.loadId))}</div></div></li>`,
+                `<li><div><b class="${x.hit ? 'hit-text' : 'warn-text'}">${x.hit ? 'Hit' : 'Miss'}</b> · ${fmt(mToRange(x.rangeM, ru()), 0)} ${ru()}${x.elev !== undefined && x.elev !== '' ? ` · dialed ${esc(x.elev)} ${esc(x.units || '')}` : ''}<div class="muted small">${esc(x.date)}${x.target ? ` · ${esc(x.target)}` : ''} · ${esc(loadName(x.loadId))}${Number.isFinite(x.offUpRad) ? ` · landed ${offText(gun, x.offUpRad + (Number(x.coldUpRad) || 0), x.offRightRad + (Number(x.coldRightRad) || 0))}` : ''}</div></div>${Number.isFinite(x.offUpRad) ? `<button class="btn small" data-action="cold-clear" data-gun="${gun.id}" data-shot="${x.id}" aria-label="Remove where this shot landed">✕</button>` : ''}</li>`,
             )
             .join('')}</ul></div>`
         : ''
@@ -920,6 +969,21 @@ export function viewShots(gunId) {
             .join('')}</ul>`
         : '<p class="muted">None yet.</p>'
     }</div>`;
+}
+
+function offText(gun, upRad, rightRad) {
+  const rtu = gun.optic.reticleUnits || gun.optic.turretUnits;
+  const d = rtu === 'MIL' ? 2 : 1;
+  return `${fmt(Math.abs(radTo(rtu, upRad)), d)} ${upRad >= 0 ? 'high' : 'low'}, ${fmt(Math.abs(radTo(rtu, rightRad)), d)} ${rightRad >= 0 ? 'right' : 'left'} ${rtu}`;
+}
+
+function coldSummary(gun) {
+  const off = store.coldBoreOffset(gun);
+  if (!off)
+    return '<p class="hint">After a cold-bore shot, enter where it landed (under Hit / Miss on the Shoot tab). With 2 or more, the app corrects your first shot each day.</p>';
+  const ready = off.n >= store.COLD_BORE_MIN;
+  return `<p>Cold-bore shots land <b>${offText(gun, off.upRad, off.rightRad)}</b> on average (${off.n} shot${off.n === 1 ? '' : 's'}${off.n > 1 ? ', last 10 at most' : ''}).</p>
+    <label class="check"><input type="checkbox" data-action="cold-apply" data-gun="${gun.id}" ${gun.coldBoreApply !== false ? 'checked' : ''}> Correct the first shot of each day${ready ? '' : ` (starts after ${store.COLD_BORE_MIN} shots)`}</label>`;
 }
 
 function spotCard() {
@@ -1085,7 +1149,7 @@ function targetListHtml() {
         if (row) {
           const e = dialElev(gun, row.elevRad);
           const w = radTo(rtu, row.windRad);
-          hold = `<b>${row.elevRad >= 0 ? 'U' : 'D'} ${fmt(Math.abs(e), d)}</b> · ${dirLabel(row.windRad, 'R', 'L')} ${fmt(Math.abs(w), rd)}${row.mach < 1.2 ? ' <span class="warn-dot" title="Transonic or slower">•</span>' : ''}`;
+          hold = `<b>${row.elevRad >= 0 ? 'U' : 'D'} ${e > 0 ? cardElev(gun, row.elevRad, d) : fmt(Math.abs(e), d)}</b> · ${dirLabel(row.windRad, 'R', 'L')} ${fmt(Math.abs(w), rd)}${row.mach < 1.2 ? ' <span class="warn-dot" title="Transonic or slower">•</span>' : ''}`;
         }
       } catch {
         /* shown as a dash */

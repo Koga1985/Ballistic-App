@@ -11,7 +11,7 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   await page.waitForTimeout(200);
   const st = await page.evaluate(() => JSON.parse(localStorage.getItem('ballistic-app/v1')));
   const g = st.guns[0], l = g.loads[0];
-  const routes = ['shoot', 'quick', 'card', 'minicard', 'guns', `rifle/${g.id}`, `gun/${g.id}`, `load/${g.id}/${l.id}`, `dope/${g.id}/${l.id}`, `log/${g.id}`, `shots/${g.id}`, `ammo/${g.id}/${l.id}`, `chrono/${g.id}/${l.id}`, `dev/${g.id}`, `sharegun/${g.id}`, 'settings', 'help', 'setup', 'timer', 'stagecard'];
+  const routes = ['shoot', 'quick', 'card', 'minicard', 'guns', `rifle/${g.id}`, `gun/${g.id}`, `load/${g.id}/${l.id}`, `dope/${g.id}/${l.id}`, `log/${g.id}`, `shots/${g.id}`, `ammo/${g.id}/${l.id}`, `chrono/${g.id}/${l.id}`, `dev/${g.id}`, `sharegun/${g.id}`, 'settings', 'fieldtest', 'help', 'setup', 'timer', 'stagecard'];
   for (const r of routes) {
     await page.goto(BASE + '#' + r);
     await page.waitForTimeout(150);
