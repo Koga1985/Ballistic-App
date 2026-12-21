@@ -60,6 +60,7 @@ export function emptyState() {
     selection: { gunId: null, loadId: null },
     targets: [],
     targetStage: '',
+    timerRuns: [], // stage timer: { id, at, date, stage, gunId, par, total, shots: [{ targetId, target, rangeM, hit, t }] }
     map: { view: null, me: null, target: null, layer: 'topo', tapSets: 'target' }, // map ranging
     meta: { lastBackupAt: null, lastChangeAt: null },
     conditions: { tempF: 59, pressureInHg: 29.92, humidity: 50, source: 'manual' },
@@ -112,6 +113,7 @@ export function newLoad() {
     length: '',
     dragModel: 'G7',
     bc: '',
+    bcBands: [], // optional { bc, minFps } per speed band, fastest first
     muzzleVelocity: '',
     mvTempF: '',
     mvTempSensitivity: '',
@@ -164,6 +166,7 @@ export function normalize(data) {
     gun.loads = (Array.isArray(g.loads) ? g.loads : []).map((l) => {
       const load = { ...newLoad(), ...l };
       load.id = load.id || newId();
+      load.bcBands = (Array.isArray(l.bcBands) ? l.bcBands : []).filter((b) => Number(b?.bc) > 0);
       load.dope = (Array.isArray(l.dope) ? l.dope : []).map((d) => ({ ...d, id: d.id || newId() }));
       load.chrono = (Array.isArray(l.chrono) ? l.chrono : []).map((d) => ({ ...d, id: d.id || newId() }));
       const ammo = l.ammo && typeof l.ammo === 'object' ? l.ammo : {};
@@ -177,6 +180,7 @@ export function normalize(data) {
     });
     return gun;
   });
+  out.timerRuns = (Array.isArray(data.timerRuns) ? data.timerRuns : []).filter((r) => r && Array.isArray(r.shots));
   out.targets = (Array.isArray(data.targets) ? data.targets : [])
     .filter((t) => t && Number(t.rangeM) > 0)
     .map((t) => ({ stage: '', name: '', lookAngleDeg: 0, azimuthDeg: null, notes: '', ...t, id: t.id || newId() }));
@@ -438,6 +442,7 @@ export function mergeInto(current, incoming) {
   const added = { rifles: 0, loads: 0, dope: 0, log: 0, chrono: 0, targets: 0, shots: 0 };
   const out = structuredClone(current);
   added.targets = addMissing(out, 'targets', incoming.targets);
+  addMissing(out, 'timerRuns', incoming.timerRuns);
   for (const g of incoming.guns) {
     const mine = out.guns.find((x) => x.id === g.id);
     if (mine) {

@@ -1,5 +1,5 @@
 import * as store from './store.js';
-import { solve, zonesForRange, trueMuzzleVelocity, trueBallisticCoefficient, trackingPercent, applyZeroShift } from './solver.js';
+import { solve, zonesForRange, trueMuzzleVelocity, trueBallisticCoefficient, fitMvBc, trackingPercent, applyZeroShift } from './solver.js';
 import { pointBlank, ethicalRange, leadRad } from './hunting.js';
 import { reticleSvg } from './reticle.js';
 import { distanceBearing, slant, compassPoint, fetchElevations } from './geo.js';
@@ -10,6 +10,7 @@ import { airProperties, standardAt } from './atmosphere.js';
 import { sunTimes, legalLight } from './sun.js';
 import { parseKestrel } from './kestrel.js';
 import { errorBudget, hitProbability } from './wez.js';
+import { parseCommand, spokenSolution } from './voice.js';
 import { getPosition, fetchConditions, relativeWindDeg, degToClock } from './weather.js';
 import { readHeading, readTilt } from './compass.js';
 import { searchLibrary, loadFieldsFrom, bulletLabel, factoryLabel, barrelNote, CARTRIDGES } from './bullets.js';
@@ -114,6 +115,7 @@ function computeAt(rangesM, gun, load, shot = state.shot, env = envFromCondition
     windFromDeg: num(shot.windFromDeg) || 0,
     azimuthDeg: num(shot.azimuthDeg),
     spinDrift: shot.spinDrift !== false,
+    aeroJump: shot.aeroJump !== false,
     coriolis: !!shot.coriolis,
     windBracketsMph: shot.windBracketsMph || bracketSpeedsMph(),
   };
@@ -184,8 +186,232 @@ function dirLabel(rad, pos, neg) {
   return rad > 0 ? pos : neg;
 }
 
+// ---------- trigger view ----------
+
+/** Dial and hold for the shot set now, or { error }. */
+function dialNow() {
+  const { gun, load } = selected();
+  if (!gun || !load) return { error: 'Pick a rifle and load.' };
+  const rangeM = num(state.shot.rangeM);
+  if (!(rangeM > 0)) return { error: 'Enter a range.' };
+  let res;
+  try {
+    res = computeAt([rangeM], gun, load);
+  } catch (e) {
+    return { error: e.message };
+  }
+  const row = res.rows[0];
+  if (!row) return { error: 'The bullet does not reach that range.' };
+  const o = gun.optic;
+  const tu = o.turretUnits;
+  const rtu = o.reticleUnits || tu;
+  const click = num(o.clickValue) || (tu === 'MIL' ? 0.1 : 0.25);
+  const elev = dialElev(gun, row.elevRad);
+  const tMph = (num(state.shot.targetMph) || 0) * (state.shot.targetDir === 'L' ? -1 : 1);
+  const lead = leadRad(tMph, row.time, rangeM);
+  return {
+    gun,
+    load,
+    res,
+    row,
+    rangeM,
+    tu,
+    rtu,
+    elev,
+    elevClicks: Math.round(Math.abs(elev) / click),
+    windClicks: Math.round(Math.abs(radTo(tu, row.windRad)) / click),
+    windHold: radTo(rtu, row.windRad + lead),
+    lead,
+    d: tu === 'MIL' ? 1 : 2,
+    rd: rtu === 'MIL' ? 1 : 2,
+  };
+}
+
+function viewQuick() {
+  const { gun, load } = selected();
+  const sh = state.shot;
+  const clock = degToClock(num(sh.windFromDeg) || 0);
+  const tg = store.stageTargets(state, state.targetStage || '');
+  return `<div class="quick">
+    <div class="row space quick-bar">
+      <span class="small muted">${esc(store.gunLabel(gun))} · ${esc(store.loadLabel(load))}</span>
+      <button class="btn small" data-action="quick-view" data-on="0">Full view</button>
+    </div>
+    <div class="stepper big">
+      <button class="btn" data-action="range-step" data-step="-25">−25</button>
+      <input inputmode="decimal" data-bind="shot.range" aria-label="Range (${ru()})" value="${esc(fmtIn(mToRange(num(sh.rangeM), ru()), 0))}">
+      <button class="btn" data-action="range-step" data-step="25">+25</button>
+    </div>
+    <div class="quick-wind">
+      <label>Wind ${S().windUnit}<input inputmode="decimal" data-bind="shot.wind" value="${esc(fmtIn(showWind(num(sh.windMph) || 0), 1))}" ${sh.windZonesOn ? 'disabled' : ''}></label>
+      <label>From<select data-action="quick-clock" ${sh.windZonesOn ? 'disabled' : ''}>${[12, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11]
+        .map((h) => `<option value="${(h % 12) * 30}" ${h === clock ? 'selected' : ''}>${h} o'clock</option>`)
+        .join('')}</select></label>
+      <div class="row tight">${talkButtons()}</div>
+    </div>
+    ${sh.windZonesOn ? '<p class="hint">Wind by distance is on: change it in Full view.</p>' : ''}
+    <div id="quick-sol">${quickSolHtml()}</div>
+    ${
+      tg.length
+        ? `<div class="chips quick-targets">${tg
+            .map(
+              (t) =>
+                `<button class="btn small ${sh.targetId === t.id ? 'primary' : ''}" data-action="target-use" data-id="${t.id}">${esc(t.name)} · ${fmt(mToRange(t.rangeM, ru()), 0)}</button>`,
+            )
+            .join('')}</div>`
+        : ''
+    }
+    <div class="card" id="shotlog">${shotLogHtml()}</div>
+  </div>`;
+}
+
+function quickSolHtml() {
+  const s = dialNow();
+  if (s.error) return `<p class="bad">${esc(s.error)}</p>`;
+  const { row, res, tu, rtu, elev, elevClicks, windHold, windClicks, d, rd, lead, gun, load } = s;
+  const warn = [];
+  if (row.mach < 1.2) warn.push(row.mach < 0.9 ? 'Subsonic' : 'Transonic');
+  const maxElev = num(gun.optic.maxElevation);
+  if (Number.isFinite(maxElev) && elev > maxElev) warn.push(`Past scope travel (${maxElev} ${tu})`);
+  if (num(load.minVelocity) > 0 && row.velocityFps < num(load.minVelocity)) warn.push('Below minimum velocity');
+  if (res.shift) warn.push(res.shift.name);
+  if (lead) warn.push('Hold includes lead');
+  return `<div class="quick-sol">
+      <div><small>Dial</small><b>${row.elevRad >= 0 ? 'U' : 'D'} ${fmt(Math.abs(elev), d)}</b><span>${tu} · ${elevClicks} clicks</span></div>
+      <div><small>Wind</small><b>${Math.abs(windHold) < 0.05 ? '0' : `${dirLabel(row.windRad + lead, 'R', 'L')} ${fmt(Math.abs(windHold), rd)}`}</b><span>${rtu} hold${lead ? '' : ` · or ${windClicks} clicks`}</span></div>
+    </div>
+    ${bracketsLine(row, rtu, rd)}
+    <div class="quick-facts small muted">${fmt(row.velocityFps, 0)} fps · ${fmt(row.time, 2)} s · DA ${fmt(res.air.densityAltitudeFt, 0)} ft</div>
+    ${warn.length ? `<div class="warn">${esc(warn.join(' · '))}</div>` : ''}`;
+}
+
+// ---------- voice ----------
+
+const SpeechRec = window.SpeechRecognition || window.webkitSpeechRecognition || null;
+
+function talkButtons() {
+  const canSpeak = typeof speechSynthesis !== 'undefined';
+  return `${SpeechRec ? '<button class="btn small talk" data-action="talk">🎤 Talk</button>' : ''}${canSpeak ? '<button class="btn small" data-action="speak" aria-label="Read the solution aloud">🔊 Read</button>' : ''}`;
+}
+
+function speak(text) {
+  if (typeof speechSynthesis === 'undefined') return;
+  speechSynthesis.cancel();
+  const u = new SpeechSynthesisUtterance(text);
+  u.rate = 0.95;
+  speechSynthesis.speak(u);
+  lastSpoken = text;
+}
+let lastSpoken = '';
+
+function speakSolution(includeWind) {
+  const s = dialNow();
+  if (s.error) return speak(s.error);
+  const sh = state.shot;
+  speak(
+    spokenSolution({
+      range: mToRange(s.rangeM, ru()),
+      rangeUnit: ru(),
+      units: s.tu,
+      elev: (s.row.elevRad >= 0 ? 1 : -1) * Math.abs(s.elev),
+      elevClicks: s.elevClicks,
+      wind: s.windHold,
+      windClicks: s.windClicks,
+      windMph: includeWind && !sh.windZonesOn ? showWind(num(sh.windMph) || 0) : undefined,
+      windClock: degToClock(num(sh.windFromDeg) || 0),
+      holdOnly: !!s.lead,
+    }),
+  );
+}
+
+function talk(btn) {
+  if (!SpeechRec) return speakSolution(true);
+  if (typeof speechSynthesis !== 'undefined') speechSynthesis.cancel();
+  const rec = new SpeechRec();
+  rec.lang = navigator.language || 'en-US';
+  rec.interimResults = false;
+  rec.maxAlternatives = 3;
+  const old = btn.textContent;
+  btn.textContent = 'Listening…';
+  btn.classList.add('primary');
+  let handled = false;
+  rec.onresult = (e) => {
+    handled = true;
+    const alts = [...e.results[0]].map((a) => a.transcript);
+    const parsed =
+      alts.map((t) => parseCommand(t, state.targets)).find((p) => p.rangeYd !== undefined || p.targetId) || parseCommand(alts[0] || '', state.targets);
+    applyVoice(parsed);
+  };
+  rec.onerror = (e) => {
+    handled = true;
+    const msg =
+      e.error === 'not-allowed' || e.error === 'service-not-allowed'
+        ? 'Microphone permission is off for this app.'
+        : e.error === 'network'
+          ? 'Speech recognition needs signal on this phone, or offline speech installed.'
+          : e.error === 'no-speech'
+            ? 'Did not hear anything.'
+            : `Voice input failed (${e.error}).`;
+    toast(msg, true);
+    speak(msg);
+  };
+  rec.onend = () => {
+    btn.textContent = old;
+    btn.classList.remove('primary');
+    if (!handled) toast('Did not hear anything.', true);
+  };
+  try {
+    rec.start();
+  } catch {
+    btn.textContent = old;
+    btn.classList.remove('primary');
+  }
+}
+
+/** Use a parsed voice command: set the shot, then read the answer back. */
+function applyVoice(p) {
+  const sh = state.shot;
+  if (p.targetId) {
+    const t = state.targets.find((x) => x.id === p.targetId);
+    sh.rangeM = t.rangeM;
+    sh.lookAngleDeg = num(t.lookAngleDeg) || 0;
+    if (Number.isFinite(num(t.azimuthDeg))) sh.azimuthDeg = num(t.azimuthDeg);
+    sh.targetId = t.id;
+  } else if (p.rangeYd !== undefined) {
+    const max = ru() === 'm' ? 2500 : 2700;
+    if (!(p.rangeYd >= 25 && p.rangeYd <= max)) {
+      const msg = `I heard ${p.heard}. Say the range again.`;
+      toast(msg, true);
+      return speak(msg);
+    }
+    sh.rangeM = rangeToM(p.rangeYd, ru());
+    sh.targetId = null;
+  } else {
+    const msg = `I heard ${p.heard || 'nothing'}. Say a range, like six hundred, or a target name.`;
+    toast(msg, true);
+    return speak(msg);
+  }
+  if (p.windMph !== undefined) {
+    sh.windMph = S().windUnit === 'm/s' ? p.windMph * 2.23694 : p.windMph;
+    sh.windZonesOn = false;
+  }
+  if (p.windClock !== undefined) sh.windFromDeg = (p.windClock % 12) * 30;
+  persist();
+  rerender();
+  toast(`Heard: ${p.heard}`);
+  speakSolution(p.windMph !== undefined);
+}
+
+/** The BC in force at a speed (fps) from solver bands. */
+function bandBcAt(bands, fps) {
+  const mps = fps * 0.3048;
+  for (const b of bands) if (mps >= b.minMps) return b.bc;
+  return bands[bands.length - 1].bc;
+}
+
 function solutionHtml() {
   const { gun, load } = selected();
+  const sh = state.shot;
   if (!gun || !load) return '';
   const rangeM = num(state.shot.rangeM);
   if (!(rangeM > 0)) return '<p class="muted">Enter a range.</p>';
@@ -277,7 +503,14 @@ function solutionHtml() {
       <span>Each 1 ${S().windUnit} full value: <b>${fmt(perMph * (S().windUnit === 'm/s' ? 2.23694 : 1), rd + 1)} ${rtu}</b></span>
       <span>Drop ${fmt(row.dropM / 0.0254, 1)} in · drift ${fmt(Math.abs(row.windM) / 0.0254, 1)} in ${dirLabel(row.windM, 'R', 'L')}</span>
       <span>${fmt(row.velocityFps, 0)} fps · ${fmt(row.energyFtLb, 0)} ft-lb · ${fmt(row.time, 2)} s</span>
-      <span>MV ${fmt(res.muzzleVelocityFps, 0)} fps · DA ${fmt(res.air.densityAltitudeFt, 0)} ft${res.stability !== null ? ` · Sg ${fmt(res.stability, 2)}` : ''}</span>
+      <span>MV ${fmt(res.muzzleVelocityFps, 0)} fps · DA ${fmt(res.air.densityAltitudeFt, 0)} ft${res.stability !== null ? ` · Sg ${fmt(res.stability, 2)}` : ''}${res.bcBands ? ` · BC ${fmt(bandBcAt(res.bcBands, row.velocityFps), 3)} here (speed bands)` : ''}</span>
+      ${
+        Math.abs(res.aeroJumpRad || 0) > 1e-6
+          ? `<span>Aero jump: crosswind moves impact ${fmt(Math.abs(radTo(rtu, res.aeroJumpRad)), rd + 1)} ${rtu} ${res.aeroJumpRad > 0 ? 'up' : 'down'} (in the elevation above)</span>`
+          : sh.aeroJump !== false && (num(sh.windMph) || sh.windZonesOn) && !(num(load.length) > 0)
+            ? '<span class="muted">Add bullet length to the load for aero jump.</span>'
+            : ''
+      }
     </div>
     ${
       dope
@@ -324,6 +557,7 @@ function backupBanner() {
 
 function viewShoot() {
   ensureSelection();
+  if (S().quickView && selected().load) return viewQuick();
   const { gun, load } = selected();
   if (!gun || !load) {
     if (state.guns.length) {
@@ -337,6 +571,11 @@ function viewShoot() {
   const az = num(sh.azimuthDeg);
 
   return `${backupBanner()}
+    <div class="row quick-bar">
+      <button class="btn small" data-action="quick-view" data-on="1">Trigger view</button>
+      ${talkButtons()}
+      <a class="btn small" href="#timer">Stage timer</a>
+    </div>
     <div class="card">
       <label class="full">Rifle · load ${profileSelect()}</label>
       ${scopeSelect(gun)}
@@ -382,6 +621,7 @@ function viewShoot() {
       <div id="wx">${weatherWindHtml()}</div>
       <div class="row toggles">
         <label class="check"><input type="checkbox" data-bind="shot.spinDrift" ${sh.spinDrift !== false ? 'checked' : ''}> Spin drift</label>
+        <label class="check"><input type="checkbox" data-bind="shot.aeroJump" ${sh.aeroJump !== false ? 'checked' : ''}> Aero jump</label>
         <label class="check"><input type="checkbox" data-bind="shot.coriolis" ${sh.coriolis ? 'checked' : ''}> Coriolis</label>
       </div>
       <details class="mover" ${num(sh.targetMph) > 0 ? 'open' : ''}>
@@ -569,6 +809,8 @@ function refreshDerived() {
   if (so) so.innerHTML = spotOutHtml();
   const wz = document.getElementById('wez-out');
   if (wz) wz.innerHTML = wezOutHtml();
+  const q = document.getElementById('quick-sol');
+  if (q) q.innerHTML = quickSolHtml();
 }
 
 function refreshTargets() {
@@ -1238,6 +1480,238 @@ function miniCards() {
     <div class="minicard-page">${Array.from({ length: copies }, () => one).join('')}</div>`;
 }
 
+// ---------- stage timer ----------
+
+const TIMER_DEFAULTS = { par: '', delayMin: 2, delayMax: 4, random: true };
+const timerSet = () => ({ ...TIMER_DEFAULTS, ...(S().timer || {}) });
+
+// The run in progress: { phase: 'delay'|'running', startAt, parAt, shots: [{ targetId, target, rangeM, hit, t }] }
+let timerRun = null;
+let timerTick = null;
+let audio = null;
+
+function beep(freq = 2000, ms = 250, at = 0) {
+  if (!audio) return;
+  const t0 = audio.currentTime + at;
+  const osc = audio.createOscillator();
+  const gain = audio.createGain();
+  osc.type = 'square';
+  osc.frequency.value = freq;
+  gain.gain.setValueAtTime(0.0001, t0);
+  gain.gain.exponentialRampToValueAtTime(0.5, t0 + 0.01);
+  gain.gain.setValueAtTime(0.5, t0 + ms / 1000 - 0.02);
+  gain.gain.exponentialRampToValueAtTime(0.0001, t0 + ms / 1000);
+  osc.connect(gain).connect(audio.destination);
+  osc.start(t0);
+  osc.stop(t0 + ms / 1000 + 0.02);
+}
+
+function viewTimer() {
+  ensureSelection();
+  const { gun, load } = selected();
+  const t = timerSet();
+  const stage = state.targetStage || '';
+  const stages = store.targetStages(state);
+  const runs = (state.timerRuns || [])
+    .filter((r) => r.stage === stage)
+    .slice(-10)
+    .reverse();
+  const best = runs.filter((r) => r.shots.length).reduce((b, r) => (!b || r.total < b.total ? r : b), null);
+  const running = !!timerRun;
+  return `
+    <div class="card">
+      <div class="row space"><h2>Stage timer</h2><a class="btn small" href="#shoot">Shoot</a></div>
+      ${gun && load ? `<p class="muted small">${esc(store.gunLabel(gun))} · ${esc(store.loadLabel(load))}</p>` : '<p class="warn">Pick a rifle and load on the Shoot tab to record hits.</p>'}
+      <div class="timer-clock" id="timer-clock">${timerClockText()}</div>
+      <div class="row timer-main">
+        ${running ? '<button class="btn danger big" data-action="timer-stop">Stop</button>' : '<button class="btn primary big" data-action="timer-start">Start</button>'}
+      </div>
+      <div id="timer-live">${timerLiveHtml()}</div>
+    </div>
+    ${
+      running
+        ? ''
+        : `<div class="card">
+      <h2>Settings</h2>
+      <div class="grid">
+        <label>Stage${
+          stages.length
+            ? `<select data-timer="stage">${stages.map((x) => `<option value="${esc(x)}" ${x === stage ? 'selected' : ''}>${esc(x || 'Targets')}</option>`).join('')}</select>`
+            : '<span class="muted small">Save targets on the Shoot tab</span>'
+        }</label>
+        <label>Par time (s)<input inputmode="decimal" data-timer="par" value="${esc(t.par)}" placeholder="e.g. 90"></label>
+        <label>Start delay from (s)<input inputmode="decimal" data-timer="delayMin" value="${esc(t.delayMin)}"></label>
+        <label>to (s)<input inputmode="decimal" data-timer="delayMax" value="${esc(t.delayMax)}"></label>
+      </div>
+      <p class="hint">After Start, the timer waits a random time in that window, then beeps: go. A double beep marks the par time. Tap the target you are on, then Hit or Miss after each shot: each shot gets its time. Stop when you're done (or it stops by itself 2 minutes past par). Keep the phone's sound on.</p>
+    </div>`
+    }
+    ${
+      runs.length
+        ? `<div class="card"><h2>${esc(stage || 'Targets')}: runs</h2>
+        ${best ? `<p>Best: <b>${fmt(best.total, 2)} s</b>, ${best.shots.filter((x) => x.hit).length}/${best.shots.length} hits (${esc(best.date)}).</p>` : ''}
+        <ul class="log-list">${runs
+          .map(
+            (
+              r,
+            ) => `<li><div><b>${fmt(r.total, 2)} s</b> · ${r.shots.filter((x) => x.hit).length}/${r.shots.length} hits${num(r.par) > 0 ? ` · par ${esc(r.par)} s${r.total > num(r.par) ? ' (over)' : ''}` : ''}
+              <div class="muted small">${esc(new Date(r.at).toLocaleString())} · ${r.shots.map((x) => `${esc(x.target || fmt(mToRange(x.rangeM, ru()), 0))} ${x.hit ? '✓' : '✗'} ${fmt(x.t, 1)}`).join(' · ')}</div></div>
+              <button class="btn small danger" data-action="timer-run-delete" data-run="${r.id}">✕</button></li>`,
+          )
+          .join('')}</ul></div>`
+        : ''
+    }`;
+}
+
+function timerClockText() {
+  if (!timerRun) {
+    const last = (state.timerRuns || []).at(-1);
+    return last && last.stage === (state.targetStage || '') ? fmt(last.total, 2) : '0.00';
+  }
+  if (timerRun.phase === 'delay') return 'Ready…';
+  return fmt((performance.now() - timerRun.startAt) / 1000, 2);
+}
+
+function timerLiveHtml() {
+  if (!timerRun || timerRun.phase !== 'running') return '';
+  const tg = store.stageTargets(state, state.targetStage || '');
+  const cur = state.shot.targetId;
+  const shots = timerRun.shots;
+  return `${
+    tg.length
+      ? `<div class="chips">${tg.map((t) => `<button class="btn small ${cur === t.id ? 'primary' : ''}" data-action="timer-target" data-id="${t.id}">${esc(t.name)} · ${fmt(mToRange(t.rangeM, ru()), 0)}</button>`).join('')}</div>`
+      : ''
+  }
+    <div class="row hitmiss">
+      <button class="btn hit" data-action="timer-shot" data-hit="1">Hit</button>
+      <button class="btn miss" data-action="timer-shot" data-hit="0">Miss</button>
+    </div>
+    <p class="small">${shots.length ? shots.map((x) => `${esc(x.target || fmt(mToRange(x.rangeM, ru()), 0))} ${x.hit ? '✓' : '✗'} ${fmt(x.t, 1)}s`).join(' · ') : 'Shots show here.'}</p>
+    ${timerTargetSolution()}`;
+}
+
+/** The dial for the selected target, so the timer page is enough on its own. */
+function timerTargetSolution() {
+  const s = dialNow();
+  if (s.error) return '';
+  return `<p class="timer-dial">${fmt(mToRange(s.rangeM, ru()), 0)} ${ru()}: dial <b>${s.row.elevRad >= 0 ? 'U' : 'D'} ${fmt(Math.abs(s.elev), s.d)}</b>, wind <b>${Math.abs(s.windHold) < 0.05 ? '0' : `${dirLabel(s.row.windRad + s.lead, 'R', 'L')} ${fmt(Math.abs(s.windHold), s.rd)}`}</b> ${s.rtu}</p>`;
+}
+
+function timerStart() {
+  try {
+    audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+    audio.resume?.();
+  } catch {
+    audio = null;
+  }
+  const t = timerSet();
+  const lo = Math.max(0, num(t.delayMin) || 0);
+  const hi = Math.max(lo, num(t.delayMax) || lo);
+  const delay = t.random === false ? lo : lo + Math.random() * (hi - lo);
+  timerRun = { phase: 'delay', shots: [], par: num(t.par) > 0 ? num(t.par) : null };
+  const first = store.stageTargets(state, state.targetStage || '')[0];
+  if (first) {
+    state.shot.rangeM = first.rangeM;
+    state.shot.lookAngleDeg = num(first.lookAngleDeg) || 0;
+    state.shot.targetId = first.id;
+  }
+  rerender();
+  timerRun.goTimer = setTimeout(() => {
+    if (!timerRun) return;
+    timerRun.phase = 'running';
+    timerRun.startAt = performance.now();
+    timerRun.at = new Date().toISOString();
+    beep(2200, 350);
+    navigator.vibrate?.(200);
+    if (timerRun.par) {
+      timerRun.parTimer = setTimeout(() => {
+        beep(2200, 150);
+        beep(2200, 150, 0.25);
+        navigator.vibrate?.([100, 100, 100]);
+      }, timerRun.par * 1000);
+    }
+    const live = document.getElementById('timer-live');
+    if (live) live.innerHTML = timerLiveHtml();
+    timerTick = setInterval(() => {
+      const el = document.getElementById('timer-clock');
+      if (el) el.textContent = timerClockText();
+      const limit = (timerRun?.par || 300) + 120;
+      if (timerRun && (performance.now() - timerRun.startAt) / 1000 > limit) timerStop();
+    }, 50);
+  }, delay * 1000);
+}
+
+function timerStop() {
+  if (!timerRun) return;
+  clearTimeout(timerRun.goTimer);
+  clearTimeout(timerRun.parTimer);
+  clearInterval(timerTick);
+  const run = timerRun;
+  timerRun = null;
+  if (run.phase === 'running') {
+    beep(1200, 200);
+    const total = (performance.now() - run.startAt) / 1000;
+    state.timerRuns = [
+      ...(state.timerRuns || []),
+      {
+        id: store.newId(),
+        at: run.at,
+        date: new Date().toISOString().slice(0, 10),
+        stage: state.targetStage || '',
+        gunId: state.selection.gunId,
+        par: run.par || '',
+        total: Number(total.toFixed(2)),
+        shots: run.shots,
+      },
+    ].slice(-100);
+    persist();
+    toast(`${fmt(total, 2)} s · ${run.shots.filter((x) => x.hit).length}/${run.shots.length} hits${run.par && total > run.par ? ' · over par' : ''}.`);
+  }
+  rerender();
+}
+
+function timerShot(hit) {
+  if (!timerRun || timerRun.phase !== 'running') return;
+  const { gun, load } = selected();
+  const t = (performance.now() - timerRun.startAt) / 1000;
+  const tg = state.targets.find((x) => x.id === state.shot.targetId);
+  const rangeM = num(state.shot.rangeM);
+  timerRun.shots.push({ targetId: tg?.id || null, target: tg?.name || '', rangeM, hit, t: Number(t.toFixed(2)) });
+  if (gun && load && rangeM > 0) {
+    let elev = '';
+    try {
+      const row = computeAt([rangeM], gun, load).rows[0];
+      if (row) elev = Number(dialElev(gun, row.elevRad).toFixed(2));
+    } catch {
+      /* keep the shot */
+    }
+    store.recordShot(gun, {
+      loadId: load.id,
+      rangeM,
+      targetId: tg?.id || null,
+      target: tg?.name || '',
+      hit,
+      elev,
+      units: gun.optic.turretUnits,
+      stageT: Number(t.toFixed(2)),
+    });
+    persist();
+  }
+  navigator.vibrate?.(30);
+  // A hit moves on to the next target in the stage.
+  if (hit && tg) {
+    const list = store.stageTargets(state, state.targetStage || '');
+    const next = list[list.findIndex((x) => x.id === tg.id) + 1];
+    if (next) {
+      state.shot.rangeM = next.rangeM;
+      state.shot.lookAngleDeg = num(next.lookAngleDeg) || 0;
+      state.shot.targetId = next.id;
+    }
+  }
+  const live = document.getElementById('timer-live');
+  if (live) live.innerHTML = timerLiveHtml();
+}
+
 // ---------- stage card ----------
 
 const STAGE_DEFAULTS = { size: 'wrist', copies: 2, extraMph: 5 };
@@ -1342,7 +1816,7 @@ function viewGuns() {
       const loads = g.loads
         .map(
           (l) => `<li>
-            <div><b>${esc(store.loadLabel(l))}</b><div class="muted">${esc(l.dragModel)} ${esc(l.bc)} · ${esc(l.muzzleVelocity)} fps · ${l.dope.length} DOPE</div></div>
+            <div><b>${esc(store.loadLabel(l))}</b><div class="muted">${esc(l.dragModel)} ${esc(l.bc)}${(l.bcBands || []).length > 1 ? ' (speed bands)' : ''} · ${esc(l.muzzleVelocity)} fps · ${l.dope.length} DOPE</div></div>
             <div class="row tight">
               <button class="btn small" data-action="use-load" data-gun="${g.id}" data-load="${l.id}">Use</button>
               <a class="btn small" href="#dope/${g.id}/${l.id}">DOPE</a>
@@ -1501,6 +1975,19 @@ function viewLoadForm(gunId, loadId) {
       ${field('MV measured at temp (°F)', 'mvTempF', l.mvTempF, NUM, 'Optional')}
       ${field('MV change per °F (fps)', 'mvTempSensitivity', l.mvTempSensitivity, NUM, 'Optional, e.g. 1.0')}
     </div>
+    <details class="mover" id="bc-bands" ${(l.bcBands || []).length ? 'open' : ''}>
+      <summary>BC by speed (Sierra-style bands)</summary>
+      <p class="hint">Some makers (Sierra) publish a BC for each speed band, e.g. .462 at 2600 fps and above, .447 down to 2100 ... Enter them fastest first; the last band runs down to 0 fps. The BC above should be the first band's: if you change it (or true the BC), every band scales with it.</p>
+      ${[0, 1, 2, 3]
+        .map((i) => {
+          const b = (l.bcBands || [])[i] || {};
+          return `<div class="grid">
+            <label>Band ${i + 1} BC<input name="band_${i}_bc" ${NUM} value="${esc(b.bc ?? '')}"></label>
+            <label>From (fps and above)<input name="band_${i}_fps" ${NUM} value="${esc(b.minFps ?? '')}" placeholder="${i === 0 ? '2600' : ''}"></label>
+          </div>`;
+        })
+        .join('')}
+    </details>
     <h3>Hunting (optional)</h3>
     <div class="grid">
       ${field('Vital zone (in)', 'vitalIn', l.vitalIn, NUM, 'e.g. 6 for deer, 8 for elk')}
@@ -1532,7 +2019,7 @@ function libResultsHtml(query) {
   return `<ul class="lib-list">${libResults
     .map((x, i) => {
       const b = x.kind === 'factory' ? x.bullet : x;
-      const bc = `G1 ${b.g1}${b.g7 ? ` · G7 ${b.g7}` : ''}`;
+      const bc = `G1 ${b.g1}${b.g1Bands ? ` (${b.g1Bands.length} speed bands)` : ''}${b.g7 ? ` · G7 ${b.g7}` : ''}`;
       return `<li><button type="button" data-action="lib-pick" data-idx="${i}">
         <span class="lib-kind">${x.kind === 'factory' ? 'Ammo' : 'Bullet'}</span>
         <b>${esc(x.kind === 'factory' ? factoryLabel(x) : bulletLabel(x))}</b>
@@ -1548,12 +2035,20 @@ function fillLoadForm(entry) {
   const fields = loadFieldsFrom(entry);
   for (const [k, v] of Object.entries(fields)) {
     const el = form.elements[k];
-    if (el) el.value = v;
+    if (el && !Array.isArray(v)) el.value = v;
   }
+  for (let i = 0; i < 4; i++) {
+    const b = fields.bcBands[i];
+    form.elements[`band_${i}_bc`].value = b ? b.bc : '';
+    form.elements[`band_${i}_fps`].value = b ? b.minFps : '';
+  }
+  if (fields.bcBands.length) document.getElementById('bc-bands').open = true;
   const notes = [];
   if (entry.kind === 'factory') notes.push(`Box velocity ${entry.muzzleVelocity} fps (${barrelNote(entry)}): chronograph your rifle and enter that instead.`);
   if (entry.subsonic) notes.push('Subsonic: drops fast past 100 yd, so true the velocity at the range you shoot.');
-  if (!(entry.kind === 'factory' ? entry.bullet : entry).g7) notes.push('Only a G1 BC is published for this bullet, so the load uses G1.');
+  const lb = entry.kind === 'factory' ? entry.bullet : entry;
+  if (lb.g1Bands) notes.push(`Uses Sierra's G1 BCs for ${lb.g1Bands.length} speed bands.`);
+  else if (!lb.g7) notes.push('Only a G1 BC is published for this bullet, so the load uses G1.');
   notes.push('Add the bullet length (measure one) for spin drift.');
   toast(notes.join(' '));
   form.scrollIntoView({ behavior: 'smooth', block: 'start' });
@@ -1562,7 +2057,7 @@ function fillLoadForm(entry) {
 function readForm(form, target) {
   const fd = new FormData(form);
   for (const [k, raw] of fd.entries()) {
-    if (k.startsWith('shift_')) continue;
+    if (k.startsWith('shift_') || k.startsWith('band_')) continue;
     const v = typeof raw === 'string' ? raw.trim() : raw;
     const input = form.elements[k];
     const numeric = input?.getAttribute?.('inputmode') === 'decimal';
@@ -2281,6 +2776,7 @@ function viewDope(gunId, loadId) {
           : '<p class="muted">Nothing saved yet.</p>'
       }
     </div>
+    ${fitCard(gun, load)}
     ${truingHistory(load)}`;
 }
 
@@ -2304,6 +2800,110 @@ function dopeEnv(d) {
 
 const TRUING_KIND = { mv: ['muzzle velocity', 'muzzleVelocity', ' fps'], bc: ['BC', 'bc', ''] };
 
+// ---------- truing from several DOPE entries ----------
+
+let fitState = { loadId: null, exclude: new Set(), result: null };
+
+/** The angle that really hit, for a DOPE entry (tracking and setup undone). */
+function dopeElevRad(gun, d) {
+  return toRad(d.units, num(d.elev) * trackingOf(gun)) + (d.setup ? Math.atan2(Number(d.setup.upIn) || 0, 3600) : 0);
+}
+
+function fitEntries(gun, load) {
+  return [...load.dope].filter((d) => d.rangeM > 0 && Number.isFinite(num(d.elev)) && !store.dopeFromOtherScope(gun, d)).sort((a, b) => a.rangeM - b.rangeM);
+}
+
+function fitCard(gun, load) {
+  if (fitState.loadId !== load.id) fitState = { loadId: load.id, exclude: new Set(), result: null };
+  const entries = fitEntries(gun, load);
+  if (entries.length < 2) return '';
+  const tu = gun.optic.turretUnits;
+  const d = tu === 'MIL' ? 2 : 2;
+  const r = fitState.result;
+  const used = entries.filter((x) => !fitState.exclude.has(x.id));
+  let table = '';
+  if (r) {
+    const idx = new Map(r.ids.map((id, i) => [id, i]));
+    const thr = Math.max(2.5 * r.rmsAfter, tu === 'MIL' ? 0.0002 : 0.00023); // ~0.2 MIL floor
+    table = `<table class="dope-table"><thead><tr><th>${ru()}</th><th>Hit</th><th>Before</th><th>After</th></tr></thead><tbody>${entries
+      .map((x) => {
+        const i = idx.get(x.id);
+        if (i === undefined) return `<tr class="muted"><td>${fmt(mToRange(x.rangeM, ru()), 0)}</td><td>${esc(x.elev)}</td><td colspan="2">left out</td></tr>`;
+        const off = Math.abs(r.after[i]) > thr;
+        const v = (rad) => `${rad > 0 ? '+' : ''}${fmt(radTo(tu, rad), d)}`;
+        return `<tr class="${off ? 'sub' : ''}"><td>${fmt(mToRange(x.rangeM, ru()), 0)}</td><td>${esc(x.elev)}</td><td>${v(r.before[i])}</td><td><b>${v(r.after[i])}</b>${off ? ' ⚠' : ''}</td></tr>`;
+      })
+      .join('')}</tbody></table>
+      <p class="hint">Before / After: how far the calculator is from what hit, in ${tu} (+ = calculator says dial more). ⚠ marks an entry still off by much more than the rest: probably a misread, a bad shot or a wrong range. Untick it and work it out again.</p>`;
+  }
+  const change = r
+    ? `<p>${r.mode === 'both' ? 'Best fit' : 'Best fit (muzzle velocity only: the entries are too close together to separate BC)'}: <b>MV ${Math.round(r.mv)} fps</b> (now ${esc(load.muzzleVelocity)})${r.mode === 'both' ? `, <b>BC ${r.bc.toFixed(3)}</b> (now ${esc(load.bc)})` : ''}. Average miss ${fmt(radTo(tu, r.rmsBefore), 2)} → <b>${fmt(radTo(tu, r.rmsAfter), 2)} ${tu}</b>.</p>
+       ${
+         r.atLimit
+           ? '<p class="warn-text">The fit ran into its limit (MV ±25%, BC ±35%): the entries don\'t agree with this load. Check sight height, zero, the scope\'s click value and the entries before using it.</p>'
+           : Math.abs(r.mv / num(load.muzzleVelocity) - 1) > 0.05 || (r.mode === 'both' && Math.abs(r.bc / num(load.bc) - 1) > 0.1)
+             ? '<p class="warn-text">That is a big change (over 5% MV or 10% BC): double-check the entries first.</p>'
+             : ''
+       }
+       <button class="btn primary" data-action="fit-apply">Use these</button>`
+    : '';
+  return `<div class="card" id="fit">
+    <h2>True from all entries</h2>
+    <p class="hint">Fits muzzle velocity and BC together to every confirmed entry you tick, instead of one at a time. Entries far apart (say 300 and 800 ${ru()}) separate the two best. Only entries shot with the scope on now are used.</p>
+    <ul class="fit-list">${entries
+      .map(
+        (x) =>
+          `<li><label class="check"><input type="checkbox" data-fit-entry="${x.id}" ${fitState.exclude.has(x.id) ? '' : 'checked'}> ${fmt(mToRange(x.rangeM, ru()), 0)} ${ru()} · ${esc(x.elev)} ${esc(x.units)} <span class="muted small">${esc(x.date || '')}</span></label></li>`,
+      )
+      .join('')}</ul>
+    <button class="btn" data-action="fit-run" ${used.length ? '' : 'disabled'}>Work it out (${used.length} entr${used.length === 1 ? 'y' : 'ies'})</button>
+    ${table}
+    ${change}
+  </div>`;
+}
+
+function runFit() {
+  const { gun, load } = selected();
+  const used = fitEntries(gun, load).filter((x) => !fitState.exclude.has(x.id));
+  const points = used.map((x) => ({
+    rangeM: x.rangeM,
+    elevRad: dopeElevRad(gun, x),
+    env: dopeEnv(x),
+    shot: { lookAngleDeg: 0, windMph: 0, spinDrift: false },
+  }));
+  const r = fitMvBc(gun, load, points);
+  if (!r) {
+    toast('No muzzle velocity and BC within range fit those entries. Check sight height, zero and the entries.', true);
+    fitState.result = null;
+  } else fitState.result = { ...r, ids: used.map((x) => x.id) };
+  rerender();
+}
+
+function applyFit() {
+  const { load } = selected();
+  const r = fitState.result;
+  if (!r) return;
+  const mv = Math.round(r.mv);
+  const bc = Number(r.bc.toFixed(3));
+  const parts = [];
+  if (mv !== Number(load.muzzleVelocity)) parts.push(['mv', Number(load.muzzleVelocity), mv]);
+  if (r.mode === 'both' && bc !== Number(load.bc)) parts.push(['bc', Number(load.bc), bc]);
+  if (!parts.length) return toast('The load already matches.');
+  const text = parts.map(([k, f, t]) => `${TRUING_KIND[k][0]} ${f} → ${t}`).join(', ');
+  if (!confirm(`Change ${store.loadLabel(load)}: ${text}?`)) return;
+  store.snapshot(state, `Before truing ${store.loadLabel(load)} from ${r.ids.length} entries`);
+  const group = store.newId();
+  const date = new Date().toISOString().slice(0, 10);
+  for (const [kind, from, to] of parts) {
+    load[TRUING_KIND[kind][1]] = to;
+    load.truing = [...(load.truing || []), { id: store.newId(), date, kind, from, to, group, fitN: r.ids.length }];
+  }
+  fitState.result = null;
+  persist();
+  toast(`Set ${text}.`);
+  rerender();
+}
+
 function truingHistory(load) {
   const list = load.truing || [];
   if (!list.length) return '';
@@ -2316,7 +2916,7 @@ function truingHistory(load) {
       .reverse()
       .map((t) => {
         const [label, , unit] = TRUING_KIND[t.kind] || [t.kind, '', ''];
-        return `<li><span>${esc(t.date)}</span><span>${esc(label[0].toUpperCase() + label.slice(1))} ${esc(t.from)}${unit} → <b>${esc(t.to)}${unit}</b> <span class="muted">(${esc(t.elev)} ${esc(t.units)} at ${fmt(mToRange(t.rangeM, ru()), 0)} ${ru()})</span></span></li>`;
+        return `<li><span>${esc(t.date)}</span><span>${esc(label[0].toUpperCase() + label.slice(1))} ${esc(t.from)}${unit} → <b>${esc(t.to)}${unit}</b> <span class="muted">${t.fitN ? `(fit to ${esc(t.fitN)} entries)` : `(${esc(t.elev)} ${esc(t.units)} at ${fmt(mToRange(t.rangeM, ru()), 0)} ${ru()})`}</span></span></li>`;
       })
       .join('')}</ul>
     ${undoable ? `<button class="btn small" data-action="undo-truing">Undo the last change (${esc(TRUING_KIND[last.kind][0])} back to ${esc(last.from)})</button>` : ''}
@@ -2498,6 +3098,10 @@ function route() {
       html = viewLog(a);
       tab = 'guns';
       break;
+    case 'timer':
+      html = viewTimer();
+      tab = 'shoot';
+      break;
     case 'stagecard':
       html = viewStageCard();
       tab = 'shoot';
@@ -2536,6 +3140,14 @@ function route() {
       break;
     default:
       tab = 'shoot';
+      // A link such as #shoot/600 opens at that range (for a home-screen or
+      // assistant shortcut).
+      if (name === 'shoot' && Number(a) > 0) {
+        state.shot.rangeM = rangeToM(Number(a), ru());
+        state.shot.targetId = null;
+        persist();
+        history.replaceState(null, '', '#shoot');
+      }
       html = viewShoot();
   }
   document.body.classList.toggle('night', !!S().night);
@@ -2570,6 +3182,13 @@ app.addEventListener('input', (e) => {
   }
   if (el.hasAttribute('data-lib-search')) {
     document.getElementById('lib-results').innerHTML = libResultsHtml(el.value);
+    return;
+  }
+  if (el.dataset.fitEntry) {
+    if (el.checked) fitState.exclude.delete(el.dataset.fitEntry);
+    else fitState.exclude.add(el.dataset.fitEntry);
+    fitState.result = null;
+    rerender();
     return;
   }
   if (el.dataset.wez) {
@@ -2646,6 +3265,9 @@ app.addEventListener('input', (e) => {
     case 'shot.spinDrift':
       sh.spinDrift = v;
       break;
+    case 'shot.aeroJump':
+      sh.aeroJump = v;
+      break;
     case 'shot.coriolis':
       sh.coriolis = v;
       break;
@@ -2669,6 +3291,12 @@ app.addEventListener('change', async (e) => {
     pendingDope = null;
     if (location.hash.startsWith('#dope/')) location.hash = `#dope/${gunId}/${loadId}`;
     else rerender();
+    return;
+  }
+  if (el.dataset.action === 'quick-clock') {
+    state.shot.windFromDeg = Number(el.value);
+    persist();
+    refreshDerived();
     return;
   }
   if (el.dataset.action === 'select-scope') {
@@ -2749,6 +3377,18 @@ app.addEventListener('change', async (e) => {
     updateChronoDraft(text);
     if (ta) ta.value = chronoDraft.velocities.map((v) => fmtIn(chronoDraft.unit === 'm/s' ? v * 0.3048 : v, 1)).join('\n');
     if (!chronoDraft.velocities.length) toast('No speeds found in that file.', true);
+    return;
+  }
+  if (el.dataset.timer) {
+    const k = el.dataset.timer;
+    if (k === 'stage') {
+      state.targetStage = el.value;
+      persist();
+      rerender();
+    } else {
+      S().timer = { ...timerSet(), [k]: el.value.trim() };
+      persist();
+    }
     return;
   }
   if (el.dataset.stagecard) {
@@ -3131,6 +3771,14 @@ app.addEventListener('click', async (e) => {
     case 'undo-truing':
       undoTruing();
       break;
+    case 'fit-run':
+      btn.disabled = true;
+      btn.textContent = 'Working…';
+      setTimeout(runFit, 30);
+      break;
+    case 'fit-apply':
+      applyFit();
+      break;
     case 'tall-target': {
       const form = btn.closest('form');
       const val = (k) => form.querySelector(`[data-tt="${k}"]`).value.trim();
@@ -3148,6 +3796,43 @@ app.addEventListener('click', async (e) => {
       toast(`Tracking ${fmt(pct, 1)}%: dialing ${val('dialed')} ${units} moves ${fmt((val('dialed') * pct) / 100, 2)} ${units}. Save the rifle to use it.`);
       break;
     }
+    case 'timer-start':
+      timerStart();
+      break;
+    case 'timer-stop':
+      timerStop();
+      break;
+    case 'timer-shot':
+      timerShot(btn.dataset.hit === '1');
+      break;
+    case 'timer-target': {
+      const t = state.targets.find((x) => x.id === btn.dataset.id);
+      if (t) {
+        sh.rangeM = t.rangeM;
+        sh.lookAngleDeg = num(t.lookAngleDeg) || 0;
+        sh.targetId = t.id;
+      }
+      const live = document.getElementById('timer-live');
+      if (live) live.innerHTML = timerLiveHtml();
+      break;
+    }
+    case 'timer-run-delete':
+      state.timerRuns = (state.timerRuns || []).filter((r) => r.id !== btn.dataset.run);
+      persist();
+      rerender();
+      break;
+    case 'quick-view':
+      S().quickView = btn.dataset.on === '1';
+      persist();
+      rerender();
+      window.scrollTo(0, 0);
+      break;
+    case 'talk':
+      talk(btn);
+      break;
+    case 'speak':
+      speakSolution(true);
+      break;
     case 'wez-toggle': {
       // <summary> toggles the <details> itself; remember it and fill it in.
       setTimeout(() => {
@@ -3476,6 +4161,13 @@ app.addEventListener('submit', (e) => {
     const id = form.dataset.id;
     const load = id === 'new' ? store.newLoad() : gun.loads.find((l) => l.id === id);
     readForm(form, load);
+    const fdb = new FormData(form);
+    load.bcBands = [0, 1, 2, 3]
+      .map((i) => ({ bc: num(fdb.get(`band_${i}_bc`)), minFps: num(fdb.get(`band_${i}_fps`)) }))
+      .filter((b) => b.bc > 0)
+      .map((b) => ({ bc: b.bc, minFps: Number.isFinite(b.minFps) ? b.minFps : 0 }))
+      .sort((a, b) => b.minFps - a.minFps);
+    if (load.bcBands.length === 1) load.bcBands = [];
     if (id === 'new') gun.loads.push(load);
     state.selection = { gunId: gun.id, loadId: load.id };
     persist();
@@ -3742,15 +4434,20 @@ function trueFromDope(dopeId, kind) {
 
 function undoTruing() {
   const { load } = selected();
-  const last = (load.truing || []).at(-1);
+  const list = load.truing || [];
+  const last = list.at(-1);
   if (!last) return;
-  const [label, key, unit] = TRUING_KIND[last.kind];
-  if (Number(load[key]) !== Number(last.to)) return;
-  if (!confirm(`Put ${label} back to ${last.from}${unit}?`)) return;
-  load[key] = last.from;
-  load.truing = load.truing.slice(0, -1);
+  // A fit changes MV and BC together: undo both.
+  let n = 1;
+  if (last.group) while (n < list.length && list[list.length - 1 - n].group === last.group) n++;
+  const undo = list.slice(-n);
+  if (undo.some((t) => Number(load[TRUING_KIND[t.kind][1]]) !== Number(t.to))) return;
+  const text = undo.map((t) => `${TRUING_KIND[t.kind][0]} back to ${t.from}${TRUING_KIND[t.kind][2]}`).join(' and ');
+  if (!confirm(`Put ${text}?`)) return;
+  for (const t of undo) load[TRUING_KIND[t.kind][1]] = t.from;
+  load.truing = list.slice(0, -n);
   persist();
-  toast(`${label[0].toUpperCase()}${label.slice(1)} back to ${last.from}${unit}.`);
+  toast(`${text[0].toUpperCase()}${text.slice(1)}.`);
   rerender();
 }
 

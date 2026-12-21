@@ -98,6 +98,27 @@ screen like an app, works offline, and keeps everything on the phone.
 - **Several scopes per rifle:** each keeps its own sight height, zero,
   turrets and tracking. Switch on the Shoot tab; DOPE records the scope it
   was shot with.
+- **Trigger view:** a stripped-down Shoot screen with the range, wind,
+  dial and hold in big type, wind brackets, the stage's targets and
+  Hit / Miss. Tap *Trigger view* on the Shoot tab; *Full view* goes back.
+  A link like `#shoot/600` opens the app at that range.
+- **Talk:** tap *Talk* and say a range ("six hundred", "six fifty wind ten
+  from nine o'clock") or a saved target's name. The app repeats the range
+  it heard, then reads the dial and the hold. *Read* reads the current
+  solution aloud. Speech recognition is Chrome's and usually needs signal.
+- **True from all entries:** fits muzzle velocity and BC together to every
+  confirmed DOPE entry you tick, shows how far each entry is from the
+  curve before and after, and flags entries that don't agree. One undo
+  puts both back.
+- **BC by speed band:** enter the G1 BCs Sierra publishes for each speed
+  range; the Sierra MatchKings in the library fill them in. The bands
+  scale with the load's BC, so truing still works.
+- **Aerodynamic jump:** a crosswind moves impact up or down a little (Litz's
+  formula; needs bullet length). Included in the elevation; switch off
+  under the Shot card.
+- **Stage timer:** random-delay start beep, par-time beep, Hit / Miss with
+  a time for each shot, moves to the next target on a hit, and keeps
+  your runs per stage with the best time.
 - Spin drift (Litz), Coriolis, uphill/downhill angle, wind by clock face,
   shot direction from the phone's compass, and a red night mode.
 

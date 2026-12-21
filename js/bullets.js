@@ -12,6 +12,9 @@
 //   your own rifle: a 16 in barrel is often 100-200 fps slower.
 // - Hornady's 75 gr BTHP and 178 gr BTHP (loaded ammo) and the Federal
 //   loaded-only bullets have only a published G1 BC.
+// - Sierra publishes a G1 BC for each speed band ([BC, from fps] below,
+//   fastest first; the last band runs down to 0). Those bullets load as G1
+//   with the bands, which tracks the bullet better far out than one BC.
 
 const H = 'Hornady';
 const B = 'Berger';
@@ -24,13 +27,52 @@ const RAW_BULLETS = [
   [H, 'ELD Match', '22 cal', 0.224, 73, 0.398, 0.2],
   [H, 'BTHP Match', '22 cal', 0.224, 75, 0.395, null],
   [H, 'ELD Match', '22 cal', 0.224, 88, 0.545, 0.274],
-  [S, 'HPBT MatchKing', '22 cal', 0.224, 69, 0.301, null],
-  [S, 'HPBT MatchKing', '22 cal', 0.224, 77, 0.372, 0.188],
+  [
+    S,
+    'HPBT MatchKing',
+    '22 cal',
+    0.224,
+    69,
+    0.301,
+    null,
+    [
+      [0.301, 2800],
+      [0.305, 2200],
+      [0.317, 0],
+    ],
+  ],
+  [
+    S,
+    'HPBT MatchKing',
+    '22 cal',
+    0.224,
+    77,
+    0.372,
+    0.188,
+    [
+      [0.372, 3000],
+      [0.362, 1700],
+      [0.343, 0],
+    ],
+  ],
   [H, 'BTHP Match', '6mm', 0.243, 105, 0.53, null],
   [H, 'ELD Match', '6mm', 0.243, 108, 0.536, 0.27],
   [H, 'ELD Match', '6.5mm', 0.264, 123, 0.506, 0.255],
   [H, 'ELD Match', '6.5mm', 0.264, 140, 0.646, 0.326],
-  [S, 'HPBT MatchKing', '6.5mm', 0.264, 140, 0.535, 0.261],
+  [
+    S,
+    'HPBT MatchKing',
+    '6.5mm',
+    0.264,
+    140,
+    0.535,
+    0.261,
+    [
+      [0.535, 2800],
+      [0.526, 2000],
+      [0.521, 0],
+    ],
+  ],
   [B, 'AR Hybrid OTM Tactical', '6.5mm', 0.264, 130, 0.56, 0.287],
   [H, 'ELD Match', '6.5mm', 0.264, 147, 0.697, 0.351],
   [H, 'ELD Match', '7mm', 0.284, 180, 0.796, 0.401],
@@ -55,8 +97,35 @@ const RAW_BULLETS = [
   [B, 'Hybrid Target', '7mm', 0.284, 180, 0.68, 0.349],
   [B, 'Juggernaut OTM Tactical', '30 cal', 0.308, 185, 0.552, 0.283],
   [B, 'Hybrid Target', '30 cal', 0.308, 215, 0.691, 0.354],
-  [S, 'HPBT MatchKing', '30 cal', 0.308, 168, 0.462, null],
-  [S, 'HPBT MatchKing', '30 cal', 0.308, 175, 0.505, 0.25],
+  [
+    S,
+    'HPBT MatchKing',
+    '30 cal',
+    0.308,
+    168,
+    0.462,
+    null,
+    [
+      [0.462, 2600],
+      [0.447, 2100],
+      [0.424, 1600],
+      [0.405, 0],
+    ],
+  ],
+  [
+    S,
+    'HPBT MatchKing',
+    '30 cal',
+    0.308,
+    175,
+    0.505,
+    0.25,
+    [
+      [0.505, 2800],
+      [0.496, 1800],
+      [0.485, 0],
+    ],
+  ],
 ];
 
 // Bullets sold only loaded in the maker's ammunition, not as components.
@@ -69,7 +138,17 @@ const RAW_LOADED_ONLY = [
   [F, 'OTM subsonic', '30 cal', 0.308, 220, 0.65, null],
 ];
 
-const toBullet = ([maker, name, caliber, diameter, weight, g1, g7]) => ({ kind: 'bullet', maker, name, caliber, diameter, weight, g1, g7 });
+const toBullet = ([maker, name, caliber, diameter, weight, g1, g7, bands]) => ({
+  kind: 'bullet',
+  maker,
+  name,
+  caliber,
+  diameter,
+  weight,
+  g1,
+  g7,
+  ...(bands ? { g1Bands: bands.map(([bc, minFps]) => ({ bc, minFps })) } : {}),
+});
 const LOADED_ONLY = RAW_LOADED_ONLY.map(toBullet);
 
 export const BULLETS = RAW_BULLETS.map(toBullet);
@@ -191,8 +270,9 @@ export function loadFieldsFrom(entry) {
     bullet: `${b.weight} gr ${b.maker} ${b.name}`,
     weight: b.weight,
     diameter: b.diameter,
-    dragModel: b.g7 ? 'G7' : 'G1',
-    bc: b.g7 || b.g1,
+    dragModel: b.g1Bands || !b.g7 ? 'G1' : 'G7',
+    bc: b.g1Bands || !b.g7 ? b.g1 : b.g7,
+    bcBands: b.g1Bands ? b.g1Bands.map((x) => ({ ...x })) : [],
   };
   if (entry.kind === 'factory') {
     fields.name = `${entry.maker} ${entry.line} ${entry.cartridge}`;

@@ -138,3 +138,60 @@ test('standardAt gives conditions with that density altitude', () => {
     assert.ok(Math.abs(da - alt) < 40, `${alt} -> ${da}`);
   }
 });
+
+test('multi-point truing recovers MV and BC from DOPE', async () => {
+  const { solve, fitMvBc } = await import('../js/solver.js');
+  const gun = { sightHeight: 1.9, zeroRange: 100, twist: 8 };
+  const truth = { weight: 140, diameter: 0.264, dragModel: 'G7', bc: 0.29, muzzleVelocity: 2660 };
+  const env = { tempF: 59, pressureInHg: 29.92, humidity: 0 };
+  const shot = { lookAngleDeg: 0, windMph: 0, spinDrift: false };
+  const ranges = [300, 500, 700, 900].map((y) => y * 0.9144);
+  const real = solve(gun, truth, env, shot, ranges).rows;
+  const points = real.map((r) => ({ rangeM: r.rangeM, elevRad: r.elevRad, env, shot }));
+  const guess = { ...truth, bc: 0.315, muzzleVelocity: 2710 };
+  const fit = fitMvBc(gun, guess, points);
+  assert.equal(fit.mode, 'both');
+  assert.ok(Math.abs(fit.mv - 2660) < 8, `mv ${fit.mv}`);
+  assert.ok(Math.abs(fit.bc - 0.29) < 0.006, `bc ${fit.bc}`);
+  assert.ok(fit.rmsAfter < fit.rmsBefore / 20);
+  assert.equal(fit.atLimit, false);
+  // Close together: MV only.
+  const near = fitMvBc(gun, guess, points.slice(0, 1));
+  assert.equal(near.mode, 'mv');
+  assert.equal(near.bc, 0.315);
+});
+
+test('speed-banded BC and aero jump', async () => {
+  const { solve, bandsFor } = await import('../js/solver.js');
+  const gun = { sightHeight: 1.5, zeroRange: 100, twist: 10, twistDir: 'R' };
+  const env = { tempF: 59, pressureInHg: 29.92, humidity: 0 };
+  const shot = { lookAngleDeg: 0, windMph: 0, spinDrift: false };
+  const smk = { weight: 168, diameter: 0.308, length: 1.215, dragModel: 'G1', bc: 0.462, muzzleVelocity: 2650 };
+  const bands = [
+    { bc: 0.462, minFps: 2600 },
+    { bc: 0.447, minFps: 2100 },
+    { bc: 0.424, minFps: 1600 },
+    { bc: 0.405, minFps: 0 },
+  ];
+  const at = [1000 * 0.9144];
+  const single = solve(gun, smk, env, shot, at).rows[0];
+  const banded = solve(gun, { ...smk, bcBands: bands }, env, shot, at).rows[0];
+  assert.ok(banded.elevRad > single.elevRad, 'lower BCs at low speed: more drop');
+  assert.ok(banded.velocityFps < single.velocityFps);
+  // Truing the BC scales the bands.
+  assert.ok(Math.abs(bandsFor({ bc: 0.4851, bcBands: bands })[1].bc - 0.447 * 1.05) < 1e-9);
+  assert.equal(bandsFor({ bc: 0.46, bcBands: [bands[0]] }), null);
+
+  // Aero jump: RH twist, wind from 9 o'clock lifts impact (dial less); from 3 drops it.
+  const calm = solve(gun, smk, env, shot, at).rows[0];
+  const fromLeft = solve(gun, smk, env, { ...shot, windMph: 10, windFromDeg: 270 }, at).rows[0];
+  const fromRight = solve(gun, smk, env, { ...shot, windMph: 10, windFromDeg: 90 }, at).rows[0];
+  assert.ok(fromLeft.jumpRad > 0 && fromRight.jumpRad < 0);
+  const moa = (fromLeft.jumpRad * 180 * 60) / Math.PI;
+  assert.ok(moa > 0.1 && moa < 0.6, `jump ${moa} MOA for 10 mph`);
+  assert.ok(Math.abs(fromLeft.elevRad + fromLeft.jumpRad - (calm.elevRad + 0)) < 2e-4);
+  const off = solve(gun, smk, env, { ...shot, windMph: 10, windFromDeg: 270, aeroJump: false }, at).rows[0];
+  assert.equal(off.jumpRad, 0);
+  const lh = solve({ ...gun, twistDir: 'L' }, smk, env, { ...shot, windMph: 10, windFromDeg: 270 }, at).rows[0];
+  assert.ok(lh.jumpRad < 0);
+});

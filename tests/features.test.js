@@ -431,3 +431,38 @@ test('ammo count, range-session log and scopes', async () => {
   assert.equal(gun.altScopes[0].optic.name, 'Match scope');
   assert.equal(store.dopeNear(load, 500, 5, gun).id, 'd2');
 });
+
+test('voice: spoken numbers, wind and targets', async () => {
+  const { parseCommand, wordsToDigits, spokenSolution } = await import('../js/voice.js');
+  assert.equal(wordsToDigits('six hundred fifty'), '650');
+  assert.equal(wordsToDigits('six fifty'), '650');
+  assert.equal(wordsToDigits('one thousand two hundred'), '1200');
+  assert.equal(wordsToDigits('eight twenty five'), '825');
+  const t = [
+    { id: 'r', name: 'Ram' },
+    { id: 'p', name: 'Plate 2' },
+  ];
+  assert.deepEqual(parseCommand("six hundred wind ten from three o'clock", t), {
+    heard: "600 wind 10 from 3 o'clock",
+    windClock: 3,
+    windMph: 10,
+    rangeYd: 600,
+  });
+  assert.deepEqual(parseCommand('seven fifty wind 8 at 9', t), { heard: '750 wind 8 at 9', windMph: 8, windClock: 9, rangeYd: 750 });
+  assert.equal(parseCommand('ram', t).targetId, 'r');
+  assert.equal(parseCommand('plate two', t).targetId, 'p');
+  assert.equal(parseCommand('four hundred no wind', t).windMph, 0);
+  assert.equal(parseCommand('hello', t).rangeYd, undefined);
+  const words = spokenSolution({
+    range: 600,
+    rangeUnit: 'yd',
+    units: 'MIL',
+    elev: 4.23,
+    elevClicks: 42,
+    wind: -0.84,
+    windClicks: 8,
+    windMph: 10,
+    windClock: 9,
+  });
+  assert.equal(words, "600 yards. Wind 10 from 9 o'clock. Up 4.2 mils, 42 clicks. Hold left 0.8 mils, 8 clicks.");
+});

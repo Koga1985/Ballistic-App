@@ -1105,3 +1105,84 @@ details.card > summary h2 {
   display: inline;
   margin: 0;
 }
+.quick-bar {
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-wrap: wrap;
+}
+.stepper.big input {
+  font-size: 2rem;
+  font-weight: 700;
+  text-align: center;
+}
+.stepper.big .btn {
+  font-size: 1.1rem;
+  min-width: 64px;
+}
+.quick-wind {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px 10px;
+  align-items: end;
+  margin: 10px 0;
+}
+.quick-wind .row {
+  grid-column: 1 / -1;
+}
+.quick-sol {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+  margin: 10px 0;
+}
+.quick-sol > div {
+  background: var(--card);
+  border: 2px solid var(--accent);
+  border-radius: 14px;
+  padding: 12px 8px;
+  text-align: center;
+}
+.quick-sol small {
+  display: block;
+  text-transform: uppercase;
+  letter-spacing: 0.08em;
+  color: var(--muted);
+}
+.quick-sol b {
+  display: block;
+  font-size: 2.6rem;
+  line-height: 1.1;
+}
+.quick-sol span {
+  color: var(--muted);
+  font-size: 0.9rem;
+}
+.quick-targets {
+  margin-top: 10px;
+}
+.btn.talk {
+  font-weight: 700;
+}
+.timer-clock {
+  font-size: 4rem;
+  font-weight: 800;
+  text-align: center;
+  font-variant-numeric: tabular-nums;
+  margin: 8px 0;
+}
+.timer-main {
+  justify-content: center;
+}
+.btn.big {
+  padding: 16px 40px;
+  font-size: 1.3rem;
+  font-weight: 700;
+}
+.timer-dial {
+  font-size: 1.1rem;
+}
+.fit-list {
+  list-style: none;
+  padding: 0;
+  margin: 0 0 8px;
+}

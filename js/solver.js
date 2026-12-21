@@ -43,6 +43,9 @@ export function millerStability({ weight, diameter, length, twist, mvFps, tempF,
  * Integrate one trajectory.
  * @param p.mv           muzzle velocity, m/s
  * @param p.bc           ballistic coefficient (lb/in^2) for p.dragModel
+ * @param p.bcBands      optional [{ bc, minMps }] by minMps, highest first:
+ *                       a BC for each speed band (Sierra publishes these);
+ *                       replaces p.bc
  * @param p.dragModel    'G1' | 'G7'
  * @param p.sightHeight  metres
  * @param p.boreAngle    radians, bore relative to line of sight
@@ -58,7 +61,13 @@ export function millerStability({ weight, diameter, length, twist, mvFps, tempF,
  */
 export function integrate(p) {
   const table = TABLES[p.dragModel] || TABLES.G7;
-  const k0 = (p.air.density * Math.PI) / (8 * p.bc * BC_TO_SI);
+  const kAir = (p.air.density * Math.PI) / (8 * BC_TO_SI);
+  const bands = p.bcBands?.length ? p.bcBands : null;
+  const bcAt = (speed) => {
+    if (!bands) return p.bc;
+    for (const b of bands) if (speed >= b.minMps) return b.bc;
+    return bands[bands.length - 1].bc;
+  };
   const c = p.air.speedOfSound;
   const gx = -G * Math.sin(p.lookAngle || 0);
   const gy = -G * Math.cos(p.lookAngle || 0);
@@ -86,7 +95,7 @@ export function integrate(p) {
     const ry = s[4];
     const rz = s[5] - (w.z || 0);
     const speed = Math.hypot(rx, ry, rz);
-    const k = k0 * cdAt(table, speed / c) * speed;
+    const k = (kAir / bcAt(speed)) * cdAt(table, speed / c) * speed;
     let ax = -k * rx + gx;
     let ay = -k * ry + gy;
     let az = -k * rz;
@@ -141,10 +150,10 @@ export function integrate(p) {
 }
 
 /** Bore angle that puts the bullet on the line of sight at the zero range. */
-export function solveBoreAngle({ mv, bc, dragModel, sightHeight, zeroRange, air }) {
+export function solveBoreAngle({ mv, bc, bcBands, dragModel, sightHeight, zeroRange, air }) {
   let angle = Math.atan(sightHeight / zeroRange);
   for (let i = 0; i < 30; i++) {
-    const [pt] = integrate({ mv, bc, dragModel, sightHeight, boreAngle: angle, air, ranges: [zeroRange] });
+    const [pt] = integrate({ mv, bc, bcBands, dragModel, sightHeight, boreAngle: angle, air, ranges: [zeroRange] });
     if (!pt) throw new Error('The bullet does not reach the zero range.');
     const err = pt.y / zeroRange;
     angle -= err;
@@ -189,6 +198,7 @@ export function solve(gun, load, env, shot, rangesM) {
   if (!(bc > 0)) throw new Error('The load needs a ballistic coefficient.');
   if (!(Number(load.muzzleVelocity) > 0)) throw new Error('The load needs a muzzle velocity.');
   if (!(sightHeight > 0)) throw new Error('The gun needs a sight height.');
+  const bcBands = bandsFor(load);
 
   // Zero conditions: what the rifle was zeroed in. Defaults to standard air
   // unless the load records the zero day's temperature and pressure.
@@ -199,7 +209,7 @@ export function solve(gun, load, env, shot, rangesM) {
   };
   const zeroAir = airProperties(zeroEnv);
   const zeroMv = muzzleVelocityFps(load, zeroEnv.tempF) * FT;
-  const boreAngle = solveBoreAngle({ mv: zeroMv, bc, dragModel, sightHeight, zeroRange, air: zeroAir });
+  const boreAngle = solveBoreAngle({ mv: zeroMv, bc, bcBands, dragModel, sightHeight, zeroRange, air: zeroAir });
 
   const air = airProperties(env);
   const mvFps = muzzleVelocityFps(load, env.tempF);
@@ -218,10 +228,36 @@ export function solve(gun, load, env, shot, rangesM) {
   }
 
   const ranges = [...rangesM].sort((a, b) => a - b);
-  const pts = integrate({ mv, bc, dragModel, sightHeight, boreAngle, air, lookAngle: look, wind, windZones, coriolis, ranges });
+  const pts = integrate({ mv, bc, bcBands, dragModel, sightHeight, boreAngle, air, lookAngle: look, wind, windZones, coriolis, ranges });
 
   // Full-value 1 mph crosswind for wind brackets.
-  const perMph = integrate({ mv, bc, dragModel, sightHeight, boreAngle, air, lookAngle: look, wind: windVector(10, 90), ranges });
+  const perMph = integrate({ mv, bc, bcBands, dragModel, sightHeight, boreAngle, air, lookAngle: look, wind: windVector(10, 90), ranges });
+
+  const sgAll = millerStability({
+    weight: Number(load.weight),
+    diameter: Number(load.diameter),
+    length: Number(load.length),
+    twist: Number(gun.twist),
+    mvFps,
+    tempF: env.tempF,
+    pressureInHg: env.pressureInHg,
+  });
+  // Aerodynamic jump (Litz): a crosswind tips the bullet's nose as it leaves
+  // the muzzle, which moves the whole trajectory up or down by a fixed
+  // angle. Right-hand twist: wind from the left lifts it, from the right
+  // drops it. MOA per mph of crosswind = 0.01 SG - 0.0024 L + 0.032, with L
+  // the bullet length in calibers. Uses the wind near the muzzle.
+  let jumpRad = 0;
+  if (shot.aeroJump !== false && sgAll) {
+    const lengthCal = Number(load.length) / Number(load.diameter);
+    const moaPerMph = Math.max(0, 0.01 * Math.min(sgAll, 3) - 0.0024 * lengthCal + 0.032);
+    const near = windZones ? [...shot.windZones].sort((a, b) => (Number(a.untilM) || Infinity) - (Number(b.untilM) || Infinity))[0] : null;
+    const mph = near ? Number(near.mph) || 0 : Number(shot.windMph) || 0;
+    const fromDeg = near ? Number(near.fromDeg) || 0 : Number(shot.windFromDeg) || 0;
+    const fromRightMph = mph * Math.sin((fromDeg * Math.PI) / 180);
+    const twistSign = gun.twistDir === 'L' ? -1 : 1;
+    jumpRad = (-twistSign * moaPerMph * fromRightMph * Math.PI) / (180 * 60); // + = impact moves up
+  }
 
   let sg = null;
   if (shot.spinDrift !== false) {
@@ -241,7 +277,19 @@ export function solve(gun, load, env, shot, rangesM) {
   const bracketSpeeds = (shot.windBracketsMph || []).map(Number).filter((x) => Number.isFinite(x) && x >= 0);
   const brackets = bracketSpeeds.map((mph) => ({
     mph,
-    pts: integrate({ mv, bc, dragModel, sightHeight, boreAngle, air, lookAngle: look, wind: windVector(mph, Number(shot.windFromDeg)), coriolis, ranges }),
+    pts: integrate({
+      mv,
+      bc,
+      bcBands,
+      dragModel,
+      sightHeight,
+      boreAngle,
+      air,
+      lookAngle: look,
+      wind: windVector(mph, Number(shot.windFromDeg)),
+      coriolis,
+      ranges,
+    }),
   }));
 
   const weight = Number(load.weight) || 0;
@@ -255,7 +303,8 @@ export function solve(gun, load, env, shot, rangesM) {
       dropM: pt.y,
       windM: z,
       // Correction to dial/hold: + = up / right.
-      elevRad: r > 0 ? -Math.atan2(pt.y, r) : 0,
+      elevRad: r > 0 ? -Math.atan2(pt.y, r) - jumpRad : 0,
+      jumpRad: r > 0 ? jumpRad : 0,
       windRad: r > 0 ? -Math.atan2(z, r) : 0,
       windPerMphRad: r > 0 && w1 ? Math.abs(Math.atan2(w1.z, r)) / 10 : 0,
       windBrackets: brackets.map((b) => {
@@ -274,6 +323,8 @@ export function solve(gun, load, env, shot, rangesM) {
     air,
     muzzleVelocityFps: mvFps,
     stability: sg,
+    aeroJumpRad: jumpRad,
+    bcBands,
     boreAngle,
     zeroYd,
     coriolisApplied: !!coriolis,
@@ -369,4 +420,110 @@ export function applyZeroShift(rows, shift) {
 export function zonesForRange(zones, targetM) {
   if (!Array.isArray(zones) || zones.length !== 3 || !(targetM > 0)) return null;
   return zones.map((zn, i) => ({ mph: Number(zn.mph) || 0, fromDeg: Number(zn.fromDeg) || 0, untilM: i < 2 ? (targetM * (i + 1)) / 3 : Infinity }));
+}
+
+/**
+ * A load's speed-banded BCs as the integrator wants them ([{ bc, minMps }],
+ * highest band first), or null. The bands keep their published shape but
+ * scale with the load's BC (the top band's value), so truing the BC moves
+ * them all.
+ */
+export function bandsFor(load) {
+  const raw = (Array.isArray(load?.bcBands) ? load.bcBands : [])
+    .map((b) => ({ bc: Number(b.bc), minFps: Number(b.minFps) || 0 }))
+    .filter((b) => b.bc > 0)
+    .sort((a, b) => b.minFps - a.minFps);
+  if (raw.length < 2) return null;
+  const scale = Number(load.bc) > 0 ? Number(load.bc) / raw[0].bc : 1;
+  return raw.map((b) => ({ bc: b.bc * scale, minMps: b.minFps * FT }));
+}
+
+/**
+ * True muzzle velocity and BC together from several confirmed DOPE entries.
+ * points: [{ rangeM, elevRad (what really hit, + up), env, shot }].
+ * Fits both when the ranges are spread out (the farthest at least 1.4x the
+ * nearest and past 400 m), otherwise only the muzzle velocity: close
+ * entries can't tell the two apart. Damped Gauss-Newton on the two scale
+ * factors, within MV ±25% and BC ±35%.
+ * Returns { mv, bc, mode: 'both' | 'mv', before: [rad], after: [rad],
+ * rmsBefore, rmsAfter, atLimit } (residual = calculated - real, + = calculator
+ * high), or null if nothing fits.
+ */
+export function fitMvBc(gun, load, points) {
+  const pts = points.filter((p) => p.rangeM > 0 && Number.isFinite(p.elevRad));
+  const mv0 = Number(load.muzzleVelocity);
+  const bc0 = Number(load.bc);
+  if (!pts.length || !(mv0 > 0) || !(bc0 > 0)) return null;
+  const ranges = pts.map((p) => p.rangeM);
+  const both = pts.length >= 2 && Math.max(...ranges) >= 1.4 * Math.min(...ranges) && Math.max(...ranges) > 400;
+  const resid = (a, b) => {
+    try {
+      return pts.map((p) => {
+        const row = solve(gun, { ...load, muzzleVelocity: mv0 * a, bc: bc0 * b }, p.env, { ...p.shot, windMph: 0, windZonesOn: false, windZones: undefined }, [
+          p.rangeM,
+        ]).rows[0];
+        if (!row) throw new Error('short');
+        return row.elevRad - p.elevRad;
+      });
+    } catch {
+      return null;
+    }
+  };
+  const sse = (r) => r.reduce((s, x) => s + x * x, 0);
+  const clamp = (x, lo, hi) => Math.min(hi, Math.max(lo, x));
+  let a = 1;
+  let b = 1;
+  let r = resid(a, b);
+  if (!r) return null;
+  const before = r.slice();
+  let lambda = 1e-3;
+  for (let it = 0; it < 12; it++) {
+    const ha = 0.002;
+    const hb = 0.005;
+    const ra = resid(a + ha, b);
+    const rb = both ? resid(a, b + hb) : null;
+    if (!ra || (both && !rb)) break;
+    const ja = ra.map((x, i) => (x - r[i]) / ha);
+    const jb = both ? rb.map((x, i) => (x - r[i]) / hb) : null;
+    let improved = false;
+    for (let tries = 0; tries < 6 && !improved; tries++) {
+      let da;
+      let db = 0;
+      if (both) {
+        // (JtJ + lambda diag) d = -Jt r
+        const aa = ja.reduce((s, x) => s + x * x, 0);
+        const bb = jb.reduce((s, x) => s + x * x, 0);
+        const ab = ja.reduce((s, x, i) => s + x * jb[i], 0);
+        const ga = ja.reduce((s, x, i) => s + x * r[i], 0);
+        const gb = jb.reduce((s, x, i) => s + x * r[i], 0);
+        const A = aa * (1 + lambda);
+        const B = bb * (1 + lambda);
+        const det = A * B - ab * ab;
+        if (!(Math.abs(det) > 0)) break;
+        da = (-ga * B + gb * ab) / det;
+        db = (-gb * A + ga * ab) / det;
+      } else {
+        const aa = ja.reduce((s, x) => s + x * x, 0);
+        const ga = ja.reduce((s, x, i) => s + x * r[i], 0);
+        if (!(aa > 0)) break;
+        da = -ga / (aa * (1 + lambda));
+      }
+      const na = clamp(a + da, 0.75, 1.25);
+      const nb = clamp(b + db, 0.65, 1.35);
+      const nr = resid(na, nb);
+      if (nr && sse(nr) < sse(r)) {
+        const small = Math.abs(na - a) < 1e-5 && Math.abs(nb - b) < 1e-5;
+        a = na;
+        b = nb;
+        r = nr;
+        lambda = Math.max(1e-6, lambda / 4);
+        improved = true;
+        if (small) it = 99;
+      } else lambda *= 8;
+    }
+    if (!improved) break;
+  }
+  const rms = (x) => Math.sqrt(sse(x) / x.length);
+  const atLimit = a <= 0.7501 || a >= 1.2499 || (both && (b <= 0.6501 || b >= 1.3499));
+  return { mv: mv0 * a, bc: bc0 * b, mode: both ? 'both' : 'mv', before, after: r, rmsBefore: rms(before), rmsAfter: rms(r), atLimit };
 }
