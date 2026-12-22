@@ -1,7 +1,7 @@
 // Settings, backup and restore, and built-in help.
 import * as store from './store.js';
 import { TERMS, TRUING_GUIDE } from './help.js';
-import { S, esc, persist, state, toast, ui } from './ui-core.js';
+import { S, esc, persist, state, toast, ui, SHOOTER_TYPES } from './ui-core.js';
 import { download, rerender } from './app.js';
 
 // ---------- settings ----------
@@ -44,11 +44,52 @@ export function viewHelp() {
     <div class="card"><h2>Terms</h2>${terms}</div>`;
 }
 
+// ---------- safety note and shooter type ----------
+
+export const SAFETY_NOTE = [
+  "The numbers here are calculations from what you enter. A wrong sight height, velocity or BC, or wind the weather service can't see, puts the shot somewhere else.",
+  "Confirm your holds on paper at the distances you'll shoot before you shoot game or at distance, and again when anything changes: ammo lot, scope, conditions.",
+  "Know your target and what's beyond it. The app is an aid to your judgment, not a replacement for it: every shot is your responsibility.",
+];
+
+/** First-open card: the safety note and "what do you shoot?". Shown until answered. */
+export function welcomeNote() {
+  if (state.meta.safetyAck) return '';
+  return `<div class="card welcome no-print">
+    <h2>Before you use it</h2>
+    <ul class="safety">${SAFETY_NOTE.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+    <p><b>What do you shoot mostly?</b> The app puts those tools first; everything else stays under More tools. Change it any time in Settings.</p>
+    <div class="type-pick">${SHOOTER_TYPES.map(
+      ([k, label, what]) => `<button class="btn" data-action="shooter-type" data-type="${k}"><b>${esc(label)}</b><small>${esc(what)}</small></button>`,
+    ).join('')}</div>
+    <button class="linkish" data-action="shooter-type" data-type="">I understand: show me everything</button>
+  </div>`;
+}
+
+export function viewSafety() {
+  return `<div class="card"><div class="row space"><h2>Safety note</h2><a class="btn small" href="#settings">← Settings</a></div>
+    <ul class="safety">${SAFETY_NOTE.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+    ${state.meta.safetyAck ? `<p class="muted small">Read on ${esc(new Date(state.meta.safetyAck).toLocaleDateString())}.</p>` : ''}</div>`;
+}
+
+function shooterTypeCard() {
+  const cur = S().shooterType || '';
+  return `<div class="card">
+    <h2>What you shoot</h2>
+    <p class="hint">Puts the tools you use first on the Shoot and Card tabs. The rest stay under More tools.</p>
+    <div class="seg">${[...SHOOTER_TYPES.map(([k, label]) => [k, label]), ['', 'Everything']]
+      .map(([k, label]) => `<button class="${cur === k ? 'on' : ''}" data-action="shooter-type" data-type="${k}">${esc(label)}</button>`)
+      .join('')}</div>
+    <p class="small"><a href="#safety">Read the safety note</a></p>
+  </div>`;
+}
+
 export function viewSettings() {
   const s = S();
   const opt = (name, value, options) =>
     `<select data-setting="${name}">${options.map(([v, t]) => `<option value="${v}" ${v === value ? 'selected' : ''}>${t}</option>`).join('')}</select>`;
   return `
+    ${shooterTypeCard()}
     <div class="card row space"><div><b>Help</b><div class="muted small">What the terms mean, and how to true your rifle.</div></div><a class="btn small" href="#help">Open</a></div>
     <div class="card row space"><div><b>Rifle checkup</b><div class="muted small">What's missing or worth a look for each rifle and load.</div></div><a class="btn small" href="#checkup">Open</a></div>
     <div class="card row space"><div><b>Field test</b><div class="muted small">A checklist for trying the sensor, speech, sharing and offline features on your phone.</div></div><a class="btn small" href="#fieldtest">Open</a></div>

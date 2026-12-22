@@ -120,7 +120,7 @@ const comparePicksKeys = () => {
   const p = comparePicks();
   return { a: p.a?.key, b: p.b?.key };
 };
-import { saveBackupFile, shareBackup, showTip, viewHelp, viewSettings } from './ui-settings.js';
+import { saveBackupFile, shareBackup, showTip, viewHelp, viewSettings, viewSafety } from './ui-settings.js';
 
 // ---------- routing ----------
 
@@ -155,6 +155,10 @@ function route() {
     case 'addloads':
       html = viewAddLoads(a);
       tab = 'guns';
+      break;
+    case 'safety':
+      html = viewSafety();
+      tab = 'settings';
       break;
     case 'checkup':
       html = viewCheckup();
@@ -1154,7 +1158,8 @@ app.addEventListener('click', async (e) => {
       });
       persist();
       toast(`${shot.hit ? 'Hit' : 'Miss'} recorded${shot.cold ? ' (cold bore)' : ''}.`);
-      document.getElementById('shotlog').innerHTML = shotLogHtml();
+      const sl = document.getElementById('shotlog');
+      if (sl) sl.innerHTML = shotLogHtml();
       break;
     }
     case 'add-loads': {
@@ -1189,6 +1194,17 @@ app.addEventListener('click', async (e) => {
       for (const x of re) x.load.muzzleVelocity = x.mv;
       persist();
       toast(`Re-estimated ${re.length} load${re.length === 1 ? '' : 's'}. Still estimates: chronograph to confirm.`);
+      rerender();
+      break;
+    }
+    case 'shooter-type': {
+      const t = btn.dataset.type || '';
+      const first = !state.meta.safetyAck;
+      state.settings.shooterType = t;
+      if (first) state.meta.safetyAck = new Date().toISOString();
+      persist();
+      const label = { hunter: 'hunting', prs: 'PRS and matches', range: 'range and practice' }[t];
+      toast(label ? `Set up for ${label}. Everything else is under More tools.` : 'Showing everything.');
       rerender();
       break;
     }
@@ -1237,7 +1253,8 @@ app.addEventListener('click', async (e) => {
           ? `Saved. Average of ${off.n} cold-bore shots will be applied to your first shot each day.`
           : `Saved. After ${store.COLD_BORE_MIN - off.n} more cold-bore shot${store.COLD_BORE_MIN - off.n === 1 ? '' : 's'} the app applies the average.`,
       );
-      document.getElementById('shotlog').innerHTML = shotLogHtml();
+      const sl = document.getElementById('shotlog');
+      if (sl) sl.innerHTML = shotLogHtml();
       break;
     }
     case 'cold-clear': {
@@ -1256,7 +1273,8 @@ app.addEventListener('click', async (e) => {
       if (!last || last.logged) return toast(last ? 'That shot is already in the rifle log.' : 'Nothing to undo.', true);
       gun.shots = gun.shots.filter((x) => x !== last);
       persist();
-      document.getElementById('shotlog').innerHTML = shotLogHtml();
+      const sl = document.getElementById('shotlog');
+      if (sl) sl.innerHTML = shotLogHtml();
       break;
     }
     case 'shot-delete': {

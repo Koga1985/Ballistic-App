@@ -154,6 +154,22 @@ runs offline.
 3. Chrome menu (⋮) → **Add to Home screen** → **Install**.
 4. Allow location when you first tap *Get weather here*.
 
+## First open: safety note and what you shoot
+
+The first screen starts with a short safety note: the numbers are
+calculations from what you enter, so confirm your holds on paper before you
+shoot game or at distance. It then asks what you shoot mostly, and puts
+those tools first; everything else stays under **More tools** on the Shoot
+tab. Change it in Settings → **What you shoot**, which also links back to
+the safety note.
+
+| | Up front | Under More tools |
+|---|---|---|
+| **Hunting** | Moving-target lead, legal shooting light, point-blank and ethical range first on the Card tab | Recording shots, saved targets, stage timer |
+| **PRS and matches** | Stage timer button, recording shots and hit rates, saved targets and stages | Moving target; hunting card only for loads with hunting limits |
+| **Range and practice** | Recording shots, saved targets | Moving target, stage timer |
+| **Everything** | All of it, as before | |
+
 ## Setting up a rifle
 
 The first time you open the app it offers **Set up my rifle** (a short

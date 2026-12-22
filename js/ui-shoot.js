@@ -14,6 +14,7 @@ import { degToClock } from './weather.js';
 import { radTo, toRad, rangeToM, mToRange } from './units.js';
 import {
   S,
+  forType,
   computeAt,
   dialElev,
   computeShot,
@@ -50,7 +51,7 @@ import {
   windLabel,
 } from './ui-core.js';
 import { cardTable } from './ui-cards.js';
-import { tip } from './ui-settings.js';
+import { tip, welcomeNote } from './ui-settings.js';
 import { rerender } from './app.js';
 
 // ---------- trigger view ----------
@@ -108,12 +109,51 @@ function mismatchHtml(gun, load) {
   );
 }
 
+/** Moving target lead: up front for hunters, under More tools for others. */
+function moverHtml() {
+  const sh = state.shot;
+  return `<details class="mover" data-remember="mover" ${openAttr('mover', num(sh.targetMph) > 0)}>
+        <summary>Moving target</summary>
+        <div class="grid">
+          <label>Target speed (mph)<input inputmode="decimal" data-bind="shot.targetMph" value="${esc(fmtIn(num(sh.targetMph) || 0, 1))}"></label>
+          <label>Moving<div class="seg">
+            <button class="${sh.targetDir === 'L' ? 'on' : ''}" data-action="target-dir" data-dir="L">← Left</button>
+            <button class="${sh.targetDir !== 'L' ? 'on' : ''}" data-action="target-dir" data-dir="R">Right →</button>
+          </div></label>
+        </div>
+        <div class="row tight">
+          ${[
+            ['Stop', 0],
+            ['Walk 3', 3],
+            ['Trot 8', 8],
+            ['Run 15', 15],
+          ]
+            .map(([t, v]) => `<button class="btn small" data-action="target-speed" data-mph="${v}">${t}</button>`)
+            .join('')}
+        </div>
+      </details>`;
+}
+
+/** What's inside More tools, for its summary line. */
+function moreSummary() {
+  return [
+    !forType('hunter') ? 'moving target' : '',
+    !forType('prs', 'range') ? 'record shots · saved targets' : '',
+    'hit probability',
+    'spotting correction',
+    'map',
+    'timer',
+  ]
+    .filter(Boolean)
+    .join(' · ');
+}
+
 function viewQuick() {
   const { gun, load } = selected();
   const sh = state.shot;
   const clock = degToClock(num(sh.windFromDeg) || 0);
   const tg = store.stageTargets(state, state.targetStage || '');
-  return `<div class="quick">
+  return `${welcomeNote()}<div class="quick">
     <div class="row space quick-bar">
       ${
         state.guns.reduce((n, g) => n + g.loads.length, 0) > 1
@@ -148,7 +188,7 @@ function viewQuick() {
             .join('')}</div>`
         : ''
     }
-    <div class="card" id="shotlog">${shotLogHtml()}</div>
+    ${forType('prs', 'range') ? `<div class="card" id="shotlog">${shotLogHtml()}</div>` : ''}
   </div>`;
 }
 
@@ -464,18 +504,24 @@ export function viewShoot() {
     if (state.guns.length) {
       return `<div class="card empty"><h2>Add a load</h2><p>Your rifle needs a load (bullet, BC, muzzle velocity) before it can call a shot.</p><a class="btn primary" href="#load/${state.guns[0].id}/new">Add a load</a></div>`;
     }
-    return noProfiles();
+    return welcomeNote() + noProfiles();
   }
   const c = state.conditions;
   const sh = state.shot;
   const air = safeAir();
   const az = num(sh.azimuthDeg);
 
-  return `${backupBanner()}
+  const mover = moverHtml();
+  const later = [
+    !forType('hunter') ? mover : '',
+    !forType('prs', 'range') ? `<div class="card" id="shotlog">${shotLogHtml()}</div>` : '',
+    !forType('prs', 'range') ? targetsCard() : '',
+  ].join('');
+  return `${backupBanner()}${welcomeNote()}
     <div class="row quick-bar">
       <button class="btn small" data-action="quick-view" data-on="1">Trigger view</button>
       ${talkButtons()}
-      <a class="btn small" href="#timer">Stage timer</a>
+      ${forType('prs') ? '<a class="btn small" href="#timer">Stage timer</a>' : ''}
     </div>
     <div class="card">
       <label class="full">Rifle · load ${profileSelect()}</label>
@@ -501,7 +547,7 @@ export function viewShoot() {
         <label class="btn">Import Kestrel file<input type="file" accept=".csv,text/csv,text/plain" data-action="kestrel" hidden></label>
       </div>
       <div class="hint">${esc(conditionsSource())}</div>
-      <div class="sun" id="sun">${sunHtml()}</div>
+      ${forType('hunter') ? `<div class="sun" id="sun">${sunHtml()}</div>` : ''}
     </details>
 
     <div class="card">
@@ -528,34 +574,15 @@ export function viewShoot() {
         <label class="check"><input type="checkbox" data-bind="shot.aeroJump" ${sh.aeroJump !== false ? 'checked' : ''}> Aero jump ${tip('aeroJump')}</label>
         <label class="check"><input type="checkbox" data-bind="shot.coriolis" ${sh.coriolis ? 'checked' : ''}> Coriolis ${tip('coriolis')}</label>
       </div>
-      <details class="mover" data-remember="mover" ${openAttr('mover', num(sh.targetMph) > 0)}>
-        <summary>Moving target</summary>
-        <div class="grid">
-          <label>Target speed (mph)<input inputmode="decimal" data-bind="shot.targetMph" value="${esc(fmtIn(num(sh.targetMph) || 0, 1))}"></label>
-          <label>Moving<div class="seg">
-            <button class="${sh.targetDir === 'L' ? 'on' : ''}" data-action="target-dir" data-dir="L">← Left</button>
-            <button class="${sh.targetDir !== 'L' ? 'on' : ''}" data-action="target-dir" data-dir="R">Right →</button>
-          </div></label>
-        </div>
-        <div class="row tight">
-          ${[
-            ['Stop', 0],
-            ['Walk 3', 3],
-            ['Trot 8', 8],
-            ['Run 15', 15],
-          ]
-            .map(([t, v]) => `<button class="btn small" data-action="target-speed" data-mph="${v}">${t}</button>`)
-            .join('')}
-        </div>
-      </details>
+      ${forType('hunter') ? mover : ''}
     </div>
 
     <div class="card solution" id="solution">${solutionHtml()}</div>
-    <div class="card" id="shotlog">${shotLogHtml()}</div>
-    ${targetsCard()}
+    ${forType('prs', 'range') ? `<div class="card" id="shotlog">${shotLogHtml()}</div>${targetsCard()}` : ''}
     <details class="card fold more" data-remember="more" ${openAttr('more', false)}>
-      <summary><h2>More tools</h2><span class="muted small">Hit probability · spotting correction · map · timer</span></summary>
+      <summary><h2>More tools</h2><span class="muted small">${esc(moreSummary())}</span></summary>
       <div class="row"><a class="btn small" href="#map">Map ranging</a><a class="btn small" href="#timer">Stage timer</a><a class="btn small" href="#card">Range card</a></div>
+      ${later}
       ${wezCard()}
       ${spotCard()}
     </details>`;

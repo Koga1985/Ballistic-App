@@ -9,6 +9,7 @@ import { defaultCardRange } from './cartridges.js';
 import { tip } from './ui-settings.js';
 import {
   S,
+  forType,
   bracketSpeedsMph,
   computeAt,
   dialElev,
@@ -46,6 +47,10 @@ export function viewCard() {
   const { gun, load } = selected();
   if (!gun || !load) return noProfiles();
   const cd = cardSpan(gun, load);
+  // Hunters get point-blank and ethical range first; other shooters only
+  // see that card when the load has hunting limits set.
+  const huntFirst = S().shooterType === 'hunter';
+  const showHunting = forType('hunter') || num(load.vitalIn) > 0 || num(load.minVelocity) > 0 || num(load.minEnergy) > 0;
   return `
     <div class="card no-print">
       <label class="full">Rifle · load ${profileSelect()}</label>
@@ -61,12 +66,13 @@ export function viewCard() {
       }</p>
       <div class="row"><button class="btn" data-action="card-image">${navigator.canShare ? 'Share as image' : 'Save as image'}</button><button class="btn" data-action="print">Print / save PDF</button><a class="btn" href="#minicard">Small DOPE card</a><a class="btn" href="#compare">Compare loads</a></div>
     </div>
+    ${huntFirst ? huntingCard(gun, load) : ''}
     <div class="card">
       <h2 class="print-only">${esc(store.gunLabel(gun))} · ${esc(store.loadLabel(load))}</h2>
       <div id="card-table">${cardTable()}</div>
     </div>
     ${zeroCard(gun, load)}
-    ${huntingCard(gun, load)}`;
+    ${showHunting && !huntFirst ? huntingCard(gun, load) : ''}`;
 }
 
 /**

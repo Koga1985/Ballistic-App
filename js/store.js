@@ -41,6 +41,7 @@ export const DEFAULT_SETTINGS = {
   pressureUnit: 'inHg', // 'inHg' | 'hPa'
   windUnit: 'mph', // 'mph' | 'm/s'
   night: false, // red-on-black night display
+  shooterType: '', // 'hunter' | 'prs' | 'range'; '' = show everything
   windBrackets: '5, 10, 15', // wind bracket speeds, in windUnit
   minicard: { size: 'stock', layout: 'today', copies: 2 },
   legalBeforeMin: 30, // legal shooting light: minutes before sunrise
@@ -68,7 +69,8 @@ export function emptyState() {
     map: { view: null, me: null, target: null, layer: 'topo', tapSets: 'target' }, // map ranging
     // importantAt/What: the last change that would hurt to lose (DOPE saved,
     // a load trued, velocity from the chronograph): remind to back up at once.
-    meta: { lastBackupAt: null, lastChangeAt: null, setupDone: false, importantAt: null, importantWhat: '' },
+    // safetyAck: when the safety note was read (the welcome card's answer).
+    meta: { lastBackupAt: null, lastChangeAt: null, setupDone: false, importantAt: null, importantWhat: '', safetyAck: null },
     conditions: { tempF: 59, pressureInHg: 29.92, humidity: 50, source: 'manual' },
     shot: { rangeM: 457.2, lookAngleDeg: 0, windMph: 0, windFromDeg: 90, azimuthDeg: null, spinDrift: true, coriolis: false },
   };

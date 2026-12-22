@@ -94,6 +94,19 @@ document.getElementById('toast').addEventListener('click', (e) => {
 });
 
 export const S = () => state.settings;
+
+/**
+ * Is a tool shown up front for this shooter? Types: 'hunter', 'prs',
+ * 'range'. Before a type is picked everything is shown; tools not up front
+ * stay under "More tools".
+ */
+export const forType = (...types) => !S().shooterType || types.includes(S().shooterType);
+
+export const SHOOTER_TYPES = [
+  ['hunter', 'Hunting', 'Point-blank range, ethical range, moving animals, legal light'],
+  ['prs', 'PRS and matches', 'Stages, the stage timer, wind brackets, hit rates'],
+  ['range', 'Range and practice', 'Recording hits, spotting corrections, truing, load development'],
+];
 export const ru = () => S().rangeUnit;
 export const showTemp = (f) => (S().tempUnit === 'C' ? fToC(f) : f);
 export const readTemp = (v) => (S().tempUnit === 'C' ? cToF(v) : v);

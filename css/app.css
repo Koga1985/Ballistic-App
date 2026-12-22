@@ -1567,3 +1567,29 @@ td.sub {
 .banner.important {
   border-color: var(--warn);
 }
+.welcome {
+  border-color: var(--accent);
+}
+.safety {
+  margin: 0 0 12px;
+  padding-left: 1.2em;
+}
+.safety li {
+  margin-bottom: 6px;
+}
+.type-pick {
+  display: grid;
+  gap: 8px;
+  margin: 8px 0 10px;
+}
+.type-pick .btn {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  text-align: left;
+  gap: 2px;
+}
+.type-pick small {
+  color: var(--muted);
+  font-weight: 400;
+}

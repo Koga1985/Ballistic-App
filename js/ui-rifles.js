@@ -38,7 +38,7 @@ import {
   welcomeCard,
 } from './ui-core.js';
 import { backupBanner, fmtIn, safeAir } from './ui-shoot.js';
-import { tip } from './ui-settings.js';
+import { tip, welcomeNote } from './ui-settings.js';
 import { openItems } from './ui-checkup.js';
 import { rerender } from './app.js';
 
@@ -74,7 +74,7 @@ export function viewGuns() {
       </div>`;
     })
     .join('');
-  return `${backupBanner()}
+  return `${backupBanner()}${welcomeNote()}
     ${sample ? `<div class="card banner"><div><b>Sample data</b><div class="muted small">A made-up rifle to try the app with.</div></div><button class="btn small" data-action="sample-remove">Remove it</button></div>` : ''}
     ${state.guns.length ? checkupLink() : ''}
     ${list || welcomeCard()}
