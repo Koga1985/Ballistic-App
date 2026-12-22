@@ -1815,3 +1815,14 @@ body.touring main {
   word-break: break-all;
   text-align: center;
 }
+
+/* the setup a range card was worked out for */
+.setup-line {
+  margin: 0 0 6px;
+  font-size: 0.85rem;
+  color: var(--muted);
+}
+.setup-line.on {
+  color: var(--text);
+  font-weight: 600;
+}

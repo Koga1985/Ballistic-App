@@ -88,3 +88,37 @@ test('Gemtech ONE and AB A10 Warthog are in the library', () => {
   assert.equal(searchSuppressors('warthog')[0], hog);
   assert.match(suppressorMismatch(suppressorFields(hog), 0.308), /baffles/);
 });
+
+test('progress: setup filter keeps first-round shots worked out on every shot', async () => {
+  const { progressStats, shotSetups } = await import('../js/store.js');
+  const at = (h) => `2026-12-01T${String(h).padStart(2, '0')}:00:00.000Z`;
+  const gun = {
+    loads: [{ id: 'l1' }],
+    shots: [
+      { id: 'a', at: at(8), date: '2026-12-01', cold: true, rangeM: 300, loadId: 'l1', hit: true, setup: 'Can on' },
+      { id: 'b', at: at(9), date: '2026-12-01', rangeM: 300, loadId: 'l1', hit: false, setup: '' },
+      { id: 'c', at: at(10), date: '2026-12-01', rangeM: 300, loadId: 'l1', hit: true, setup: 'Can on' },
+    ],
+  };
+  assert.deepEqual(shotSetups(gun).sort(), ['', 'Can on']);
+  const all = progressStats(gun);
+  const can = progressStats(gun, { setup: 'Can on' });
+  const bare = progressStats(gun, { setup: '' });
+  assert.equal(all.firsts.shots, 1);
+  assert.equal(can.firsts.shots, 1, 'the cold shot stays first-round inside the filter');
+  assert.equal(bare.firsts.shots, 0, 'the follow-up with the can off is not first-round');
+  const n = (p) => p.sessions.reduce((t, x) => t + x.shots, 0);
+  assert.equal(n(can), 2);
+  assert.equal(n(bare), 1);
+});
+
+test('hunting limits follow a setup velocity change', async () => {
+  const { ethicalRange, pointBlank } = await import('../js/hunting.js');
+  const hl = { ...load, minVelocity: 1800, minEnergy: 0 };
+  const base = ethicalRange(gun, hl, STANDARD).yd;
+  const fast = ethicalRange(gun, { ...hl, mvChangeFps: 50 }, STANDARD).yd;
+  assert.ok(fast > base, `ethical range ${base} → ${fast}`);
+  const pb0 = pointBlank(gun, load, STANDARD, 6).current.far;
+  const pb1 = pointBlank(gun, { ...load, mvChangeFps: 50 }, STANDARD, 6).current.far;
+  assert.ok(pb1 >= pb0, `point blank ${pb0} → ${pb1}`);
+});

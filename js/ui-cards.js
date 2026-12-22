@@ -19,6 +19,9 @@ import {
   ensureSelection,
   envFromConditions,
   zeroWith,
+  setupText,
+  setupLoad,
+  activeShift,
   esc,
   fmt,
   fmtLen,
@@ -155,7 +158,7 @@ function huntingCard(gun, load) {
   try {
     if (vital > 0) {
       const zw = zeroWith(gun, load, env);
-      const pb = pointBlank(gun, zw ? zw.load : load, env, vital);
+      const pb = pointBlank(gun, setupLoad(gun, zw ? zw.load : load), env, vital);
       const r = vital / 2;
       parts.push(`<p><b>Point-blank range, ${fmtLen(vital, 0)} vital zone</b></p>
         <ul class="facts-list">
@@ -164,7 +167,7 @@ function huntingCard(gun, load) {
         </ul>`);
     }
     if (hasMin) {
-      const er = ethicalRange(gun, load, env);
+      const er = ethicalRange(gun, setupLoad(gun, load), env);
       const lim = [num(load.minVelocity) > 0 ? `${load.minVelocity} fps` : '', num(load.minEnergy) > 0 ? `${load.minEnergy} ft-lb` : '']
         .filter(Boolean)
         .join(' and ');
@@ -177,7 +180,7 @@ function huntingCard(gun, load) {
   } catch (e) {
     parts.push(`<p class="bad">${esc(e.message)}</p>`);
   }
-  return `<div class="card"><h2>Hunting</h2>${parts.join('')}<p class="hint">Uses today's conditions, no wind. Range card rows past your ethical range are struck through.</p></div>`;
+  return `<div class="card"><h2>Hunting</h2>${parts.join('')}<p class="hint">Uses today's conditions, no wind${activeShift(gun) ? `, and the velocity of the setup picked on the Shoot tab (${esc(activeShift(gun).name)})` : ''}. Range card rows past your ethical range are struck through.</p></div>`;
 }
 
 // ---------- range card span, kept for each load ----------
@@ -272,7 +275,7 @@ export function cardTable(gun = selected().gun, load = selected().load, { hint =
   const windMph = num(state.shot.windMph) || 0;
   let limitYd = null;
   try {
-    limitYd = ethicalRange(gun, load, envFromConditions())?.yd ?? null;
+    limitYd = ethicalRange(gun, setupLoad(gun, load), envFromConditions())?.yd ?? null;
   } catch {
     /* shown elsewhere */
   }
@@ -301,7 +304,8 @@ export function cardTable(gun = selected().gun, load = selected().load, { hint =
       </tr>`;
     })
     .join('');
-  return `<div class="table-wrap"><table class="card-table">
+  return `<p class="setup-line${activeShift(gun) ? ' on' : ''}">${esc(setupText(gun))}</p>
+    <div class="table-wrap"><table class="card-table">
     <thead><tr><th>${ru()}</th><th>Elev ${tu}</th><th>Clicks</th><th>Wind now${windMph ? ` @${fmt(showWind(windMph), 0)}` : ''}</th>${bracketSpeedsMph()
       .map((m) => `<th>${windLabel(m)} ${S().windUnit}</th>`)
       .join('')}<th>fps</th><th>ft-lb</th><th>TOF</th><th>DOPE</th></tr></thead>
@@ -470,6 +474,7 @@ function miniCardsFor(gun, load) {
   const one = `<div class="minicard" style="width:${size.w}in;height:${size.h}in;--fs:${fontPt.toFixed(2)}pt">
       <div class="mc-title">${esc(title)}</div>
       <div class="mc-sub">${esc(`${fmt(Number(load.muzzleVelocity), 0)} fps · ${zero} yd zero · ${sub}`)}</div>
+      <div class="mc-sub">${esc(setupText(gun))}</div>
       <table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead>
       <tbody>${rows.map((r) => `<tr>${r.map((c, j) => `<td${j === 1 && m.layout !== 'da' ? ' class="b"' : ''}>${c}</td>`).join('')}</tr>`).join('')}</tbody></table>
     </div>`;
@@ -688,6 +693,7 @@ export function timerShot(hit) {
       hit,
       elev,
       units: gun.optic.turretUnits,
+      setup: activeShift(gun)?.name || '',
       stageT: Number(t.toFixed(2)),
     });
     persist();
@@ -794,6 +800,7 @@ export function stageCards() {
   const one = `<div class="minicard" style="width:${size.w}in;height:${size.h}in;--fs:${fontPt.toFixed(2)}pt">
       <div class="mc-title">${esc(`${stage || 'Targets'} · ${store.gunLabel(gun)}`)}</div>
       <div class="mc-sub">${esc(`${store.loadLabel(load)} · DA ${fmt(a.densityAltitudeFt, 0)} ft · ${windTxt} · ${tu}`)}</div>
+      <div class="mc-sub">${esc(setupText(gun))}</div>
       <table><thead><tr>${head.map((h) => `<th>${esc(h)}</th>`).join('')}</tr></thead>
       <tbody>${rows.map((r) => `<tr>${r.map((c, j) => `<td${j === 3 ? ' class="b"' : ''}>${esc(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>
     </div>`;

@@ -62,6 +62,41 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   expect(errors, before && after && Number(after) - Number(before) === 25, `MV ${before} → ${after}`);
   expect(errors, !(await page.$('.warn[role=alert]')), 'no caliber warning for 6.5 in a 30 cal can');
 
+  // Shots record the setup; Getting better can split by it.
+  await page.click('[data-action=shot-record][data-hit="1"]');
+  await page.selectOption('[data-action=select-shift]', { index: 0 });
+  await page.waitForTimeout(150);
+  await page.click('[data-action=shot-record][data-hit="0"]');
+  const shots = await page.evaluate(() => JSON.parse(localStorage.getItem('ballistic-app/v1')).guns[0].shots.map((x) => x.setup));
+  expect(errors, JSON.stringify(shots) === JSON.stringify(['Nomad-Ti on', '']), `shots record the setup: ${JSON.stringify(shots)}`);
+  const gid = await page.evaluate(() => JSON.parse(localStorage.getItem('ballistic-app/v1')).guns[0].id);
+  await page.goto(BASE + '#progress/' + gid);
+  await page.waitForTimeout(150);
+  const opts = await page.$$eval('[data-action=progress-setup] option', (o) => o.map((x) => x.textContent.trim()));
+  expect(errors, JSON.stringify(opts) === JSON.stringify(['All setups', 'As zeroed (no setup)', 'Nomad-Ti on']), `setup filter: ${opts}`);
+  await page.selectOption('[data-action=progress-setup]', 'Nomad-Ti on');
+  await page.waitForTimeout(150);
+  expect(errors, (await page.inputValue('[data-action=progress-setup]')) === 'Nomad-Ti on', 'filter kept after redraw');
+
+  // Range cards say which setup they were worked out for.
+  await page.goto(BASE + '#card');
+  await page.waitForTimeout(150);
+  expect(errors, (await page.textContent('.setup-line')).trim() === 'As zeroed (no setup)', 'card: as zeroed');
+  await page.goto(BASE + '#shoot');
+  await page.waitForTimeout(150);
+  await page.selectOption('[data-action=select-shift]', { index: 1 });
+  await page.goto(BASE + '#card');
+  await page.waitForTimeout(150);
+  expect(errors, (await page.textContent('.setup-line.on')).trim() === 'Setup: Nomad-Ti on (+25 fps)', 'card names the setup');
+  await page.goto(BASE + '#minicard');
+  await page.waitForTimeout(150);
+  expect(errors, /Setup: Nomad-Ti on/.test(await page.textContent('#minicard-sheet')), 'small DOPE card names the setup');
+
+  // Checkup: impact measured (0.8 up) and velocity entered, so no setup items yet.
+  await page.goto(BASE + '#checkup');
+  await page.waitForTimeout(150);
+  expect(errors, !/Nomad-Ti on:/.test(await page.textContent('#app')), 'checkup quiet for a measured setup');
+
   // Wrong can for the caliber: a 5.56 can on a .308.
   const href = await page.evaluate(() => '#gun/' + JSON.parse(localStorage.getItem('ballistic-app/v1')).guns[0].id);
   await page.goto(BASE + '#guns');
@@ -92,6 +127,23 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   await page.waitForTimeout(150);
   const after2 = await page.evaluate(() => JSON.parse(localStorage.getItem('ballistic-app/v1')).guns[0].zeroShifts[0]);
   expect(errors, after2.suppressor === null && after2.mvFps === 25, 'can removed, setup kept');
+
+  // A can picked with nothing measured: the checkup asks for the shift and velocity.
+  await page.goto(BASE + '#guns');
+  await page.goto(BASE + href);
+  await page.waitForTimeout(150);
+  await page.click('.can-find >> nth=1');
+  await page.fill('[data-can-search="1"]', 'ultra 9');
+  await page.waitForTimeout(100);
+  await page.click('#can-results-1 [data-action=can-pick]');
+  await page.click('button[type=submit]');
+  await page.waitForTimeout(150);
+  await page.goto(BASE + '#checkup');
+  await page.waitForTimeout(150);
+  const ck = (await page.textContent('#app')).replace(/\s+/g, ' ');
+  expect(errors, /Ultra 9 \(Gen2\) on: the impact shift with it on isn't measured yet/.test(ck), 'checkup: shift not measured');
+  expect(errors, /Ultra 9 \(Gen2\) on: no velocity change/.test(ck), 'checkup: no velocity change');
+  await page.screenshot({ path: out('r19-checkup-setup.png'), fullPage: true });
 
   console.log('ERRORS:', errors.length ? errors : 'none');
   await browser.close();

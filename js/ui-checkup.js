@@ -2,6 +2,7 @@
 // rifle and load, each item linking to the field that fixes it.
 import * as store from './store.js';
 import { state, esc, zeroWith } from './ui-core.js';
+import { suppressorMismatch } from './suppressors.js';
 import { cartridgeFor, diameterMismatch, mvUnconfirmed } from './cartridges.js';
 
 // Severity: 'fix' changes the numbers a lot, 'check' is worth a look,
@@ -32,6 +33,27 @@ export function checkupItems(gun) {
     add('travel', 'tip', "No scope elevation travel: the app can't tell you when a shot needs more than the turret has.", gunHref('optic.maxElevation'));
   if (!(Number(g.optic?.clickValue) > 0)) add('click', 'fix', 'No click value for the scope.', gunHref('optic.clickValue'));
   if (!g.loads.length) add('noloads', 'fix', 'No loads yet.', `#load/${g.id}/new`);
+  (g.zeroShifts || []).forEach((z, i) => {
+    const can = z.suppressor;
+    const bad = can && suppressorMismatch(can, cartridgeFor(g.caliber)?.diameter);
+    if (bad) add(`shift-${z.id}-can`, 'fix', `${z.name}: ${bad}`, gunHref(`shift_${i}_name`));
+    const isCan = can || /suppress|silenc|\bcan\b/i.test(z.name || '');
+    if (!isCan) return;
+    if (!Number(z.upIn) && !Number(z.rightIn))
+      add(
+        `shift-${z.id}-poi`,
+        'check',
+        `${z.name}: the impact shift with it on isn't measured yet, so it counts as none. Shoot a group at 100 yd with it on and enter Up and Right.`,
+        gunHref(`shift_${i}_up`),
+      );
+    if (!Number(z.mvFps))
+      add(
+        `shift-${z.id}-mv`,
+        'tip',
+        `${z.name}: no velocity change. Chronograph a string with it on (usually 0–50 fps faster) and enter the difference.`,
+        gunHref(`shift_${i}_mv`),
+      );
+  });
 
   for (const l of g.loads) {
     const name = store.loadLabel(l);

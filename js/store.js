@@ -771,9 +771,19 @@ const RECENT_DAYS = 3; // "recent" = the last 3 days you recorded shots
  *  misses: { high, low, left, right, marked, total }
  *  cold: { shots, hits }, firsts: { shots, hits }
  */
-export function progressStats(gun, { loadId = '', unit = 'yd', bandSize = 100 } = {}) {
+/** Setup names the rifle's recorded shots were fired with ('' = as zeroed). */
+export function shotSetups(gun) {
+  return [...new Set((gun.shots || []).map((x) => x.setup || ''))];
+}
+
+/**
+ * setup: null for every shot, '' for shots fired as zeroed, or a setup name.
+ * First-round shots are worked out before the setup filter: a cold-bore
+ * shot is cold whether the can was on or not.
+ */
+export function progressStats(gun, { loadId = '', unit = 'yd', bandSize = 100, setup = null } = {}) {
   const toUnit = (m) => (unit === 'm' ? Number(m) : Number(m) / 0.9144);
-  const shots = markFirsts((gun.shots || []).filter((x) => !loadId || x.loadId === loadId));
+  const shots = markFirsts((gun.shots || []).filter((x) => !loadId || x.loadId === loadId)).filter((x) => setup === null || (x.setup || '') === setup);
   const days = [...new Set(shots.map((x) => x.date))].sort();
   const recentDays = new Set(days.slice(-RECENT_DAYS));
   const hasEarlier = days.length > RECENT_DAYS;

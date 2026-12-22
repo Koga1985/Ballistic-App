@@ -101,6 +101,13 @@ screen like an app, works offline, and keeps everything on the phone.
   rifle's bullets are too wide for the can. It doesn't change a hold:
   impact shift and velocity change differ on every rifle, so you measure
   them.
+- **Setups everywhere they matter:** range cards, card images, small DOPE
+  cards and stage cards print the setup they were worked out for ("Setup:
+  Nomad-Ti on (+25 fps)" or "As zeroed"). Recorded shots save the setup,
+  and Getting better can show all shots, as-zeroed shots or one setup.
+  Point-blank and ethical range use the setup's velocity. The rifle
+  checkup flags a suppressor setup with no measured impact shift or
+  velocity change, and a can too small for the caliber.
 - **Hit probability:** enter the target size and how far off your wind
   call, range, group size and velocity spread can be; get the chance of a
   first-round hit, the biggest cause of misses, and the ranges for 80% and

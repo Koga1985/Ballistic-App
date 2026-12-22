@@ -12,7 +12,10 @@ export function viewProgress(gunId) {
   const loads = gun.loads || [];
   const loadId = loads.some((l) => l.id === ui.progressLoad) ? ui.progressLoad : '';
   const unit = ru() === 'm' ? 'm' : 'yd';
-  const p = store.progressStats(gun, { loadId, unit });
+  const setups = store.shotSetups(gun);
+  const showSetups = setups.some(Boolean);
+  const setup = showSetups && ui.progressSetup !== undefined && ui.progressSetup !== null && setups.includes(ui.progressSetup) ? ui.progressSetup : null;
+  const p = store.progressStats(gun, { loadId, unit, setup });
   const advice = store.practiceAdvice(p, { shooterType: S().shooterType });
   return `
     <div class="card">
@@ -23,6 +26,18 @@ export function viewProgress(gunId) {
           ? `<label class="full">Load<select data-action="progress-load">
               <option value="">All loads</option>
               ${loads.map((l) => `<option value="${l.id}" ${l.id === loadId ? 'selected' : ''}>${esc(store.loadLabel(l))}</option>`).join('')}
+            </select></label>`
+          : ''
+      }
+      ${
+        showSetups
+          ? `<label class="full">Setup<select data-action="progress-setup">
+              <option value="*" ${setup === null ? 'selected' : ''}>All setups</option>
+              <option value="" ${setup === '' ? 'selected' : ''}>As zeroed (no setup)</option>
+              ${setups
+                .filter(Boolean)
+                .map((n) => `<option value="${esc(n)}" ${n === setup ? 'selected' : ''}>${esc(n)}</option>`)
+                .join('')}
             </select></label>`
           : ''
       }

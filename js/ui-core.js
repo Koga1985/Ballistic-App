@@ -398,6 +398,20 @@ export function scopeSelect(gun) {
   </select></label>`;
 }
 
+/** What a card says about the setup it was worked out for. */
+export function setupText(gun) {
+  const s = activeShift(gun);
+  if (!s) return 'As zeroed (no setup)';
+  const mv = Number(s.mvFps) || 0;
+  return `Setup: ${s.name}${mv ? ` (${mv > 0 ? '+' : ''}${mv} fps)` : ''}`;
+}
+
+/** The load as fired with the picked setup's velocity change, for hunting limits. */
+export function setupLoad(gun, load) {
+  const mv = Number(activeShift(gun)?.mvFps) || 0;
+  return mv ? { ...load, mvChangeFps: mv } : load;
+}
+
 export function shiftSelect(gun) {
   if (!gun?.zeroShifts?.length) return '';
   return `<label class="full">Setup<select data-action="select-shift">

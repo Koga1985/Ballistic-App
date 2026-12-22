@@ -15,6 +15,7 @@ import {
   S,
   UNITS,
   activeShift,
+  setupText,
   app,
   computeAt,
   computeShot,
@@ -502,6 +503,11 @@ app.addEventListener('change', async (e) => {
   }
   if (el.dataset.action === 'progress-load') {
     ui.progressLoad = el.value;
+    rerender();
+    return;
+  }
+  if (el.dataset.action === 'progress-setup') {
+    ui.progressSetup = el.value === '*' ? null : el.value;
     rerender();
     return;
   }
@@ -1235,6 +1241,7 @@ app.addEventListener('click', async (e) => {
         hit: btn.dataset.hit === '1',
         elev,
         units: gun.optic.turretUnits,
+        setup: activeShift(gun)?.name || '',
         ...(cb ? { coldUpRad: cb.upRad, coldRightRad: cb.rightRad } : {}),
       });
       persist();
@@ -2061,6 +2068,7 @@ async function shareCardImage() {
   const c = state.conditions;
   const lines = [
     `Zero ${fmt(UNITS.dist.show(Number(load.zeroRange) || Number(gun.zeroRange) || 100), 0)} ${ru()} · ${o.turretUnits} ${o.clickValue}/click · ${load.dragModel} ${load.bc} · ${load.muzzleVelocity} fps`,
+    setupText(gun),
     `${fmt(showTemp(num(c.tempF)), 0)} ${tempLabel()} · ${fmt(showPress(num(c.pressureInHg)), S().pressureUnit === 'hPa' ? 0 : 2)} ${S().pressureUnit} · ${fmt(num(c.humidity) || 0, 0)}% RH · ${new Date().toLocaleDateString()}`,
   ];
   const blob = await tableToPng(table, { title: `${store.gunLabel(gun)} · ${store.loadLabel(load)}`, lines });
