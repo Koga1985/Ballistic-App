@@ -3,6 +3,8 @@
 import * as store from './store.js';
 import { leadRad } from './hunting.js';
 import { muzzleVelocityFps } from './solver.js';
+import { diameterMismatch } from './cartridges.js';
+import { mvBadge, mismatchText } from './ui-rifles.js';
 import { reticleSvg } from './reticle.js';
 import { airProperties } from './atmosphere.js';
 import { sunTimes, legalLight } from './sun.js';
@@ -93,6 +95,11 @@ export function dialNow() {
   };
 }
 
+function mismatchHtml(gun, load) {
+  const m = diameterMismatch(gun, load);
+  return m ? `<div class="warn">${esc(mismatchText(m))}</div>` : '';
+}
+
 function viewQuick() {
   const { gun, load } = selected();
   const sh = state.shot;
@@ -107,6 +114,7 @@ function viewQuick() {
       }
       <button class="btn small" data-action="quick-view" data-on="0">Full view</button>
     </div>
+    ${mismatchHtml(gun, load)}${mvBadge(gun, load)}
     ${scopeSelect(gun)}${shiftSelect(gun)}
     <div class="stepper big">
       <button class="btn" data-action="range-step" data-step="-25">−25</button>
@@ -464,6 +472,7 @@ export function viewShoot() {
     </div>
     <div class="card">
       <label class="full">Rifle · load ${profileSelect()}</label>
+      ${mismatchHtml(gun, load)}${mvBadge(gun, load)}
       ${scopeSelect(gun)}
       ${shiftSelect(gun)}
       ${store.ammoLow(load) ? `<p class="warn-text small">Low on ammo: ${esc(load.ammo.onHand)} rounds of this load left. <a href="#ammo/${gun.id}/${load.id}">Ammo</a></p>` : ''}

@@ -1,10 +1,12 @@
 // Printed and shared cards: the range card, small DOPE cards, the stage
 // timer and stage cards.
 import * as store from './store.js';
-import { pointBlank, ethicalRange } from './hunting.js';
+import { pointBlank, ethicalRange, zeroCrossings } from './hunting.js';
 import { airProperties, standardAt } from './atmosphere.js';
 import { degToClock } from './weather.js';
 import { radTo, rangeToM, mToRange } from './units.js';
+import { defaultCardRange } from './cartridges.js';
+import { tip } from './ui-settings.js';
 import {
   S,
   bracketSpeedsMph,
@@ -42,7 +44,7 @@ export function viewCard() {
   ensureSelection();
   const { gun, load } = selected();
   if (!gun || !load) return noProfiles();
-  const cd = S().card;
+  const cd = cardSpan(gun, load);
   return `
     <div class="card no-print">
       <label class="full">Rifle · load ${profileSelect()}</label>
@@ -51,14 +53,59 @@ export function viewCard() {
         <label>To<input inputmode="decimal" data-bind="card.to" value="${esc(cd.to)}"></label>
         <label>Step<input inputmode="decimal" data-bind="card.step" value="${esc(cd.step)}"></label>
       </div>
-      <p class="hint">Uses the conditions and wind on the Shoot tab. ${safeAir()}</p>
+      <p class="hint">Uses the conditions and wind on the Shoot tab. ${safeAir()} ${
+        load.card
+          ? `Span saved for this load. <button class="linkish" data-action="card-span-reset">Use the suggested span</button>`
+          : 'Span suggested for this load: change it to keep your own.'
+      }</p>
       <div class="row"><button class="btn" data-action="card-image">${navigator.canShare ? 'Share as image' : 'Save as image'}</button><button class="btn" data-action="print">Print / save PDF</button><a class="btn" href="#minicard">Small DOPE card</a></div>
     </div>
     <div class="card">
       <h2 class="print-only">${esc(store.gunLabel(gun))} · ${esc(store.loadLabel(load))}</h2>
       <div id="card-table">${cardTable()}</div>
     </div>
+    ${zeroCard(gun, load)}
     ${huntingCard(gun, load)}`;
+}
+
+/**
+ * Where this load crosses the line of sight with the current zero: e.g. a
+ * 50 yd AR zero comes back through it near 200 yd. Either crossing can be
+ * the zero, so offer to switch to the other one.
+ */
+function zeroCard(gun, load) {
+  const zeroYd = Number(load.zeroRange) || Number(gun.zeroRange) || 100;
+  let c;
+  try {
+    c = zeroCrossings(gun, load, envFromConditions(), zeroYd);
+  } catch {
+    return '';
+  }
+  if (c.near === null) return '';
+  const near = c.near;
+  const far = c.far;
+  const other = Math.abs(near - zeroYd) < Math.abs((far ?? 1e9) - zeroYd) ? far : near;
+  const nice = (yd) => (ru() === 'm' ? Math.round(mToRange(yd * 0.9144, 'm')) : Math.round(yd));
+  const show = (yd) => `${nice(yd)} ${ru()}`;
+  const peak = c.peak && c.peak.inches > 0.05 ? ` Highest point ${fmt(c.peak.inches, 1)} in above the line of sight at ${show(c.peak.yd)}.` : '';
+  const own = load.zeroRange ? 'this load' : 'the rifle';
+  let body;
+  if (other === null || other === undefined) {
+    body = `<p>With your ${show(zeroYd)} zero the bullet doesn't come back through the line of sight before 800 yd.${peak}</p>`;
+  } else if (Math.abs(other - zeroYd) < 15) {
+    body = `<p>With your ${show(zeroYd)} zero the bullet only just reaches the line of sight, near ${show(other)}: the two crossings are almost the same.${peak}</p>`;
+  } else {
+    // Round the other crossing to the nearest 5 for the button.
+    const otherYd = Math.round(other / 5) * 5;
+    body = `<p>With your <b>${show(zeroYd)}</b> zero (from ${own}), the bullet crosses the line of sight at <b>${show(near)}</b> and again at <b>${show(far)}</b>.${peak}</p>
+      <p class="hint">Zeroing at either one gives nearly the same path. If you confirm your zero at ${show(otherYd)}, set that as the load's zero so the app matches.</p>
+      <div class="row"><button class="btn small" data-action="zero-set" data-yd="${otherYd}">Make ${show(otherYd)} this load's zero</button>${
+        load.zeroRange
+          ? `<button class="btn small" data-action="zero-set" data-yd="">Use the rifle's zero (${show(Number(gun.zeroRange) || 100)})</button>`
+          : ''
+      }</div>`;
+  }
+  return `<div class="card no-print"><h2>Zero crossings ${tip('zeroCross')}</h2>${body}<p class="muted small">Uses today's conditions, no wind.</p></div>`;
 }
 
 function huntingCard(gun, load) {
@@ -97,8 +144,67 @@ function huntingCard(gun, load) {
   return `<div class="card"><h2>Hunting</h2>${parts.join('')}<p class="hint">Uses today's conditions, no wind. Range card rows past your ethical range are struck through.</p></div>`;
 }
 
+// ---------- range card span, kept for each load ----------
+
+/** Yards where the bullet slows to about 1,100 fps in today's air (no wind), or null past 1,500. */
+function transonicYd(gun, load) {
+  try {
+    const yds = [];
+    for (let y = 100; y <= 1500; y += 50) yds.push(y);
+    const rows = computeAt(
+      yds.map((y) => y * 0.9144),
+      gun,
+      load,
+      { ...state.shot, windMph: 0, windZonesOn: false, lookAngleDeg: 0 },
+    ).rows;
+    const r = rows.find((x) => x.velocityFps < 1100);
+    return r ? Math.round(r.rangeM / 0.9144) - 50 : null;
+  } catch {
+    return null;
+  }
+}
+
+const niceM = (yd) => Math.max(5, Math.round((yd * 0.9144) / 5) * 5);
+
+/** A span in the user's range unit: the load's own (converted if it was saved in the other unit) or a default for the load. */
+function spanIn(saved, fallback) {
+  if (saved && num(saved.to) > 0 && saved.unit) {
+    if (saved.unit === ru()) return { from: saved.from, to: saved.to, step: saved.step };
+    const conv = (v) => (ru() === 'm' ? niceM(num(v)) : Math.round(num(v) / 0.9144 / 5) * 5);
+    return { from: conv(saved.from), to: conv(saved.to), step: conv(saved.step) };
+  }
+  return fallback;
+}
+
+/** The range card span for a load: what you set for it, or one that suits it. */
+export function cardSpan(gun, load) {
+  const subsonic = num(load?.muzzleVelocity) < 1125;
+  const yd = defaultCardRange(subsonic, subsonic ? null : transonicYd(gun, load));
+  const def = ru() === 'm' ? { from: niceM(yd.from), to: niceM(yd.to), step: niceM(yd.step) } : yd;
+  return spanIn(load?.card, def);
+}
+
+/** The small DOPE card span: the load's own, or the range card's thinned to about 12 rows. */
+export function miniSpan(gun, load) {
+  const c = cardSpan(gun, load);
+  const from = num(c.from);
+  const to = num(c.to);
+  let step = num(c.step);
+  while ((to - from) / step + 1 > 12) step *= 2;
+  return spanIn(load?.minicardSpan, { from: Math.max(from, step), to, step });
+}
+
+/** Save one edited value (from, to or step) of a load's span. */
+export function setSpan(gun, load, which, key, value) {
+  const cur = which === 'mini' ? miniSpan(gun, load) : cardSpan(gun, load);
+  const next = { ...cur, [key]: Number.isFinite(num(value)) ? num(value) : value, unit: ru() };
+  if (which === 'mini') load.minicardSpan = next;
+  else load.card = next;
+}
+
 function cardRanges() {
-  const cd = S().card;
+  const { gun, load } = selected();
+  const cd = cardSpan(gun, load);
   const from = num(cd.from);
   const to = num(cd.to);
   const step = num(cd.step);
@@ -202,9 +308,9 @@ export function viewMiniCard() {
         ])}</label>
       </div>
       <div class="grid three">
-        <label>From (${ru()})<input inputmode="decimal" data-minicard="from" value="${esc(m.from)}"></label>
-        <label>To<input inputmode="decimal" data-minicard="to" value="${esc(m.to)}"></label>
-        <label>Step<input inputmode="decimal" data-minicard="step" value="${esc(m.step)}"></label>
+        <label>From (${ru()})<input inputmode="decimal" data-minicard="from" value="${esc(miniSpan(gun, load).from)}"></label>
+        <label>To<input inputmode="decimal" data-minicard="to" value="${esc(miniSpan(gun, load).to)}"></label>
+        <label>Step<input inputmode="decimal" data-minicard="step" value="${esc(miniSpan(gun, load).step)}"></label>
       </div>
       <div class="grid">
         <label>Copies per page${sel('copies', m.copies, [
@@ -221,7 +327,8 @@ export function viewMiniCard() {
 }
 
 function miniCardRanges() {
-  const m = S().minicard;
+  const { gun, load } = selected();
+  const m = miniSpan(gun, load);
   const from = num(m.from);
   const to = num(m.to);
   const step = num(m.step);

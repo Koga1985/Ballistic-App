@@ -35,6 +35,22 @@ function peakOf(h) {
 }
 
 /**
+ * Where the bullet crosses the line of sight with a zero at zeroYd: it rises
+ * through it once close in and comes back down through it farther out. One
+ * of the two is zeroYd itself. Returns { near, far, peak } in yards (far is
+ * null past maxYd), peak = highest point { yd, inches }.
+ */
+export function zeroCrossings(gun, load, env, zeroYd, maxYd = 800) {
+  const h = heights(gun, load, env, zeroYd, maxYd);
+  const xs = [];
+  for (let i = 1; i < h.length; i++) {
+    if (h[i - 1] < 0 !== h[i] < 0) xs.push(i + h[i - 1] / (h[i - 1] - h[i]));
+  }
+  const peak = peakOf(h);
+  return { near: xs[0] ?? null, far: xs[1] ?? null, peak: peak.inches > 0 ? peak : null };
+}
+
+/**
  * Maximum point-blank range for a vital zone diameter (inches): the zero
  * that makes the trajectory peak exactly at +r, and how far it stays
  * within ±r. Also the window for the load's current zero.

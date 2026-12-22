@@ -23,6 +23,7 @@ export const ui = {
   audio: null,
   libResults: [],
   scopeResults: [],
+  addLoads: [],
   devDraft: null,
   leafletMap: null,
   mapLayers: {},
@@ -256,6 +257,7 @@ export function sampleGun() {
   const hit = searchLibrary('6.5 creedmoor 140 eld match', 5).find((e) => e.kind === 'factory');
   Object.assign(load, hit ? loadFieldsFrom(hit) : { bullet: '140 gr', weight: 140, diameter: 0.264, dragModel: 'G7', bc: 0.326, muzzleVelocity: 2710 });
   load.name = 'Sample: 140 gr factory match';
+  if (hit) Object.assign(load, { mvSource: 'box', boxVelocity: hit.muzzleVelocity, boxBarrelIn: hit.barrelIn || '' });
   load.mvTempF = 59;
   load.ammo = { onHand: 60, lowWarn: 20, lots: [] };
   gun.loads.push(load);

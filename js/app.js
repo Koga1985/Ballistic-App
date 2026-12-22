@@ -7,6 +7,7 @@ import { getPosition, fetchConditions, relativeWindDeg, degToClock } from './wea
 import { readHeading, readTilt } from './compass.js';
 import { tableToPng } from './cardimage.js';
 import { specSearchUrl } from './scopes.js';
+import { diameterMismatch, mvUnconfirmed } from './cartridges.js';
 import { viewFieldTest, fieldMark, fieldNote, copyFieldReport } from './ui-fieldtest.js';
 import { radTo, toRad, rangeToM, mToRange } from './units.js';
 import {
@@ -64,6 +65,7 @@ import {
 } from './ui-shoot.js';
 import {
   miniCards,
+  setSpan,
   stageCards,
   stageSet,
   timerLiveHtml,
@@ -86,6 +88,9 @@ import {
   fillScopeForm,
   scopeResultsHtml,
   libResultsHtml,
+  mismatchText,
+  viewAddLoads,
+  loadFromFactory,
   readForm,
   renderIncoming,
   renderShareCode,
@@ -136,6 +141,10 @@ function route() {
       break;
     case 'load':
       html = viewLoadForm(a, b || 'new');
+      tab = 'guns';
+      break;
+    case 'addloads':
+      html = viewAddLoads(a);
       tab = 'guns';
       break;
     case 'dope':
@@ -284,6 +293,9 @@ app.addEventListener('input', (e) => {
     document.getElementById('scope-results').innerHTML = scopeResultsHtml(el.value);
     return;
   }
+  if (el.name === 'muzzleVelocity' && el.form?.dataset.form === 'load' && el.form.elements.mvSource) {
+    el.form.elements.mvSource.value = 'manual';
+  }
   if (el.hasAttribute('data-lib-search')) {
     document.getElementById('lib-results').innerHTML = libResultsHtml(el.value);
     return;
@@ -320,6 +332,14 @@ app.addEventListener('input', (e) => {
     state.shot.windZones[Number(el.dataset.zoneMph)].mph = Number.isFinite(n) && n >= 0 ? readWind(n) : 0;
     persist();
     refreshDerived();
+    return;
+  }
+  if (el.dataset.minicard && el.tagName === 'INPUT' && ['from', 'to', 'step'].includes(el.dataset.minicard)) {
+    const { gun, load } = selected();
+    if (gun && load) setSpan(gun, load, 'mini', el.dataset.minicard, el.value.trim());
+    persist();
+    const sheet = document.getElementById('minicard-sheet');
+    if (sheet) sheet.innerHTML = miniCards();
     return;
   }
   if (el.dataset.minicard && el.tagName === 'INPUT') {
@@ -383,9 +403,11 @@ app.addEventListener('input', (e) => {
       break;
     case 'card.from':
     case 'card.to':
-    case 'card.step':
-      S().card = { ...S().card, [bind.split('.')[1]]: v };
+    case 'card.step': {
+      const { gun, load } = selected();
+      if (gun && load) setSpan(gun, load, 'card', bind.split('.')[1], v);
       break;
+    }
     default:
       return;
   }
@@ -794,6 +816,7 @@ app.addEventListener('click', async (e) => {
           return;
         store.snapshot(state, `Before setting MV from chrono (${l.muzzleVelocity} fps)`);
         l.muzzleVelocity = Math.round(x.avg);
+        l.mvSource = 'chrono';
         if (Number.isFinite(x.tempF)) l.mvTempF = Math.round(x.tempF);
         toast(`Muzzle velocity ${l.muzzleVelocity} fps.`);
       } else {
@@ -1094,6 +1117,46 @@ app.addEventListener('click', async (e) => {
       persist();
       toast(`${shot.hit ? 'Hit' : 'Miss'} recorded${shot.cold ? ' (cold bore)' : ''}.`);
       document.getElementById('shotlog').innerHTML = shotLogHtml();
+      break;
+    }
+    case 'add-loads': {
+      const gun = store.findGun(state, btn.dataset.gun);
+      const picked = [...document.querySelectorAll('[data-addload]:checked')].map((x) => ui.addLoads[Number(x.dataset.addload)]).filter(Boolean);
+      if (!gun || !picked.length) return toast('Tick at least one load.', true);
+      const added = picked.map((f) => loadFromFactory(f, gun));
+      gun.loads.push(...added);
+      state.selection = { gunId: gun.id, loadId: added[0].id };
+      persist();
+      toast(
+        `Added ${added.length} load${added.length === 1 ? '' : 's'}. Velocities are box numbers${added.some((l) => l.mvSource === 'estimate') ? ' adjusted for your barrel' : ''}: chronograph to confirm.`,
+      );
+      location.hash = `#rifle/${gun.id}`;
+      break;
+    }
+    case 'zero-set': {
+      const { load } = selected();
+      if (!load) break;
+      store.snapshot(state, `Before changing ${store.loadLabel(load)} zero (${load.zeroRange || 'rifle'})`);
+      load.zeroRange = btn.dataset.yd ? Number(btn.dataset.yd) : '';
+      persist();
+      toast(btn.dataset.yd ? `Zero for this load: ${btn.dataset.yd} yd.` : "This load uses the rifle's zero.");
+      rerender();
+      break;
+    }
+    case 'card-span-reset': {
+      const { load } = selected();
+      if (load) load.card = null;
+      persist();
+      rerender();
+      break;
+    }
+    case 'mv-measured': {
+      const l = store.findLoad(state, btn.dataset.gun, btn.dataset.load);
+      if (!l) break;
+      l.mvSource = 'measured';
+      persist();
+      toast('Marked as measured.');
+      rerender();
       break;
     }
     case 'cold-offset': {
@@ -1427,10 +1490,12 @@ app.addEventListener('submit', (e) => {
       .map((b) => ({ bc: b.bc, minFps: Number.isFinite(b.minFps) ? b.minFps : 0 }))
       .sort((a, b) => b.minFps - a.minFps);
     if (load.bcBands.length === 1) load.bcBands = [];
+    for (const k of ['boxVelocity', 'boxBarrelIn']) load[k] = num(load[k]) > 0 ? num(load[k]) : '';
     if (id === 'new') gun.loads.push(load);
     state.selection = { gunId: gun.id, loadId: load.id };
     persist();
-    toast('Load saved.');
+    const m = diameterMismatch(gun, load);
+    toast(m ? `Load saved. ${mismatchText(m)}` : 'Load saved.', !!m);
     location.hash = !state.meta.setupDone && state.guns.length === 1 && gun.loads.length === 1 ? '#setup' : `#rifle/${gun.id}`;
   } else if (kind === 'log') {
     const gun = store.findGun(state, form.dataset.gun);
@@ -1685,8 +1750,19 @@ function trueFromDope(dopeId, kind) {
   load[key] = to;
   load.truing = [
     ...(load.truing || []),
-    { id: store.newId(), date: new Date().toISOString().slice(0, 10), kind, from, to, rangeM: d.rangeM, elev: d.elev, units: d.units },
+    {
+      id: store.newId(),
+      date: new Date().toISOString().slice(0, 10),
+      kind,
+      from,
+      to,
+      rangeM: d.rangeM,
+      elev: d.elev,
+      units: d.units,
+      prevSource: load.mvSource || '',
+    },
   ];
+  load.mvSource = 'trued';
   persist();
   toast(`${label[0].toUpperCase()}${label.slice(1)} set to ${to}${unit}.`);
   rerender();
@@ -1705,6 +1781,7 @@ function undoTruing() {
   const text = undo.map((t) => `${TRUING_KIND[t.kind][0]} back to ${t.from}${TRUING_KIND[t.kind][2]}`).join(' and ');
   if (!confirm(`Put ${text}?`)) return;
   for (const t of undo) load[TRUING_KIND[t.kind][1]] = t.from;
+  if (undo[0].prevSource !== undefined) load.mvSource = undo[0].prevSource;
   load.truing = list.slice(0, -n);
   persist();
   toast(`${text[0].toUpperCase()}${text.slice(1)}.`);

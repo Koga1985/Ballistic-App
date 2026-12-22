@@ -177,6 +177,35 @@ the Rifles tab). After setup the Shoot tab opens in **Trigger view**.
 3. Add more loads to the same rifle for each bullet weight you shoot. Each
    keeps its own DOPE.
 
+**Caliber matters.** Set the rifle's caliber (e.g. "5.56 NATO", "350
+Legend") and its barrel length:
+
+- The library opens on factory loads for that caliber, and searches list
+  them first. Anything that doesn't fit is tagged *not your caliber*.
+- **Add factory loads** on the rifle page lets you tick several boxes and
+  add them together.
+- A load whose bullet diameter doesn't match the caliber gets a warning on
+  the Shoot screen and a *wrong caliber?* tag.
+- **Barrel length:** box velocities come from the maker's test barrel
+  (often 24 in). When the maker states it, the app estimates the velocity
+  for your barrel at a typical rate for the cartridge (about 30 fps per
+  inch for 5.56 and magnums, 25 for 308 and 6.5 Creedmoor, 20 for 300 BLK
+  and 350 Legend). Subsonic loads and boxes with no stated test barrel are
+  left at the box number.
+- Until a load is chronographed or trued, the Shoot screen shows
+  **Velocity not confirmed**. It clears when you use a chronograph session
+  as the velocity, true the load, or tap **It's measured**. Loads saved
+  before this was added show it too until you do one of those.
+
+**Range card span** is kept for each load. A new load gets one that suits
+it: 25–300 yd for subsonic, otherwise out to where the bullet slows to
+about 1,100 fps. Change it and the load keeps yours (**Use the suggested
+span** goes back).
+
+**Zero crossings** (Card tab): the bullet crosses the line of sight twice,
+so a 50 yd AR zero comes back through it near 200 yd. The card shows both
+distances for the load and lets you make the other one the load's zero.
+
 The Rifles tab lists each rifle with its load in use and round count. Tap a
 rifle for its page: specs, its loads (DOPE, chronograph, ammo, edit), and
 its log, hit rates, load development, scopes and sharing.

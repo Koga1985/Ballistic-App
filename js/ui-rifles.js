@@ -7,7 +7,8 @@ import { encodeGun, decodeGun, shareUrl, QR_COMFORTABLE, QR_MAX } from './share.
 import { analyze as analyzeDev, chartSvg as devChartSvg, groupMoa } from './loaddev.js';
 import { parseChrono, guessUnit, stats as chronoStats, tempSensitivity } from './chrono.js';
 import { airProperties } from './atmosphere.js';
-import { searchLibrary, loadFieldsFrom, bulletLabel, factoryLabel, barrelNote, CARTRIDGES } from './bullets.js';
+import { searchLibrary, loadFieldsFrom, bulletLabel, factoryLabel, barrelNote, CARTRIDGES, factoryFor } from './bullets.js';
+import { cartridgeFor, sameCartridge, diameterMismatch, estimateMv, mvUnconfirmed } from './cartridges.js';
 import { radTo, toRad, mToRange } from './units.js';
 import {
   S,
@@ -87,7 +88,9 @@ export function viewRifle(id) {
       const inUse = g.id === sel.gunId && l.id === sel.loadId;
       return `<li class="load-item${inUse ? ' current' : ''}">
         <div class="load-head">
-          <div><b>${esc(store.loadLabel(l))}</b>${inUse ? ' <span class="tag">in use</span>' : ''}
+          <div><b>${esc(store.loadLabel(l))}</b>${inUse ? ' <span class="tag">in use</span>' : ''}${
+            mvUnconfirmed(l) ? ' <span class="tag warn-text">MV not confirmed</span>' : ''
+          }${diameterMismatch(g, l) ? ' <span class="tag bad">wrong caliber?</span>' : ''}
             <div class="muted small">${esc(l.dragModel)} ${esc(l.bc)}${(l.bcBands || []).length > 1 ? ' (speed bands)' : ''} · ${esc(l.muzzleVelocity)} fps · ${l.dope.length} DOPE${l.ammo.onHand !== '' ? ` · ${esc(l.ammo.onHand)} rds on hand` : ''}</div></div>
           ${inUse ? '' : `<button class="btn small primary" data-action="use-load" data-gun="${g.id}" data-load="${l.id}">Use</button>`}
         </div>
@@ -109,7 +112,9 @@ export function viewRifle(id) {
     <div class="card">
       <h2>Loads</h2>
       <ul class="load-list">${loads || '<li class="muted">No loads yet.</li>'}</ul>
-      <a class="btn" href="#load/${g.id}/new">Add load</a>
+      <div class="row"><a class="btn" href="#load/${g.id}/new">Add load</a>${
+        cartridgeFor(g.caliber) && factoryFor(cartridgeFor(g.caliber).name).length ? `<a class="btn" href="#addloads/${g.id}">Add factory loads</a>` : ''
+      }</div>
     </div>
     <div class="card">
       <h2>This rifle</h2>
@@ -258,12 +263,16 @@ export function viewLoadForm(gunId, loadId) {
   const existing = loadId !== 'new' ? gun.loads.find((l) => l.id === loadId) : null;
   if (loadId !== 'new' && !existing) return '<div class="card">Load not found.</div>';
   const l = existing || store.newLoad();
+  const cart = cartridgeFor(gun.caliber);
+  const mismatch = existing ? diameterMismatch(gun, l) : null;
   return `<div class="card">
       <h2>Bullet library</h2>
       <div class="chips">${CARTRIDGES.map(([label, q]) => `<button type="button" class="btn small" data-action="lib-cartridge" data-q="${esc(q)}">${esc(label)}</button>`).join('')}</div>
       <input data-lib-search aria-label="Search the bullet library" placeholder="Search: 6.5 147, berger 30, 308 175 gold medal…" autocomplete="off">
-      <div id="lib-results" class="lib-results"><p class="hint">Fills in the bullet, weight, diameter and BC (plus the box velocity for factory ammo). Works offline.</p></div>
+      <div id="lib-results" class="lib-results">${libResultsHtml('', gun)}</div>
+      ${cart && factoryFor(cart.name).length > 1 ? `<a class="btn small" href="#addloads/${gun.id}">Add several ${esc(cart.name)} loads at once</a>` : ''}
     </div>
+    ${mismatch ? `<div class="card warn">${esc(mismatchText(mismatch))}</div>` : ''}
     <form class="card" data-form="load" data-gun="${esc(gunId)}" data-id="${esc(loadId)}">
     <h2>${existing ? 'Edit load' : 'New load'} <span class="muted">for ${esc(store.gunLabel(gun))}</span></h2>
     <div class="grid">
@@ -277,7 +286,7 @@ export function viewLoadForm(gunId, loadId) {
         ['G1', 'G1'],
       ])}
       ${field(`Ballistic coefficient ${tip('bc')}`, 'bc', l.bc, `${NUM} required`, 'For the drag model above, from the box or maker')}
-      ${field('Muzzle velocity (fps)', 'muzzleVelocity', l.muzzleVelocity, `${NUM} required`, 'Chronograph it in your rifle')}
+      ${field('Muzzle velocity (fps)', 'muzzleVelocity', l.muzzleVelocity, `${NUM} required`, mvSourceText(l, gun))}
       ${ufield('MV measured at temp', 'temp', 'mvTempF', l.mvTempF, NUM, 'Optional')}
       ${ufield('MV change', 'perTemp', 'mvTempSensitivity', l.mvTempSensitivity, NUM, `Optional, e.g. ${S().tempUnit === 'C' ? '1.8' : '1.0'}`)}
     </div>
@@ -308,12 +317,62 @@ export function viewLoadForm(gunId, loadId) {
       ${ufield('Zero day station pressure', 'press', 'zeroPressureInHg', l.zeroPressureInHg, NUM, `Blank = ${S().pressureUnit === 'hPa' ? '1013' : '29.92'}`)}
     </div>
     <label class="full">Notes<textarea name="notes" rows="3">${esc(l.notes)}</textarea></label>
+    <input type="hidden" name="mvSource" value="${esc(l.mvSource || '')}">
+    <input type="hidden" name="boxVelocity" value="${esc(l.boxVelocity ?? '')}">
+    <input type="hidden" name="boxBarrelIn" value="${esc(l.boxBarrelIn ?? '')}">
     <div class="row">
       <button class="btn primary" type="submit">Save</button>
       <a class="btn" href="#rifle/${gun.id}">Cancel</a>
       ${existing ? `<button class="btn danger" type="button" data-action="delete-load" data-gun="${gun.id}" data-load="${l.id}">Delete load</button>` : ''}
     </div>
   </form>`;
+}
+
+// ---------- add several factory loads at once ----------
+
+export function viewAddLoads(gunId) {
+  const gun = store.findGun(state, gunId);
+  if (!gun) return '<div class="card">Rifle not found.</div>';
+  const cart = cartridgeFor(gun.caliber);
+  const back = `<a class="btn small" href="#rifle/${gun.id}">← ${esc(store.gunLabel(gun))}</a>`;
+  if (!cart)
+    return `<div class="card">${back}<h2>Add factory loads</h2><p>Set the rifle's caliber first (Edit rifle), so the app knows which ammo fits.</p><a class="btn" href="#gun/${gun.id}">Edit rifle</a></div>`;
+  ui.addLoads = factoryFor(cart.name);
+  const have = new Set(gun.loads.map((l) => l.name));
+  const rows = ui.addLoads
+    .map((f, i) => {
+      const fields = loadFieldsFrom(f);
+      const v = factoryVelocity(f, gun);
+      const dup = have.has(fields.name);
+      return `<li><label class="check"><input type="checkbox" data-addload="${i}" ${dup ? 'disabled' : ''}>
+        <span><b>${esc(f.maker)} ${esc(f.line)}</b> · ${f.bullet.weight} gr ${esc(f.bullet.name)}
+        <small class="muted">${v.source === 'estimate' ? `about ${v.mv} fps in your ${inchText(gun.barrelLength)} in barrel (box ${f.muzzleVelocity})` : `${f.muzzleVelocity} fps box`}${
+          f.subsonic ? ' · subsonic' : ''
+        }${dup ? ' · already added' : ''}</small></span></label></li>`;
+    })
+    .join('');
+  return `<div class="card">${back}
+      <h2>Add factory loads · ${esc(cart.name)}</h2>
+      <p class="hint">Tick the boxes you shoot. Each becomes a load with the maker's BC and the box velocity${
+        Number(gun.barrelLength) > 0 ? ', adjusted for your barrel length' : ''
+      }. Add the bullet length and chronograph them later.</p>
+      <ul class="check-list">${rows}</ul>
+      <div class="row"><button class="btn primary" data-action="add-loads" data-gun="${gun.id}">Add the ticked loads</button><a class="btn" href="#load/${gun.id}/new">Search the whole library</a></div>
+    </div>`;
+}
+
+/** A new load from a library factory entry, set up for this rifle. */
+export function loadFromFactory(entry, gun) {
+  const load = store.newLoad();
+  const fields = loadFieldsFrom(entry);
+  const v = factoryVelocity(entry, gun);
+  Object.assign(load, fields, {
+    muzzleVelocity: v.mv,
+    mvSource: v.source,
+    boxVelocity: entry.muzzleVelocity,
+    boxBarrelIn: entry.barrelIn || '',
+  });
+  return load;
 }
 
 export function scopeResultsHtml(query) {
@@ -346,16 +405,75 @@ export function fillScopeForm(entry) {
   toast(notes.join(' '));
 }
 
-export function libResultsHtml(query) {
-  ui.libResults = searchLibrary(query);
-  if (!String(query).trim()) return '<p class="hint">Fills in the bullet, weight, diameter and BC (plus the box velocity for factory ammo). Works offline.</p>';
+const inchText = (v) => String(Math.round(Number(v) * 10) / 10);
+
+/** Where the muzzle velocity came from, for the hint under the field. */
+export function mvSourceText(l, gun) {
+  const box = Number(l.boxVelocity);
+  const tested = Number(l.boxBarrelIn);
+  switch (l.mvSource) {
+    case 'estimate':
+      return `Estimated for your ${inchText(gun?.barrelLength)} in barrel from the box ${box} fps (${tested} in). Chronograph it.`;
+    case 'box':
+      return `Box velocity${tested > 0 ? ` (${tested} in test barrel)` : ''}. Chronograph it in your rifle.`;
+    case 'chrono':
+      return 'From your chronograph.';
+    case 'trued':
+      return 'Trued from your DOPE.';
+    case 'manual':
+    case 'measured':
+      return 'Entered by you.';
+    default:
+      return 'Chronograph it in your rifle';
+  }
+}
+
+/** "Velocity not confirmed" note for the Shoot screen, or ''. */
+export function mvBadge(gun, load) {
+  if (!gun || !load || !mvUnconfirmed(load)) return '';
+  const what =
+    load.mvSource === 'estimate'
+      ? `${esc(load.muzzleVelocity)} fps is an estimate for your barrel from the box velocity`
+      : load.mvSource === 'box'
+        ? `${esc(load.muzzleVelocity)} fps is the box velocity`
+        : `${esc(load.muzzleVelocity)} fps hasn't been chronographed or trued`;
+  return `<div class="mv-badge small"><b>Velocity not confirmed ${tip('mvUnconfirmed')}:</b> ${what}, so long-range holds may be off.
+    <a href="#chrono/${gun.id}/${load.id}">Chronograph</a> ·
+    <a href="#dope/${gun.id}/${load.id}">True it</a> ·
+    <button class="linkish" data-action="mv-measured" data-gun="${gun.id}" data-load="${load.id}">It's measured</button></div>`;
+}
+
+export function mismatchText(m) {
+  return `This load's bullet is ${m.have.toFixed(3)} in, but a ${m.cartridge} takes ${m.want.toFixed(3)} in bullets. Check the rifle's caliber and the load before you shoot.`;
+}
+
+/** The rifle the load form is for. */
+function formGun() {
+  const id = document.querySelector('form[data-form="load"]')?.dataset.gun;
+  return id ? store.findGun(state, id) : null;
+}
+
+export function libResultsHtml(query, gun = formGun()) {
+  const cart = cartridgeFor(gun?.caliber);
+  const q = String(query || '').trim();
+  const fits = (x) => (x.kind === 'factory' ? sameCartridge(cart, x.cartridge) : Math.abs((x.diameter || 0) - (cart?.diameter || 0)) < 0.004);
+  if (!q) {
+    ui.libResults = cart ? factoryFor(cart.name) : [];
+    if (!ui.libResults.length)
+      return `<p class="hint">Fills in the bullet, weight, diameter and BC (plus the box velocity for factory ammo). Works offline.${
+        gun && !cart ? " Set the rifle's caliber to see its loads here." : ''
+      }</p>`;
+  } else {
+    const all = searchLibrary(q, 80);
+    ui.libResults = cart ? [...all.filter(fits), ...all.filter((x) => !fits(x))].slice(0, 25) : all.slice(0, 25);
+  }
   if (!ui.libResults.length) return '<p class="hint">Nothing found. Try fewer words, or enter the bullet by hand from the box.</p>';
-  return `<ul class="lib-list">${ui.libResults
+  return `${!q ? `<p class="hint">Factory loads for ${esc(cart.name)} (your rifle's caliber). Search for others.</p>` : ''}<ul class="lib-list">${ui.libResults
     .map((x, i) => {
       const b = x.kind === 'factory' ? x.bullet : x;
       const bc = `G1 ${b.g1}${b.g1Bands ? ` (${b.g1Bands.length} speed bands)` : ''}${b.g7 ? ` · G7 ${b.g7}` : ''}`;
       return `<li><button type="button" data-action="lib-pick" data-idx="${i}">
-        <span class="lib-kind">${x.kind === 'factory' ? 'Ammo' : 'Bullet'}</span>
+        <span class="lib-kind">${x.kind === 'factory' ? 'Ammo' : 'Bullet'}</span>${cart && !fits(x) ? '<span class="tag warn-text">not your caliber</span>' : ''}
         <b>${esc(x.kind === 'factory' ? factoryLabel(x) : bulletLabel(x))}</b>
         <small>${esc(bc)}${x.kind === 'factory' ? ` · ${x.muzzleVelocity} fps box velocity (${barrelNote(x)})${x.subsonic ? ' · subsonic' : ''}` : ''}</small>
       </button></li>`;
@@ -378,7 +496,19 @@ export function fillLoadForm(entry) {
   }
   if (fields.bcBands.length) document.getElementById('bc-bands').open = true;
   const notes = [];
-  if (entry.kind === 'factory') notes.push(`Box velocity ${entry.muzzleVelocity} fps (${barrelNote(entry)}): chronograph your rifle and enter that instead.`);
+  const gun = formGun();
+  const m = diameterMismatch(gun, fields);
+  if (m) notes.push(mismatchText(m));
+  if (entry.kind === 'factory') {
+    const v = factoryVelocity(entry, gun);
+    form.elements.muzzleVelocity.value = v.mv;
+    form.elements.mvSource.value = v.source;
+    form.elements.boxVelocity.value = entry.muzzleVelocity;
+    form.elements.boxBarrelIn.value = entry.barrelIn || '';
+    const hint = form.elements.muzzleVelocity.closest('label')?.querySelector('.hint, small');
+    if (hint) hint.textContent = mvSourceText({ mvSource: v.source, boxVelocity: entry.muzzleVelocity, boxBarrelIn: entry.barrelIn }, gun);
+    notes.push(v.note);
+  }
   if (entry.subsonic) notes.push('Subsonic: drops fast past 100 yd, so true the velocity at the range you shoot.');
   const lb = entry.kind === 'factory' ? entry.bullet : entry;
   if (lb.g1Bands) notes.push(`Uses Sierra's G1 BCs for ${lb.g1Bands.length} speed bands.`);
@@ -386,6 +516,34 @@ export function fillLoadForm(entry) {
   notes.push('Add the bullet length (measure one) for spin drift.');
   toast(notes.join(' '));
   form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+}
+
+/**
+ * The velocity to start a factory load with in this rifle: the box number,
+ * or an estimate for the rifle's barrel. { mv, source, note }
+ */
+export function factoryVelocity(entry, gun) {
+  const est = estimateMv({
+    boxMv: entry.muzzleVelocity,
+    boxBarrelIn: entry.barrelIn,
+    gunBarrelIn: Number(gun?.barrelLength),
+    caliber: gun?.caliber,
+    subsonic: entry.subsonic,
+  });
+  if (est)
+    return {
+      mv: est.mv,
+      source: 'estimate',
+      note: `Estimated ${est.mv} fps for your ${inchText(gun.barrelLength)} in barrel (box ${entry.muzzleVelocity} fps from ${entry.barrelIn} in, about ${est.perInch} fps per inch${est.guessed ? ', a general figure' : ''}). Chronograph to confirm.`,
+    };
+  const why = entry.subsonic
+    ? 'Subsonic loads change little with barrel length.'
+    : !entry.barrelIn
+      ? "The maker doesn't give the test barrel, so it isn't adjusted for yours."
+      : !(Number(gun?.barrelLength) > 0)
+        ? "Set the rifle's barrel length to get an estimate for your barrel."
+        : '';
+  return { mv: entry.muzzleVelocity, source: 'box', note: `Box velocity ${entry.muzzleVelocity} fps (${barrelNote(entry)}). ${why} Chronograph your rifle.` };
 }
 
 export function readForm(form, target) {
@@ -1032,10 +1190,12 @@ export function applyFit() {
   store.snapshot(state, `Before truing ${store.loadLabel(load)} from ${r.ids.length} entries`);
   const group = store.newId();
   const date = new Date().toISOString().slice(0, 10);
+  const prevSource = load.mvSource || '';
   for (const [kind, from, to] of parts) {
     load[TRUING_KIND[kind][1]] = to;
-    load.truing = [...(load.truing || []), { id: store.newId(), date, kind, from, to, group, fitN: r.ids.length }];
+    load.truing = [...(load.truing || []), { id: store.newId(), date, kind, from, to, group, fitN: r.ids.length, prevSource }];
   }
+  load.mvSource = 'trued';
   ui.fitState.result = null;
   persist();
   toast(`Set ${text}.`);

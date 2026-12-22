@@ -118,6 +118,12 @@ export function newLoad() {
     bc: '',
     bcBands: [], // optional { bc, minFps } per speed band, fastest first
     muzzleVelocity: '',
+    // Where the MV came from: 'box' | 'estimate' (box adjusted for barrel
+    // length) | 'chrono' | 'trued' | 'manual' | 'measured'; '' = not tracked.
+    mvSource: '',
+    boxVelocity: '', // the factory box velocity, when picked from the library
+    boxBarrelIn: '', // the maker's test barrel for it, inches
+    card: null, // this load's range card span { from, to, step }, or null for the default
     mvTempF: '',
     mvTempSensitivity: '',
     zeroRange: '',

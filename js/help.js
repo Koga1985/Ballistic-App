@@ -10,6 +10,14 @@ export const TERMS = {
     title: 'Station pressure',
     text: 'The real air pressure where you are standing. Forecasts and phone weather apps show sea-level pressure (about 29.9 inHg / 1013 hPa) instead; at 5,000 ft the station pressure is nearer 24.9 inHg. Get weather here and a Kestrel both give station pressure. Using the sea-level number makes the app think the air is thicker than it is, so long shots land high.',
   },
+  zeroCross: {
+    title: 'Zero crossings',
+    text: 'The bullet leaves the barrel below your scope, rises up through the line of sight, peaks, then falls back down through it. So every zero has two crossing points. A 50 yd zero on a 5.56 AR typically crosses again near 200 yd, which is why the "50/200 zero" is popular: zeroing at either distance gives nearly the same path. The exact second distance depends on your load, velocity and sight height. The app shows both and lets you set the one you confirm on paper as the load\'s zero.',
+  },
+  mvUnconfirmed: {
+    title: 'Velocity not confirmed',
+    text: 'The muzzle velocity is the biggest input to drop. Box velocities come from the maker\'s test barrel (often 24 in), so a 16 in barrel is usually slower; the app estimates that, but every rifle differs. Until you chronograph the load or true it from real hits at distance, treat long-range holds as a starting point. The note goes away once you use a chronograph session as the velocity, true the load, or tap "It\'s measured" if you already entered a chronographed number.',
+  },
   ammoTemp: {
     title: 'Ammo temperature',
     text: "Powder burns faster when it is warm, so muzzle velocity follows the temperature of the cartridges, not the air. Rounds left in the sun, on a hot mat or in a warm pocket can be 20–40 °F warmer than the air. Leave this blank to use the air temperature. It only matters for a load with a powder temperature sensitivity (fps per degree) set, and it clears itself after 12 hours so yesterday's number isn't used by mistake.",

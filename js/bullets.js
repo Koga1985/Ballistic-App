@@ -275,6 +275,12 @@ export function factoryLabel(f) {
   return `${f.maker} ${f.line} ${f.cartridge} ${f.bullet.weight} gr ${f.bullet.name}`;
 }
 
+/** Factory loads for a cartridge (5.56 NATO includes 223 Rem), fastest first. */
+export function factoryFor(cartridgeName) {
+  const names = cartridgeName === '5.56 NATO' ? ['5.56 NATO', '223 Rem'] : [cartridgeName];
+  return FACTORY.filter((f) => names.includes(f.cartridge)).sort((a, b) => b.muzzleVelocity - a.muzzleVelocity);
+}
+
 /**
  * Search both lists. Every word must match somewhere ("6.5 147", "berger 30",
  * "308 175 gold"). Factory loads come first when the query names a cartridge.
