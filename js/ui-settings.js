@@ -3,6 +3,7 @@ import * as store from './store.js';
 import { TERMS, TRUING_GUIDE } from './help.js';
 import { S, esc, persist, state, toast, ui, SHOOTER_TYPES } from './ui-core.js';
 import { download, rerender } from './app.js';
+import { loadScript } from './ui-rifles.js';
 
 // ---------- settings ----------
 
@@ -63,6 +64,7 @@ export function welcomeNote() {
       ([k, label, what]) => `<button class="btn" data-action="shooter-type" data-type="${k}"><b>${esc(label)}</b><small>${esc(what)}</small></button>`,
     ).join('')}</div>
     <button class="linkish" data-action="shooter-type" data-type="">I understand: show me everything</button>
+    <p class="small muted">Your data stays on this phone. <a href="#privacy">Privacy</a></p>
   </div>`;
 }
 
@@ -120,6 +122,60 @@ export function tourFocus(scroll = false) {
   if (scroll) el.scrollIntoView({ block: el.offsetHeight > window.innerHeight / 2 ? 'start' : 'center', behavior: 'smooth' });
 }
 
+// ---------- privacy, and sharing the app ----------
+
+export function viewPrivacy() {
+  const row = (title, text) => `<li><b>${esc(title)}</b><div>${text}</div></li>`;
+  return `<div class="card"><div class="row space"><h2>Privacy</h2><a class="btn small" href="#settings">← Settings</a></div>
+    <p>No account, no tracking, no ads. Your rifles, loads, DOPE, shots and notes are stored only on this phone.</p>
+    <h3>What leaves the phone, and only when you use it</h3>
+    <ul class="privacy">
+      ${row('Get weather here', 'Sends your GPS position to <b>Open-Meteo</b>, a free weather service, for the temperature, pressure, humidity, wind and ground elevation there. Nothing else is sent with it. Entering the weather by hand sends nothing.')}
+      ${row('Map', 'Loads map pictures for the area you look at from <b>OpenStreetMap</b> or <b>OpenTopoMap</b>, which see which area is shown.')}
+      ${row('Talk', "Chrome's speech recognition usually sends what you say to Google to turn it into text, unless your phone recognizes speech offline. The spoken answer (Read) is made on the phone.")}
+      ${row('Backups and sharing a rifle', "Go only where you send them (Google Drive, a text, email). A shared rifle's link or QR code carries the rifle in the part after #, which the app's website never receives.")}
+      ${row('Look up links', "Open the maker's or a store's page, or a Google search, in your browser, only when you tap them.")}
+    </ul>
+    <p class="hint">The app itself is served by GitHub Pages, which, like any website host, sees that the page was loaded. Location, microphone and camera are asked for only when you tap the button that needs them, and the phone's settings can take them back.</p>
+  </div>`;
+}
+
+/** The address people install the app from (this page, without anything after #). */
+export const appUrl = () => location.origin + location.pathname;
+
+export function viewShareApp() {
+  const url = appUrl();
+  return `<div class="card"><div class="row space"><h2>Share this app</h2><a class="btn small" href="#settings">← Settings</a></div>
+    <p>Let someone scan this with their phone's camera, or send them the link.</p>
+    <div id="app-qr" class="qr-box" aria-label="QR code for the app's address"></div>
+    <p class="url-text small">${esc(url)}</p>
+    <div class="row">
+      <button class="btn primary" data-action="app-link-copy">Copy link</button>
+      ${navigator.share ? '<button class="btn" data-action="app-link-share">Share</button>' : ''}
+    </div>
+    <h3>Installing it</h3>
+    <ul class="privacy">
+      <li><b>Android:</b> open the link in Chrome, tap ⋮ → Add to Home screen → Install.</li>
+      <li><b>iPhone:</b> open it in Safari, tap Share → Add to Home Screen.</li>
+    </ul>
+    <p class="hint">It's free, with no sign-up. Their rifles and data stay on their own phone; nothing of yours is shared.</p>
+  </div>`;
+}
+
+export async function renderAppCode() {
+  const box = document.getElementById('app-qr');
+  if (!box) return;
+  try {
+    await loadScript('vendor/qrcode.js');
+    const qr = globalThis.qrcode(0, 'M');
+    qr.addData(appUrl(), 'Byte');
+    qr.make();
+    box.innerHTML = qr.createSvgTag({ cellSize: 6, margin: 4, scalable: true, alt: "QR code for the app's address" });
+  } catch (e) {
+    box.innerHTML = `<p class="bad">${esc(e.message)}</p>`;
+  }
+}
+
 export function viewSafety() {
   return `<div class="card"><div class="row space"><h2>Safety note</h2><a class="btn small" href="#settings">← Settings</a></div>
     <ul class="safety">${SAFETY_NOTE.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
@@ -145,6 +201,8 @@ export function viewSettings() {
   return `
     ${shooterTypeCard()}
     <div class="card row space"><div><b>Help</b><div class="muted small">What the terms mean, and how to true your rifle.</div></div><a class="btn small" href="#help">Open</a></div>
+    <div class="card row space"><div><b>Share this app</b><div class="muted small">A QR code and link so someone can install it.</div></div><a class="btn small" href="#shareapp">Open</a></div>
+    <div class="card row space"><div><b>Privacy</b><div class="muted small">What stays on this phone, and what leaves it.</div></div><a class="btn small" href="#privacy">Open</a></div>
     <div class="card row space"><div><b>Rifle checkup</b><div class="muted small">What's missing or worth a look for each rifle and load.</div></div><a class="btn small" href="#checkup">Open</a></div>
     <div class="card row space"><div><b>Field test</b><div class="muted small">A checklist for trying the sensor, speech, sharing and offline features on your phone.</div></div><a class="btn small" href="#fieldtest">Open</a></div>
     <div class="card">

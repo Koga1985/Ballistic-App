@@ -342,6 +342,29 @@ Uninstalling the app or clearing Chrome's data for the site deletes
 everything on the phone, restore points included. Keep a backup off the
 phone.
 
+## Privacy
+
+No account, no tracking, no ads. Rifles, loads, DOPE, shots and notes are
+stored only on the phone. What leaves it, and only when you use it:
+
+- **Get weather here** sends the phone's GPS position to
+  [Open-Meteo](https://open-meteo.com) for the weather and ground elevation.
+- **Map** loads map pictures from OpenStreetMap or OpenTopoMap.
+- **Talk** uses Chrome's speech recognition, which usually sends the audio
+  to Google to turn it into text (unless the phone recognizes speech offline).
+- **Backups and shared rifles** go only where you send them; a shared
+  rifle's link carries it after the `#`, which the website never receives.
+- **Look up links** open a page in the browser when tapped.
+
+The app is served by GitHub Pages. Settings → **Privacy** says the same in
+the app, and the safety note links to it.
+
+## Sharing the app
+
+Settings → **Share this app** shows a QR code of the app's address to scan
+with another phone's camera, with **Copy link** and **Share**, and the
+install steps for Android and iPhone.
+
 ## Offline
 
 After the first visit the whole app is stored on the phone and opens with

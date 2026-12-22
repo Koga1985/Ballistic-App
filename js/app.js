@@ -122,7 +122,20 @@ const comparePicksKeys = () => {
   const p = comparePicks();
   return { a: p.a?.key, b: p.b?.key };
 };
-import { saveBackupFile, shareBackup, showTip, viewHelp, viewSettings, viewSafety, tourFocus, TOUR } from './ui-settings.js';
+import {
+  saveBackupFile,
+  shareBackup,
+  showTip,
+  viewHelp,
+  viewSettings,
+  viewSafety,
+  tourFocus,
+  TOUR,
+  viewPrivacy,
+  viewShareApp,
+  renderAppCode,
+  appUrl,
+} from './ui-settings.js';
 
 // ---------- routing ----------
 
@@ -161,6 +174,14 @@ function route() {
     case 'cards':
       html = viewAllCards(a);
       tab = 'card';
+      break;
+    case 'privacy':
+      html = viewPrivacy();
+      tab = 'settings';
+      break;
+    case 'shareapp':
+      html = viewShareApp();
+      tab = 'settings';
       break;
     case 'safety':
       html = viewSafety();
@@ -263,6 +284,7 @@ function route() {
   app.innerHTML = html;
   if (name === 'sharegun') renderShareCode(a);
   if (name === 'map') initMap();
+  if (name === 'shareapp') renderAppCode();
   if (tab === 'shoot') tourFocus();
   document.body.classList.toggle('touring', !!app.querySelector('.tour'));
   if (name === 'share') renderIncoming(hash.slice('share/'.length));
@@ -1325,6 +1347,23 @@ app.addEventListener('click', async (e) => {
       persist();
       toast(`${n} old shots deleted.`);
       rerender();
+      break;
+    }
+    case 'app-link-copy': {
+      try {
+        await navigator.clipboard.writeText(appUrl());
+        toast('Link copied.');
+      } catch {
+        toast(appUrl());
+      }
+      break;
+    }
+    case 'app-link-share': {
+      try {
+        await navigator.share({ title: 'Ballistic App', text: 'A free ballistic calculator: install it from this link.', url: appUrl() });
+      } catch {
+        /* cancelled */
+      }
       break;
     }
     case 'shots-all': {

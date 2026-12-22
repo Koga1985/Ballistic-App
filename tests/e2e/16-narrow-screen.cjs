@@ -53,7 +53,7 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   const st = await page.evaluate(() => JSON.parse(localStorage.getItem('ballistic-app/v1')));
   const g = st.guns[0],
     l = g.loads[0];
-  const routes = ['shoot', 'quick', 'shoot/1400', 'card', 'minicard', 'guns', `rifle/${g.id}`, `gun/${g.id}`, `load/${g.id}/${l.id}`, `dope/${g.id}/${l.id}`, `log/${g.id}`, `shots/${g.id}`, `progress/${g.id}`, `cards/${g.id}`, `ammo/${g.id}/${l.id}`, `chrono/${g.id}/${l.id}`, `dev/${g.id}`, `sharegun/${g.id}`, 'settings', 'fieldtest', `addloads/${g.id}`, 'checkup', 'compare', 'safety', 'help', 'setup', 'timer', 'stagecard', 'map'];
+  const routes = ['shoot', 'quick', 'shoot/1400', 'card', 'minicard', 'guns', `rifle/${g.id}`, `gun/${g.id}`, `load/${g.id}/${l.id}`, `dope/${g.id}/${l.id}`, `log/${g.id}`, `shots/${g.id}`, `progress/${g.id}`, `cards/${g.id}`, `ammo/${g.id}/${l.id}`, `chrono/${g.id}/${l.id}`, `dev/${g.id}`, `sharegun/${g.id}`, 'settings', 'fieldtest', `addloads/${g.id}`, 'checkup', 'compare', 'safety', 'privacy', 'shareapp', 'help', 'setup', 'timer', 'stagecard', 'map'];
   await page.goto(BASE + `#dope/${g.id}/${l.id}`);
   await page.waitForTimeout(150);
   expect(errors, !!(await page.$('[data-action=undo-truing]')), 'test data shows the long "Undo the last change" button');

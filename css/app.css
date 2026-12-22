@@ -1761,3 +1761,30 @@ body.touring main {
   outline-offset: 3px;
   border-radius: 8px;
 }
+/* ---------- privacy, share this app ---------- */
+.privacy {
+  margin: 4px 0 10px;
+  padding-left: 1.2em;
+}
+.privacy li {
+  margin-bottom: 8px;
+}
+.privacy li div {
+  margin-top: 2px;
+}
+.qr-box {
+  background: #fff;
+  border-radius: 8px;
+  padding: 8px;
+  width: min(260px, 100%);
+  margin: 8px auto;
+}
+.qr-box svg {
+  display: block;
+  width: 100%;
+  height: auto;
+}
+.url-text {
+  word-break: break-all;
+  text-align: center;
+}
