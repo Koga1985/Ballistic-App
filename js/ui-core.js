@@ -41,7 +41,20 @@ export let state = store.load();
 export const app = document.getElementById('app');
 export const tabs = document.getElementById('tabs');
 
-export const persist = () => store.save(state);
+/** Save, and say so when storage is full: never lose a change silently. */
+export function persist() {
+  const r = store.save(state);
+  const was = ui.saveFailed;
+  ui.saveFailed = r === 'failed';
+  if (r === 'failed') {
+    toast('Storage is full: this change is NOT saved. Back up now, then delete old recorded shots or restore points.', true);
+  } else if (r === 'trimmed') {
+    toast('Storage was nearly full: older restore points were removed to make room. Back up soon.', true);
+  } else if (was) {
+    toast('Saved again.');
+  }
+  return r;
+}
 export function setState(s) {
   state = s;
 }

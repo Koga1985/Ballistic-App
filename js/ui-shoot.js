@@ -474,6 +474,19 @@ function bracketsLine(row, rtu, rd) {
 }
 
 export function backupBanner() {
+  if (ui.saveFailed) {
+    return `<div class="card banner important bad-banner no-print" role="alert">
+      <div><b>Storage full: changes are not being saved</b><div class="muted small">Back up now so nothing is lost, then free space: Settings → Backup.</div></div>
+      <button class="btn primary small" data-action="share-backup">Back up</button>
+    </div>`;
+  }
+  const used = store.storageUsed();
+  if (used.share > 0.8) {
+    return `<div class="card banner important no-print">
+      <div><b>Storage ${Math.round(used.share * 100)}% full</b><div class="muted small">Back up, then free space in Settings → Backup before the phone stops saving changes.</div></div>
+      <a class="btn small" href="#settings">Settings</a>
+    </div>`;
+  }
   if (!store.shouldRemindBackup(state)) return '';
   const last = state.meta.lastBackupAt;
   const what = store.importantUnbacked(state) ? state.meta.importantWhat : '';

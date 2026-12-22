@@ -242,8 +242,13 @@ export function load(storage = globalThis.localStorage) {
   return state;
 }
 
+/**
+ * Save to the phone. Returns 'ok', 'trimmed' (storage was full: older
+ * restore points were dropped to make room) or 'failed' (still full: the
+ * change is NOT saved). Never throws.
+ */
 export function save(state, storage = globalThis.localStorage, now = new Date()) {
-  if (!storage) return;
+  if (!storage) return 'ok';
   const sig = sigOf(state);
   const prev = lastSig.get(storage);
   if (prev !== undefined && prev !== sig) {
@@ -259,9 +264,62 @@ export function save(state, storage = globalThis.localStorage, now = new Date())
   const tSig = targetSigOf(state);
   const tPrev = lastTargetSig.get(storage);
   if (tPrev !== undefined && tPrev !== tSig) state.meta.lastChangeAt = now.toISOString();
-  storage.setItem(KEY, JSON.stringify(state));
-  lastSig.set(storage, sig);
-  lastTargetSig.set(storage, tSig);
+  const result = writeMain(storage, JSON.stringify(state));
+  if (result !== 'failed') {
+    lastSig.set(storage, sig);
+    lastTargetSig.set(storage, tSig);
+  }
+  return result;
+}
+
+/** Write the data; if storage is full, give up restore points (oldest first) until it fits. */
+function writeMain(storage, text) {
+  try {
+    storage.setItem(KEY, text);
+    return 'ok';
+  } catch {
+    /* full: make room below */
+  }
+  let list = snapshots(storage);
+  while (list.length) {
+    list = list.slice(0, Math.floor(list.length / 2));
+    try {
+      if (list.length) storage.setItem(SNAP_KEY, JSON.stringify(list));
+      else storage.removeItem(SNAP_KEY);
+      storage.setItem(KEY, text);
+      return 'trimmed';
+    } catch {
+      /* still full: fewer restore points */
+    }
+  }
+  try {
+    storage.setItem(KEY, text);
+    return 'trimmed';
+  } catch {
+    return 'failed';
+  }
+}
+
+/** Recorded shots older than a year (by date), across all rifles. */
+export function oldShots(state, now = new Date()) {
+  const cut = new Date(now.getTime() - 365 * DAY_MS).toISOString().slice(0, 10);
+  return state.guns.reduce((n, g) => n + (g.shots || []).filter((x) => String(x.date) < cut).length, 0);
+}
+export function removeOldShots(state, now = new Date()) {
+  const cut = new Date(now.getTime() - 365 * DAY_MS).toISOString().slice(0, 10);
+  for (const g of state.guns) g.shots = (g.shots || []).filter((x) => !(String(x.date) < cut));
+}
+export function clearSnapshots(storage = globalThis.localStorage) {
+  storage?.removeItem(SNAP_KEY);
+}
+
+/** Bytes this app keeps in storage (UTF-16: 2 bytes a character), and Chrome's usual limit. */
+export const STORAGE_LIMIT = 5 * 1024 * 1024;
+export function storageUsed(storage = globalThis.localStorage) {
+  const size = (k) => (storage?.getItem(k)?.length || 0) * 2;
+  const data = size(KEY);
+  const restore = size(SNAP_KEY);
+  return { data, restore, total: data + restore, share: (data + restore) / STORAGE_LIMIT };
 }
 
 // ---------- restore points ----------
@@ -279,17 +337,29 @@ export function snapshots(storage = globalThis.localStorage) {
   }
 }
 
+/** Rifles as a restore point keeps them: without recorded shots, which pile up
+ *  fastest (a restore keeps the shots you have now; backups have them all). */
+const withoutShots = (guns) => guns.map(({ shots, ...g }) => g);
+
 function addSnapshot(storage, guns, reason, now = new Date()) {
   if (!guns.length) return;
-  const list = snapshots(storage);
+  const kept = withoutShots(guns);
+  const stored = snapshots(storage);
+  const hadShots = stored.some((x) => (x.guns || []).some((g) => g.shots));
+  const list = stored.map((x) => ({ ...x, guns: withoutShots(x.guns || []) }));
   const latest = list[0];
-  if (latest && JSON.stringify(latest.guns) === JSON.stringify(guns)) return;
-  list.unshift({ id: newId(), at: now.toISOString(), reason, guns });
-  try {
-    storage.setItem(SNAP_KEY, JSON.stringify(list.slice(0, MAX_SNAPSHOTS)));
-  } catch {
-    // Storage full: keep fewer restore points rather than fail the save.
-    storage.setItem(SNAP_KEY, JSON.stringify(list.slice(0, 3)));
+  const same = latest && JSON.stringify(latest.guns) === JSON.stringify(kept);
+  if (same && !hadShots) return;
+  if (!same) list.unshift({ id: newId(), at: now.toISOString(), reason, guns: kept });
+  // Storage full: keep fewer restore points rather than fail. The data
+  // itself always comes first (see writeMain).
+  for (let n = MAX_SNAPSHOTS; n >= 1; n = n > 3 ? Math.floor(n / 2) : n - 1) {
+    try {
+      storage.setItem(SNAP_KEY, JSON.stringify(list.slice(0, n)));
+      return;
+    } catch {
+      /* try fewer */
+    }
   }
 }
 
@@ -303,7 +373,9 @@ export function restoreSnapshot(state, id, storage = globalThis.localStorage) {
   const snap = snapshots(storage).find((x) => x.id === id);
   if (!snap) throw new Error('That restore point is gone.');
   snapshot(state, 'Before restoring an earlier version', storage);
-  const restored = normalize({ ...state, guns: snap.guns });
+  // Restore points leave out recorded shots: keep the ones each rifle has now.
+  const shotsNow = new Map(state.guns.map((g) => [g.id, g.shots || []]));
+  const restored = normalize({ ...state, guns: snap.guns.map((g) => ({ ...g, shots: g.shots || shotsNow.get(g.id) || [] })) });
   restored.selection = { gunId: null, loadId: null };
   return restored;
 }

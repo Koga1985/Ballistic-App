@@ -2,6 +2,14 @@
 // page with the same terms plus a guide to truing a rifle.
 
 export const TERMS = {
+  firstRound: {
+    title: 'First-round shot',
+    text: "The shot that counts in a hunt or a match: the one you get with no sighter. The app counts a shot as first-round when it is the cold-bore shot, the first of the day, or the first at a new target or a new distance (more than about 10 yd from the last). Follow-up shots at the same target don't count, because by then you've seen where the first one went. Your first-round hit rate is what you can count on for one shot.",
+  },
+  practiceAdvice: {
+    title: 'How Practice next decides',
+    text: "Only from the shots you recorded, and only once there are 10 first-round shots. If at least 4 misses are marked and twice as many went left/right as high/low, it's the wind call; the other way round, it's elevation, and if most go one way (high or low) the calculation needs truing at that distance. A distance with 5 or more first-round shots under 50% hits is where to practice; the farthest with 80% or better is the range your record backs up. Cold-bore shots 20 points below your first-round rate, and a 10-point change over your last 3 range days, are pointed out too. With no clear pattern it says so rather than guess.",
+  },
   dope: {
     title: 'DOPE',
     text: 'Data On Previous Engagements: the elevation (and wind) you actually needed at a distance, written down after you shot it. The app keeps DOPE per load, compares it with its own calculation, and uses it for truing. Your own confirmed DOPE beats any calculation.',

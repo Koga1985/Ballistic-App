@@ -206,6 +206,7 @@ function backupCard() {
         ? 'Storage is not protected yet: install the app to the home screen (Chrome usually protects installed apps).'
         : '',
     ui.offlineReady ? 'Works offline: the app is saved on this phone.' : '',
+    storageLine(),
   ].filter(Boolean);
   const imp = ui.pendingImport
     ? `<div class="import-box">
@@ -229,7 +230,31 @@ function backupCard() {
       ${imp}
       <p class="hint">${canShare ? "<b>Back up (share)</b> opens Android's share menu: pick Google Drive, Gmail or another app to keep a copy off the phone. <b>Save file</b> puts it in Downloads." : 'Saves a backup file to Downloads. Copy it somewhere off the phone (Google Drive, email, a computer).'} To move to a new phone, install the app there and use <b>Restore from file</b>.</p>
       <div class="row"><button class="btn small" data-action="all-dope-csv" ${store.counts(state.guns).dope ? '' : 'disabled'}>Export all DOPE as CSV</button></div>
+      ${freeSpace()}
     </div>`;
+}
+
+const mb = (b) => `${(b / 1024 / 1024).toFixed(b < 100 * 1024 ? 2 : 1)} MB`;
+
+function storageLine() {
+  const u = store.storageUsed();
+  const text = `Storage used: ${mb(u.total)} of about ${mb(store.STORAGE_LIMIT)} (${Math.round(u.share * 100)}%): your data ${mb(u.data)}, restore points ${mb(u.restore)}.`;
+  return u.share > 0.8 || ui.saveFailed ? `<b class="warn-text">${esc(text)}</b>` : esc(text);
+}
+
+/** Ways to make room, once storage is past half full (or a save failed). */
+function freeSpace() {
+  const u = store.storageUsed();
+  if (u.share < 0.5 && !ui.saveFailed) return '';
+  const old = store.oldShots(state);
+  return `<div class="import-box">
+    <p><b>Free up space</b>: back up first, so nothing is lost for good.</p>
+    <div class="row tight">
+      ${store.snapshots().length ? `<button class="btn small" data-action="free-snapshots">Delete restore points (${mb(u.restore)})</button>` : ''}
+      ${old ? `<button class="btn small" data-action="free-shots">Delete ${old} recorded shot${old === 1 ? '' : 's'} older than a year</button>` : ''}
+    </div>
+    <p class="hint">Old shots leave Getting better and the hit rates; your backup files still have them.</p>
+  </div>`;
 }
 
 function restoreCard() {

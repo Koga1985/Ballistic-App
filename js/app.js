@@ -1310,6 +1310,23 @@ app.addEventListener('click', async (e) => {
       tourFocus(true);
       break;
     }
+    case 'free-snapshots': {
+      if (!confirm('Delete all restore points? Your data stays; you just cannot roll back to an earlier day.')) break;
+      store.clearSnapshots();
+      persist();
+      toast('Restore points deleted.');
+      rerender();
+      break;
+    }
+    case 'free-shots': {
+      const n = store.oldShots(state);
+      if (!confirm(`Delete ${n} recorded shots older than a year? Back up first if you want to keep them.`)) break;
+      store.removeOldShots(state);
+      persist();
+      toast(`${n} old shots deleted.`);
+      rerender();
+      break;
+    }
     case 'shots-all': {
       ui.shotsAll = ui.shotsAll === btn.dataset.gun ? null : btn.dataset.gun;
       rerender();

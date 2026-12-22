@@ -327,7 +327,15 @@ Rifles, loads and DOPE are stored on the phone, in this app's storage.
   phone: one a day while you make changes, and one before every delete,
   restore, merge or muzzle velocity change. Settings → Restore points puts
   one back. They live on the phone, so they protect against mistakes, not
-  against losing the phone: that is what backups are for.
+  against losing the phone: that is what backups are for. Restore points
+  leave out recorded shots (they pile up fastest); restoring one keeps the
+  shots you have now.
+- **Storage space:** Chrome gives the app about 5 MB. Settings → Backup
+  shows how much is used. Past 80% a banner warns you; if the phone is
+  full, the app drops older restore points to make room, and if a change
+  still can't be saved it says so plainly and keeps warning until it can.
+  Past half full, Settings offers to delete restore points or recorded
+  shots older than a year (back up first).
 - **Export all DOPE as CSV** for a spreadsheet or to print.
 
 Uninstalling the app or clearing Chrome's data for the site deletes

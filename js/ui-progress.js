@@ -1,6 +1,7 @@
 // "Getting better": progress from recorded shots, and what to practice next.
 import * as store from './store.js';
 import { S, esc, ru, state, ui } from './ui-core.js';
+import { tip } from './ui-settings.js';
 import { viewShots } from './ui-shoot.js';
 
 const pct = (h, n) => (n ? Math.round((h / n) * 100) : null);
@@ -28,7 +29,7 @@ export function viewProgress(gunId) {
       ${tiles(p)}
     </div>
     <div class="card practice">
-      <h2>Practice next</h2>
+      <h2>Practice next ${tip('practiceAdvice')}</h2>
       <ol class="advice">${advice
         .map((a) => `<li data-key="${a.key}"><b>${esc(a.title)}</b><div>${esc(a.text)}${a.href ? ` <a href="${a.href}">Go</a>` : ''}</div></li>`)
         .join('')}</ol>
@@ -73,7 +74,7 @@ function trendCard(p) {
     .join('');
   const tipText = (s) => `${s.date}: ${s.firstHits}/${s.firsts} first-round hits (${pct(s.firstHits, s.firsts)}%), ${s.hits}/${s.shots} all shots`;
   return `<div class="card">
-    <h2>First-round hits by range day</h2>
+    <h2>First-round hits by range day ${tip('firstRound')}</h2>
     <div class="chart" data-chart="trend">
       <svg viewBox="0 0 ${W} ${H}" role="img" aria-label="First-round hit rate for each of ${days.length} range days, from ${esc(days[0].date)} to ${esc(days[days.length - 1].date)}">
         ${grid}
@@ -125,7 +126,7 @@ function distanceCard(p) {
     })
     .join('');
   return `<div class="card">
-    <h2>First-round hits by distance</h2>
+    <h2>First-round hits by distance ${tip('firstRound')}</h2>
     ${showEarlier ? '<p class="legend small"><span class="key-fill"></span> all days <span class="key-tick"></span> before your last 3 range days</p>' : ''}
     <ul class="meters">${rows}</ul>
     <p class="hint">Bands with fewer than 5 first-round shots are too few to read much into.</p>
