@@ -521,6 +521,33 @@ textarea:focus {
   align-items: end;
   margin-bottom: 8px;
 }
+.shift-set {
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  padding: 8px 10px 4px;
+  margin: 0 0 10px;
+  min-width: 0;
+}
+.can-chosen {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  margin: 4px 0 8px;
+}
+.can-chosen small {
+  color: var(--muted);
+  flex: 1 1 100%;
+  order: 2;
+}
+.can-chosen .btn {
+  margin-left: auto;
+}
+.can-find summary {
+  cursor: pointer;
+  padding: 6px 0;
+  color: var(--accent);
+}
 tr.beyond td {
   text-decoration: line-through;
   opacity: 0.55;

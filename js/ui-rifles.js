@@ -1,6 +1,7 @@
 // Rifles, scopes and loads: forms, rifle pages, load development, sharing,
 // the rifle log, ammo, chronograph sessions, DOPE and truing.
 import { searchScopes, opticFrom } from './scopes.js';
+import { searchSuppressors, suppressorMismatch } from './suppressors.js';
 import * as store from './store.js';
 import { solve, fitMvBc } from './solver.js';
 import { encodeGun, decodeGun, shareUrl, QR_COMFORTABLE, QR_MAX } from './share.js';
@@ -229,16 +230,26 @@ export function viewGunForm(id) {
       ${field('Rounds fired before the log', 'roundsBeforeLog', g.roundsBeforeLog, NUM, 'Starting count')}
     </div>
     <h3>Setups that move the point of impact</h3>
-    <p class="hint">E.g. suppressor on: shoot a group at 100 ${metric() ? 'm' : 'yd'} and enter how far impact moved from your zero, in ${lenLabel()} (+ up / + right). Pick the setup on the Shoot tab.</p>
+    <p class="hint">E.g. suppressor on: shoot a group at 100 ${metric() ? 'm' : 'yd'} and enter how far impact moved from your zero, in ${lenLabel()} (+ up / + right). If you chronograph with it on, enter the velocity change too. Pick the setup on the Shoot tab.</p>
     ${[0, 1, 2]
       .map((i) => {
         const z = g.zeroShifts[i] || {};
-        return `<div class="grid three shift-row">
+        return `<fieldset class="shift-set">
+        <div class="grid three shift-row">
           <input type="hidden" name="shift_${i}_id" value="${esc(z.id || '')}">
           <label>Name<input name="shift_${i}_name" value="${esc(z.name || '')}" placeholder="${i === 0 ? 'Suppressor' : ''}"></label>
           <label>Up (${lenLabel()})<input name="shift_${i}_up" inputmode="decimal" value="${esc(z.upIn === undefined || z.upIn === '' ? '' : fmtIn(showShift(Number(z.upIn)), 2))}"></label>
           <label>Right (${lenLabel()})<input name="shift_${i}_right" inputmode="decimal" value="${esc(z.rightIn === undefined || z.rightIn === '' ? '' : fmtIn(showShift(Number(z.rightIn)), 2))}"></label>
-        </div>`;
+        </div>
+        <label>Velocity change (fps)<input name="shift_${i}_mv" inputmode="decimal" value="${esc(Number(z.mvFps) ? String(z.mvFps) : '')}" placeholder="e.g. 25 (− if slower)"></label>
+        <input type="hidden" name="shift_${i}_can" value="${esc(z.suppressor ? JSON.stringify(z.suppressor) : '')}">
+        <div id="can-chosen-${i}">${canChosenHtml(z.suppressor, i)}</div>
+        <details class="can-find">
+          <summary>${z.suppressor ? 'Change suppressor' : 'Pick a suppressor (optional)'}</summary>
+          <label>Search<input type="search" data-can-search="${i}" placeholder="e.g. Nomad, Ultra 9, Omega"></label>
+          <div id="can-results-${i}">${canResultsHtml('', i)}</div>
+        </details>
+      </fieldset>`;
       })
       .join('')}
     <label class="full">Notes<textarea name="notes" rows="3">${esc(g.notes)}</textarea></label>
@@ -402,6 +413,38 @@ export function scopeResultsHtml(query) {
       </button></li>`,
     )
     .join('')}</ul>`;
+}
+
+// ---------- suppressor picker (rifle form, per setup) ----------
+
+export function canChosenHtml(can, i) {
+  if (!can) return '';
+  return `<div class="can-chosen">
+    <b>${esc(can.name)}</b>
+    <small>${esc(can.rating)} · ${esc(can.lengthIn)} in · ${esc(can.weightOz)} oz · ${esc(can.mount)}</small>
+    <button type="button" class="btn small" data-action="can-clear" data-row="${i}">Remove</button>
+  </div>`;
+}
+
+export function canResultsHtml(query, i) {
+  ui.canResults = searchSuppressors(query);
+  if (!String(query).trim())
+    return '<p class="hint">Fills in the can\'s length, weight, caliber rating and mount, and warns if your caliber is too big for it. It doesn\'t change any hold: the impact shift and velocity change above are measured on your rifle.</p>';
+  if (!ui.canResults.length) return '<p class="hint">Not in the library. Type its name in Name above; the setup works the same without it.</p>';
+  return `<ul class="lib-list">${ui.canResults
+    .map(
+      (c) => `<li><button type="button" data-action="can-pick" data-row="${i}" data-key="${c.key}">
+        <span class="lib-kind">${c.maxBore < 0.3 ? '5.56' : c.maxBore > 0.31 ? 'Multi' : '.30'}</span>
+        <b>${esc(`${c.maker} ${c.model}`)}</b>
+        <small>${esc(c.rating)} · ${esc(c.lengthIn)} in · ${esc(c.weightOz)} oz</small>
+      </button></li>`,
+    )
+    .join('')}</ul>`;
+}
+
+/** The warning for a can on this rifle's caliber, or ''. */
+export function canWarning(can, caliberText) {
+  return suppressorMismatch(can, cartridgeFor(caliberText)?.diameter) || '';
 }
 
 export function fillScopeForm(entry) {
@@ -1146,7 +1189,9 @@ export function viewDope(gunId, loadId) {
 /** The bullet's velocity at a DOPE entry, in that day's conditions, or null. */
 function dopeVelocity(gun, load, d) {
   try {
-    return solve(gun, load, dopeEnv(d), { windMph: 0, spinDrift: false }, [d.rangeM]).rows[0]?.velocityFps ?? null;
+    return (
+      solve(gun, { ...load, mvChangeFps: Number(d.setup?.mvFps) || 0 }, dopeEnv(d), { windMph: 0, spinDrift: false }, [d.rangeM]).rows[0]?.velocityFps ?? null
+    );
   } catch {
     return null;
   }
@@ -1232,6 +1277,7 @@ export function runFit() {
     elevRad: dopeElevRad(gun, x) + tl.addRad,
     env: dopeEnv(x),
     shot: { lookAngleDeg: 0, windMph: 0, spinDrift: false },
+    mvChangeFps: Number(x.setup?.mvFps) || 0,
   }));
   const r = fitMvBc(gun, tl.load, points);
   if (!r) {

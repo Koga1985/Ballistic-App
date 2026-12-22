@@ -90,7 +90,17 @@ screen like an app, works offline, and keeps everything on the phone.
   cold-bore and zero notes.
 - **Setups that move the point of impact** (suppressor on/off...): enter the
   shift at 100 yd and pick the setup on the Shoot tab; holds and saved DOPE
-  account for it.
+  account for it. A setup can also take a **velocity change** (fps, from a
+  chronograph string with the can on): the Shoot tab uses it, and truing
+  from DOPE shot with that setup takes it back out, so the load keeps its
+  own velocity.
+- **Suppressor library:** pick a can for a setup (SilencerCo, SureFire,
+  Dead Air, Thunder Beast, HUXWRX, Rugged, Silencer Central, CGS) to fill
+  in its length, weight, caliber rating and mount, from the makers'
+  published specs (sources in `js/suppressors.js`). It warns when the
+  rifle's bullets are too wide for the can. It doesn't change a hold:
+  impact shift and velocity change differ on every rifle, so you measure
+  them.
 - **Hit probability:** enter the target size and how far off your wind
   call, range, group size and velocity spread can be; get the chance of a
   first-round hit, the biggest cause of misses, and the ranges for 80% and

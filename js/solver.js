@@ -211,7 +211,9 @@ export function solve(gun, load, env, shot, rangesM) {
   const air = airProperties(env);
   // Powder temperature: the ammo's own temperature when given (rounds in the
   // sun or a warm pocket), else the air's.
-  const mvFps = muzzleVelocityFps(load, Number.isFinite(env.ammoTempF) ? env.ammoTempF : env.tempF);
+  // A setup such as a suppressor can change velocity (mvChangeFps, measured
+  // by chronograph). The zero above stays the one shot without it.
+  const mvFps = muzzleVelocityFps(load, Number.isFinite(env.ammoTempF) ? env.ammoTempF : env.tempF) + (Number(load.mvChangeFps) || 0);
   const mv = mvFps * FT;
   const look = ((Number(shot.lookAngleDeg) || 0) * Math.PI) / 180;
   const wind = windVector(Number(shot.windMph), Number(shot.windFromDeg));
@@ -456,9 +458,13 @@ export function fitMvBc(gun, load, points) {
   const resid = (a, b) => {
     try {
       return pts.map((p) => {
-        const row = solve(gun, { ...load, muzzleVelocity: mv0 * a, bc: bc0 * b }, p.env, { ...p.shot, windMph: 0, windZonesOn: false, windZones: undefined }, [
-          p.rangeM,
-        ]).rows[0];
+        const row = solve(
+          gun,
+          { ...load, muzzleVelocity: mv0 * a, bc: bc0 * b, mvChangeFps: Number(p.mvChangeFps) || 0 },
+          p.env,
+          { ...p.shot, windMph: 0, windZonesOn: false, windZones: undefined },
+          [p.rangeM],
+        ).rows[0];
         if (!row) throw new Error('short');
         return row.elevRad - p.elevRad;
       });

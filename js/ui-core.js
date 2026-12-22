@@ -23,6 +23,7 @@ export const ui = {
   audio: null,
   libResults: [],
   scopeResults: [],
+  canResults: [],
   addLoads: [],
   devDraft: null,
   leafletMap: null,
@@ -305,9 +306,11 @@ export function computeAt(rangesM, gun, load, shot = state.shot, env = envFromCo
   };
   if (shot.windZonesOn) s.windZones = zonesForRange(shot.windZones, num(shot.rangeM)) || undefined;
   const zw = zeroWith(gun, load, env);
-  let res = solve(gun, zw ? zw.load : load, env, s, rangesM);
-  if (zw) res = { ...res, rows: applyZeroShift(res.rows, zw.shift), zeroWith: zw.zeroLoad };
   const shift = activeShift(gun);
+  let fired = zw ? zw.load : load;
+  if (Number(shift?.mvFps)) fired = { ...fired, mvChangeFps: Number(shift.mvFps) };
+  let res = solve(gun, fired, env, s, rangesM);
+  if (zw) res = { ...res, rows: applyZeroShift(res.rows, zw.shift), zeroWith: zw.zeroLoad };
   return shift ? { ...res, rows: applyZeroShift(res.rows, shift), shift } : res;
 }
 
@@ -399,7 +402,7 @@ export function shiftSelect(gun) {
   if (!gun?.zeroShifts?.length) return '';
   return `<label class="full">Setup<select data-action="select-shift">
     <option value="">As zeroed</option>
-    ${gun.zeroShifts.map((z) => `<option value="${z.id}" ${z.id === gun.activeShift ? 'selected' : ''}>${esc(z.name)} (${fmtSigned(z.upIn)} up, ${fmtSigned(z.rightIn)} right @100 ${metric() ? 'm' : 'yd'})</option>`).join('')}
+    ${gun.zeroShifts.map((z) => `<option value="${z.id}" ${z.id === gun.activeShift ? 'selected' : ''}>${esc(z.name)} (${fmtSigned(z.upIn)} up, ${fmtSigned(z.rightIn)} right @100 ${metric() ? 'm' : 'yd'}${Number(z.mvFps) ? `, ${z.mvFps > 0 ? '+' : ''}${z.mvFps} fps` : ''})</option>`).join('')}
   </select></label>`;
 }
 

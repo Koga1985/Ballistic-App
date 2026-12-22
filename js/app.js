@@ -7,6 +7,7 @@ import { getPosition, fetchConditions, relativeWindDeg, degToClock } from './wea
 import { readHeading, readTilt } from './compass.js';
 import { tableToPng } from './cardimage.js';
 import { specSearchUrl } from './scopes.js';
+import { suppressorByKey, suppressorFields } from './suppressors.js';
 import { diameterMismatch, mvUnconfirmed } from './cartridges.js';
 import { viewFieldTest, fieldMark, fieldNote, copyFieldReport } from './ui-fieldtest.js';
 import { radTo, toRad, rangeToM, mToRange } from './units.js';
@@ -89,6 +90,9 @@ import {
   fillLoadForm,
   fillScopeForm,
   scopeResultsHtml,
+  canResultsHtml,
+  canChosenHtml,
+  canWarning,
   libResultsHtml,
   mismatchText,
   viewAddLoads,
@@ -353,6 +357,11 @@ app.addEventListener('input', (e) => {
   }
   if (el.dataset.fieldNote) {
     fieldNote(el.dataset.fieldNote, el.value);
+    return;
+  }
+  if (el.hasAttribute('data-can-search')) {
+    const i = el.dataset.canSearch;
+    document.getElementById(`can-results-${i}`).innerHTML = canResultsHtml(el.value, i);
     return;
   }
   if (el.hasAttribute('data-scope-search')) {
@@ -935,6 +944,36 @@ app.addEventListener('click', async (e) => {
       persist();
       rerender();
       break;
+    case 'can-pick': {
+      const c = suppressorByKey(btn.dataset.key);
+      const form = btn.closest('form');
+      if (!c || !form) break;
+      const i = btn.dataset.row;
+      const can = suppressorFields(c);
+      form.elements[`shift_${i}_can`].value = JSON.stringify(can);
+      if (!form.elements[`shift_${i}_name`].value.trim()) form.elements[`shift_${i}_name`].value = `${c.model} on`;
+      document.getElementById(`can-chosen-${i}`).innerHTML = canChosenHtml(can, i);
+      const det = btn.closest('details');
+      if (det) {
+        det.open = false;
+        det.querySelector('summary').textContent = 'Change suppressor';
+      }
+      const warn = canWarning(can, form.elements.caliber?.value);
+      const notes = [`Filled in from ${c.maker}'s published specs.`];
+      if (c.note) notes.push(c.note);
+      notes.push('Shoot a group at 100 to measure the impact shift, and chronograph it for the velocity change.');
+      toast(warn || notes.join(' '), !!warn);
+      break;
+    }
+    case 'can-clear': {
+      const form = btn.closest('form');
+      const i = btn.dataset.row;
+      const sum = btn.closest('fieldset')?.querySelector('.can-find summary');
+      if (sum) sum.textContent = 'Pick a suppressor (optional)';
+      form.elements[`shift_${i}_can`].value = '';
+      document.getElementById(`can-chosen-${i}`).innerHTML = '';
+      break;
+    }
     case 'scope-pick': {
       const entry = ui.scopeResults[Number(btn.dataset.idx)];
       if (entry) fillScopeForm(entry);
@@ -1655,14 +1694,25 @@ app.addEventListener('submit', (e) => {
   if (kind === 'gun') {
     const id = form.dataset.id;
     let gun = id === 'new' ? store.newGun() : store.findGun(state, id);
-    readForm(form, gun);
     const fd = new FormData(form);
+    const bigMv = [0, 1, 2].find((i) => Math.abs(num(fd.get(`shift_${i}_mv`)) || 0) > 300);
+    if (bigMv !== undefined) {
+      form.elements[`shift_${bigMv}_mv`].focus();
+      toast(
+        'A velocity change over 300 fps is almost certainly a typo: a suppressor usually changes velocity by 0–50 fps. Enter the difference, not the velocity.',
+        true,
+      );
+      return;
+    }
+    readForm(form, gun);
     gun.zeroShifts = [0, 1, 2]
       .map((i) => ({
         id: fd.get(`shift_${i}_id`) || store.newId(),
         name: String(fd.get(`shift_${i}_name`) || '').trim(),
         upIn: Number(readShift(num(fd.get(`shift_${i}_up`)) || 0).toFixed(3)),
         rightIn: Number(readShift(num(fd.get(`shift_${i}_right`)) || 0).toFixed(3)),
+        mvFps: Math.round(num(fd.get(`shift_${i}_mv`)) || 0),
+        suppressor: parseCan(fd.get(`shift_${i}_can`)),
       }))
       .filter((z) => z.name);
     if (!gun.zeroShifts.some((z) => z.id === gun.activeShift)) gun.activeShift = null;
@@ -1844,7 +1894,9 @@ app.addEventListener('submit', (e) => {
       calcElev,
       conditions: conditionsSnapshot(),
       scope: store.scopeName(gun.optic),
-      setup: activeShift(gun) ? { name: activeShift(gun).name, upIn: activeShift(gun).upIn, rightIn: activeShift(gun).rightIn } : null,
+      setup: activeShift(gun)
+        ? { name: activeShift(gun).name, upIn: activeShift(gun).upIn, rightIn: activeShift(gun).rightIn, mvFps: Number(activeShift(gun).mvFps) || 0 }
+        : null,
       notes: String(fd.get('notes') || '').trim(),
     });
     ui.pendingDope = null;
@@ -1854,6 +1906,16 @@ app.addEventListener('submit', (e) => {
     rerender();
   }
 });
+
+/** A setup's suppressor from its hidden field, or null if empty or broken. */
+function parseCan(text) {
+  try {
+    const c = JSON.parse(String(text || ''));
+    return c && typeof c === 'object' && c.name ? c : null;
+  } catch {
+    return null;
+  }
+}
 
 async function getWeather(btn) {
   btn.disabled = true;
@@ -1916,6 +1978,8 @@ function trueFromDope(dopeId, kind) {
   // What the scope really moved (turret tracking), and an entry shot with
   // a setup (suppressor...) dialed less: undo that shift.
   const tl = truingLoad(gun, load);
+  // Velocity the setup added is taken back out: the answer is the load's own MV.
+  tl.load = { ...tl.load, mvChangeFps: Number(d.setup?.mvFps) || 0 };
   const elevRad = toRad(d.units, num(d.elev) * trackingOf(gun)) + (d.setup ? Math.atan2(Number(d.setup.upIn) || 0, 3600) : 0) + tl.addRad;
   const shot = { lookAngleDeg: 0, windMph: 0, spinDrift: false };
   const where = `${d.elev} ${d.units} at ${fmt(mToRange(d.rangeM, ru()), 0)} ${ru()}`;

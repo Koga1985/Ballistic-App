@@ -4,7 +4,7 @@ import * as store from './store.js';
 import { leadRad } from './hunting.js';
 import { muzzleVelocityFps } from './solver.js';
 import { diameterMismatch } from './cartridges.js';
-import { mvBadge, mismatchText } from './ui-rifles.js';
+import { mvBadge, mismatchText, canWarning } from './ui-rifles.js';
 import { reticleSvg } from './reticle.js';
 import { airProperties } from './atmosphere.js';
 import { sunTimes, legalLight } from './sun.js';
@@ -24,6 +24,7 @@ import {
   ensureSelection,
   envFromConditions,
   zeroWith,
+  activeShift,
   ammoTempF,
   esc,
   fmt,
@@ -99,10 +100,13 @@ export function dialNow() {
 
 function mismatchHtml(gun, load) {
   const m = diameterMismatch(gun, load);
+  const can = activeShift(gun)?.suppressor;
+  const canWarn = can ? canWarning(can, gun.caliber) : '';
   const zw = zeroWith(gun, load);
   const measured = zw && (zw.shift.upIn || zw.shift.rightIn);
   return (
     (m ? `<div class="warn">${esc(mismatchText(m))}</div>` : '') +
+    (canWarn ? `<div class="warn" role="alert">${esc(canWarn)}</div>` : '') +
     (zw
       ? `<p class="small ${measured ? 'muted' : 'warn-text'}">On the zero of ${esc(store.loadLabel(zw.zeroLoad))}${measured ? ', with your measured impact' : ': impact at 100 yd not measured yet'}.</p>`
       : '')
