@@ -902,7 +902,7 @@ export function wezOutHtml() {
     </div>
     ${now.worst && now.p < 0.995 ? `<p>Biggest cause of misses: <b>${WEZ_WORST[now.worst]}</b> (removing it would make it ${pct(now.p + now.worstGain)}).</p>` : ''}
     <p>80% hits out to <b>${reach(0.8)}</b> · 50% out to <b>${reach(0.5)}</b>.</p>
-    <p class="hint">An estimate, not a promise: it assumes each error is random and you aim at the center. Velocity SD ${fmt(mv.sd, 1)} fps (${esc(mv.from)}). Compare with your real first-round hit rates (Record the shot → Hit rates).</p>`;
+    <p class="hint">An estimate, not a promise: it assumes each error is random and you aim at the center. Velocity SD ${fmt(mv.sd, 1)} fps (${esc(mv.from)}). Compare with your real first-round hit rates (Record the shot → Getting better).</p>`;
 }
 
 // ---------- range-session log ----------
@@ -916,11 +916,30 @@ export function shotLogHtml() {
   const hits = todays.filter((x) => x.hit).length;
   const cold = store.nextShotCold(gun);
   const t = state.targets.find((x) => x.id === state.shot.targetId);
-  return `<div class="row space"><h2>Record the shot</h2><a class="btn small" href="#shots/${gun.id}">Hit rates</a></div>
+  const last = [...todays].sort((a, b) => String(a.at).localeCompare(String(b.at))).pop();
+  const missDir =
+    last && !last.hit
+      ? `<div class="miss-dir" role="group" aria-label="Where the miss went">
+        <span class="muted small">Miss went:</span>
+        ${[
+          ['v', 'high', 'High'],
+          ['v', 'low', 'Low'],
+          ['h', 'left', 'Left'],
+          ['h', 'right', 'Right'],
+        ]
+          .map(
+            ([ax, d, t]) =>
+              `<button class="btn small ${(ax === 'v' ? last.missV : last.missH) === d ? 'primary' : ''}" data-action="miss-dir" data-axis="${ax}" data-dir="${d}" aria-pressed="${(ax === 'v' ? last.missV : last.missH) === d}">${t}</button>`,
+          )
+          .join('')}
+      </div>`
+      : '';
+  return `<div class="row space"><h2>Record the shot</h2><a class="btn small" href="#progress/${gun.id}">Getting better</a></div>
     <div class="row hitmiss">
       <button class="btn hit" data-action="shot-record" data-hit="1">Hit</button>
       <button class="btn miss" data-action="shot-record" data-hit="0">Miss</button>
     </div>
+    ${missDir}
     <p class="hint">${cold ? '<b>Next shot is a cold-bore shot</b> (nothing fired with this rifle today). ' : ''}${
       todays.length
         ? `Today: ${todays.length} shot${todays.length === 1 ? '' : 's'}, ${hits} hit${hits === 1 ? '' : 's'}. <button class="btn small" data-action="shot-undo">Undo last</button>`
@@ -948,7 +967,7 @@ function coldOffsetForm(gun, todays) {
     </div>`;
 }
 
-export function viewShots(gunId) {
+export function viewShots(gunId, { details = false } = {}) {
   const gun = store.findGun(state, gunId);
   if (!gun) return '<div class="card">Rifle not found.</div>';
   const st = store.shotStats(gun);
@@ -960,8 +979,7 @@ export function viewShots(gunId) {
     return l ? store.loadLabel(l) : 'no load';
   };
   const recent = [...(gun.shots || [])].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 40);
-  return `
-    <div class="card">
+  return `${details ? '<details class="card fold"><summary><h2>Hit rates: all shots</h2></summary>' : '<div class="card">'}
       <div class="row space"><h2>${esc(store.gunLabel(gun))}: hit rates</h2><a class="btn small" href="#shoot">Shoot</a></div>
       <div class="stats">
         <div><b>${pct(st.firstHits, st.firsts)}</b><small>first-round hits (${st.firstHits}/${st.firsts})</small></div>
@@ -979,7 +997,7 @@ export function viewShots(gunId) {
              <p class="hint">A first-round shot is the cold-bore shot, the first of the day, or the first at a new target or range. That rate is what you can count on for one shot.</p>`
           : '<p class="muted">No shots recorded yet. Use Hit / Miss under the solution on the Shoot tab.</p>'
       }
-    </div>
+    ${details ? '</details>' : '</div>'}
     ${
       unN
         ? `<div class="card"><h2>Add to the rifle log</h2>

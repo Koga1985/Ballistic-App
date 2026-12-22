@@ -64,7 +64,9 @@ export function viewCard() {
           ? `Span saved for this load. <button class="linkish" data-action="card-span-reset">Use the suggested span</button>`
           : 'Span suggested for this load: change it to keep your own.'
       }</p>
-      <div class="row"><button class="btn" data-action="card-image">${navigator.canShare ? 'Share as image' : 'Save as image'}</button><button class="btn" data-action="print">Print / save PDF</button><a class="btn" href="#minicard">Small DOPE card</a><a class="btn" href="#compare">Compare loads</a></div>
+      <div class="row"><button class="btn" data-action="card-image">${navigator.canShare ? 'Share as image' : 'Save as image'}</button><button class="btn" data-action="print">Print / save PDF</button><a class="btn" href="#minicard">Small DOPE card</a>${
+        gun.loads.length > 1 ? `<a class="btn" href="#cards/${gun.id}">Every load (${gun.loads.length})</a>` : ''
+      }<a class="btn" href="#compare">Compare loads</a></div>
     </div>
     ${huntFirst ? huntingCard(gun, load) : ''}
     <div class="card">
@@ -236,8 +238,7 @@ export function setSpan(gun, load, which, key, value) {
   else load.card = next;
 }
 
-function cardRanges() {
-  const { gun, load } = selected();
+function cardRanges(gun, load) {
   const cd = cardSpan(gun, load);
   const from = num(cd.from);
   const to = num(cd.to);
@@ -248,10 +249,9 @@ function cardRanges() {
   return out;
 }
 
-export function cardTable() {
-  const { gun, load } = selected();
+export function cardTable(gun = selected().gun, load = selected().load) {
   if (!gun || !load) return '';
-  const ranges = cardRanges();
+  const ranges = cardRanges(gun, load);
   if (!ranges.length) return '<p class="muted">Set from, to and step.</p>';
   let res;
   try {
@@ -309,6 +309,29 @@ export function cardTable() {
     <p class="hint">Wind columns: ${rtu} hold for a full-value (3 or 9 o'clock) wind at each speed, without spin drift; "Wind now" uses the Shoot tab's wind and includes spin drift. Shaded rows: transonic (orange) and subsonic (red).${num(o.maxElevation) > 0 ? ` "45.0+2.3" means dial ${tu} to the top of the turret (${o.maxElevation}), then hold the rest (${rtu}) in the reticle.` : ''} DOPE column: your saved elevation at that range.</p>`;
 }
 
+/** A range card for every load of a rifle, one after another (one per printed page). */
+export function viewAllCards(gunId) {
+  const gun = store.findGun(state, gunId);
+  if (!gun) return '<div class="card">Rifle not found.</div>';
+  if (!gun.loads.length) return `<div class="card"><h2>No loads yet</h2><a class="btn primary" href="#load/${gun.id}/new">Add a load</a></div>`;
+  return `
+    <div class="card no-print">
+      <div class="row space"><h2>Every load: ${esc(store.gunLabel(gun))}</h2><a class="btn small" href="#card">← Card</a></div>
+      <p class="hint">One range card per load, each with its own ranges (set on the Card tab), today's conditions and the Shoot tab's wind. ${safeAir()} Printing puts each load on its own page.</p>
+      <div class="row"><button class="btn primary" data-action="print">Print / save PDF</button><a class="btn" href="#minicard">Small DOPE cards</a></div>
+      <nav class="chips">${gun.loads.map((l) => `<a class="btn small" href="#card-${l.id}">${esc(store.loadLabel(l))}</a>`).join('')}</nav>
+    </div>
+    ${gun.loads
+      .map(
+        (l) => `<div class="card load-card" id="card-${l.id}">
+      <div class="row space"><h2>${esc(store.gunLabel(gun))} · ${esc(store.loadLabel(l))}</h2><button class="btn small no-print" data-action="card-open" data-gun="${gun.id}" data-load="${l.id}">Open</button></div>
+      <p class="muted small">${esc(`${l.weight ? `${l.weight} gr · ` : ''}${Number(l.muzzleVelocity) ? `${Math.round(Number(l.muzzleVelocity))} fps · ` : ''}BC ${l.bc} ${l.dragModel || ''}`)}</p>
+      ${cardTable(gun, l)}
+    </div>`,
+      )
+      .join('')}`;
+}
+
 // ---------- small DOPE cards ----------
 
 const CARD_SIZES = {
@@ -354,14 +377,18 @@ export function viewMiniCard() {
           [6, '6'],
         ])}</label>
       </div>
+      ${
+        gun.loads.length > 1
+          ? `<label class="check"><input type="checkbox" data-minicard="allLoads" ${m.allLoads ? 'checked' : ''}> A card for every load of this rifle (${gun.loads.length}): each uses its own ranges</label>`
+          : ''
+      }
       <p class="hint">Wind columns are full-value (3 or 9 o'clock) holds at your bracket speeds (Settings). Print at 100% scale ("Actual size", not "Fit to page") so the card comes out the real size, then cut on the lines.</p>
       <div class="row"><button class="btn primary" data-action="print">Print / save PDF</button><a class="btn" href="#card">Back to range card</a></div>
     </div>
     <div id="minicard-sheet">${miniCards()}</div>`;
 }
 
-function miniCardRanges() {
-  const { gun, load } = selected();
+function miniCardRanges(gun, load) {
   const m = miniSpan(gun, load);
   const from = num(m.from);
   const to = num(m.to);
@@ -374,9 +401,15 @@ function miniCardRanges() {
 
 export function miniCards() {
   const { gun, load } = selected();
+  if (!S().minicard.allLoads || !gun) return miniCardsFor(gun, load);
+  return gun.loads.map((l) => miniCardsFor(gun, l)).join('');
+}
+
+/** Small DOPE cards (the set number of copies) for one load. */
+function miniCardsFor(gun, load) {
   const m = S().minicard;
   const size = CARD_SIZES[m.size] || CARD_SIZES.stock;
-  const ranges = miniCardRanges();
+  const ranges = miniCardRanges(gun, load);
   if (!ranges.length) return '<p class="muted card">Set from, to and step.</p>';
   const rangesM = ranges.map((r) => rangeToM(r, ru()));
   const o = gun.optic;

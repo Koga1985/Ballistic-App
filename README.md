@@ -52,7 +52,7 @@ screen like an app, works offline, and keeps everything on the phone.
   and hold 2.3 more in the reticle.
 - **Cold-bore correction:** after a cold-bore shot, enter where it landed.
   Once two are recorded, the app shifts the first shot of each day by their
-  average (last 10 at most). Hit rates → Cold-bore record turns it off.
+  average (last 10 at most). Getting better → Cold-bore record turns it off.
 - **Ammo temperature:** enter it under Conditions when the rounds are warmer
   or colder than the air (left in the sun, in a pocket). The muzzle velocity
   follows it for loads with a powder temperature sensitivity; it clears
@@ -97,9 +97,18 @@ screen like an app, works offline, and keeps everything on the phone.
   50% hits. An estimate that treats each error as random.
 - **Stage card:** print a stage or hunting spot from your saved targets:
   range, angle, elevation to dial, wind hold now and for an extra 5 mph.
-- **Range-session log:** tap Hit or Miss after each shot. First-round and
-  overall hit rates by 100 yd band, the cold-bore record, and one tap to
-  add the shots to the rifle log.
+- **Range-session log:** tap Hit or Miss after each shot, and after a miss
+  tap where it went (High, Low, Left, Right). First-round and overall hit
+  rates by 100 yd band, the cold-bore record, and one tap to add the shots
+  to the rifle log.
+- **Getting better** (on the rifle page, and from Record the shot): your
+  first-round hit rate by range day and by distance (with how it compares
+  with before your last 3 range days), whether your misses go left/right
+  (wind) or high/low (elevation), and **Practice next**: plain advice from
+  your own record, such as "your misses go high at 600: true your DOPE",
+  the distance where your hits drop off, and the range your record backs up
+  for one shot. Advice starts once 10 first-round shots are recorded, and
+  can be shown for one load or all of them.
 - **Ammo inventory:** rounds on hand per load, lots with lot numbers, a
   low-ammo warning, rounds taken off when logged, and chronograph averages
   per lot.
@@ -262,6 +271,11 @@ the Shoot tab or the stage timer is open (Settings to turn it off).
 Long-press the home-screen icon for shortcuts: Trigger view, Talk, Stage
 timer and Range card. **Card → Share as image** sends the range card as a
 picture.
+
+Each load (bullet weight) keeps its own DOPE and range card. **Card → Every
+load** shows a range card for each load of the rifle, each with its own
+distances, and prints one load per page; **Small DOPE card → A card for
+every load** does the same for the small cards.
 
 Deleting anything shows **Undo** for a few seconds instead of asking first.
 

@@ -75,6 +75,7 @@ import {
   timerStart,
   timerStop,
   viewCard,
+  viewAllCards,
   viewMiniCard,
   viewStageCard,
   viewTimer,
@@ -115,6 +116,7 @@ import {
 import { drawMap, initMap, locateMe, setMapMode, viewMap } from './ui-map.js';
 import { viewCheckup } from './ui-checkup.js';
 import { viewCompare, comparePicks } from './ui-compare.js';
+import { viewProgress, chartTip } from './ui-progress.js';
 
 const comparePicksKeys = () => {
   const p = comparePicks();
@@ -156,6 +158,10 @@ function route() {
       html = viewAddLoads(a);
       tab = 'guns';
       break;
+    case 'cards':
+      html = viewAllCards(a);
+      tab = 'card';
+      break;
     case 'safety':
       html = viewSafety();
       tab = 'settings';
@@ -184,7 +190,8 @@ function route() {
       tab = 'shoot';
       break;
     case 'shots':
-      html = viewShots(a);
+    case 'progress':
+      html = viewProgress(a);
       tab = 'shoot';
       break;
     case 'ammo':
@@ -378,7 +385,7 @@ app.addEventListener('input', (e) => {
     return;
   }
   if (el.dataset.minicard && el.tagName === 'INPUT') {
-    S().minicard = { ...S().minicard, [el.dataset.minicard]: el.value.trim() };
+    S().minicard = { ...S().minicard, [el.dataset.minicard]: el.type === 'checkbox' ? el.checked : el.value.trim() };
     persist();
     const sheet = document.getElementById('minicard-sheet');
     if (sheet) sheet.innerHTML = miniCards();
@@ -458,6 +465,11 @@ app.addEventListener('change', async (e) => {
     ui.pendingDope = null;
     if (location.hash.startsWith('#dope/')) location.hash = `#dope/${gunId}/${loadId}`;
     else rerender();
+    return;
+  }
+  if (el.dataset.action === 'progress-load') {
+    ui.progressLoad = el.value;
+    rerender();
     return;
   }
   if (el.dataset.action === 'quick-clock') {
@@ -580,7 +592,7 @@ app.addEventListener('change', async (e) => {
     return;
   }
   if (el.dataset.minicard) {
-    S().minicard = { ...S().minicard, [el.dataset.minicard]: el.value.trim() };
+    S().minicard = { ...S().minicard, [el.dataset.minicard]: el.type === 'checkbox' ? el.checked : el.value.trim() };
     persist();
     const sheet = document.getElementById('minicard-sheet');
     if (sheet) sheet.innerHTML = miniCards();
@@ -640,6 +652,11 @@ app.addEventListener('change', async (e) => {
     }
   }
 });
+
+// Tap or hover a point on a chart to read it.
+app.addEventListener('click', (e) => chartTip(e.target));
+app.addEventListener('pointerover', (e) => chartTip(e.target));
+app.addEventListener('focusin', (e) => chartTip(e.target));
 
 // Cards that fold remember whether you left them open. Only a tap counts,
 // not the browser opening one while it draws the page.
@@ -1265,6 +1282,22 @@ app.addEventListener('click', async (e) => {
       delete x.offRightRad;
       persist();
       rerender();
+      break;
+    }
+    case 'card-open': {
+      state.selection = { gunId: btn.dataset.gun, loadId: btn.dataset.load };
+      persist();
+      location.hash = '#card';
+      break;
+    }
+    case 'miss-dir': {
+      const { gun } = selected();
+      const last = [...(gun?.shots || [])].sort((a, b) => String(a.at).localeCompare(String(b.at))).pop();
+      if (!last || last.hit) break;
+      store.setMissDir(last, btn.dataset.axis, btn.dataset.dir);
+      persist();
+      const sl = document.getElementById('shotlog');
+      if (sl) sl.innerHTML = shotLogHtml();
       break;
     }
     case 'shot-undo': {

@@ -132,7 +132,7 @@ export function viewRifle(id) {
       <h2>This rifle</h2>
       <div class="nav-list">
         <a href="#log/${g.id}"><b>Log</b><span>${store.roundCount(g)} rounds${life > 0 ? ` · ${fmt((store.roundCount(g) / life) * 100, 0)}% of barrel life` : ''}</span></a>
-        <a href="#shots/${g.id}"><b>Hit rates</b><span>${(g.shots || []).length} shots recorded</span></a>
+        <a href="#progress/${g.id}"><b>Getting better</b><span>${(g.shots || []).length} shots recorded</span></a>
         <a href="#dev/${g.id}"><b>Load development</b><span>${g.loadDev.length} test${g.loadDev.length === 1 ? '' : 's'}</span></a>
         <a href="#gun/${g.id}"><b>Scopes and setups</b><span>${1 + (g.altScopes?.length || 0)} scope${g.altScopes?.length ? 's' : ''} · ${g.zeroShifts.length} setup${g.zeroShifts.length === 1 ? '' : 's'}</span></a>
         <a href="#sharegun/${g.id}"><b>Share</b><span>QR code, link or file</span></a>

@@ -850,6 +850,9 @@ tr.sub td {
   body.printing-minicard .card {
     display: none;
   }
+  .load-card + .load-card {
+    break-before: page;
+  }
   body.printing-minicard #minicard-sheet {
     overflow: visible;
   }
@@ -1592,4 +1595,143 @@ td.sub {
 .type-pick small {
   color: var(--muted);
   font-weight: 400;
+}
+/* ---------- Getting better ---------- */
+.miss-dir {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin: 6px 0;
+}
+.advice {
+  margin: 0;
+  padding-left: 1.3em;
+}
+.advice li {
+  margin-bottom: 10px;
+}
+.advice li div {
+  color: var(--text);
+  margin-top: 2px;
+}
+.chart {
+  position: relative;
+}
+.chart svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+.chart .grid {
+  stroke: var(--line);
+  stroke-width: 1;
+}
+.chart .axis {
+  fill: var(--muted);
+  font-size: 10px;
+}
+.chart .series {
+  fill: none;
+  stroke: var(--accent);
+  stroke-width: 2;
+  stroke-linejoin: round;
+}
+.chart .dot {
+  fill: var(--accent);
+  stroke: var(--card);
+  stroke-width: 2;
+}
+.chart .dot.on {
+  r: 6.5;
+}
+.chart .hit {
+  fill: transparent;
+  cursor: pointer;
+}
+.chart .hit:focus {
+  outline: none;
+  fill: rgba(255, 255, 255, 0.05);
+}
+.chart-tip {
+  min-height: 1.4em;
+  font-size: 13px;
+  color: var(--text);
+}
+.meters {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.meters li {
+  display: grid;
+  grid-template-columns: 7.5em 1fr auto;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 0;
+}
+.m-name {
+  font-size: 14px;
+}
+.m-bar {
+  position: relative;
+  height: 10px;
+  background: var(--line);
+  border-radius: 4px;
+}
+.m-fill {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  background: var(--accent);
+  border-radius: 4px;
+}
+.m-tick {
+  position: absolute;
+  top: -4px;
+  bottom: -4px;
+  width: 2px;
+  margin-left: -1px;
+  background: var(--text);
+}
+.m-fig {
+  text-align: right;
+  white-space: nowrap;
+  min-width: 2.6em;
+}
+.m-sub {
+  grid-column: 2 / -1;
+  margin-top: -4px;
+}
+.legend .key-fill,
+.legend .key-tick {
+  display: inline-block;
+  vertical-align: middle;
+  margin: 0 4px 0 10px;
+}
+.legend .key-fill {
+  width: 16px;
+  height: 8px;
+  border-radius: 3px;
+  background: var(--accent);
+  margin-left: 0;
+}
+.legend .key-tick {
+  width: 2px;
+  height: 14px;
+  background: var(--text);
+}
+@media (max-width: 380px) {
+  .meters li {
+    grid-template-columns: 1fr auto;
+  }
+  .meters .m-bar {
+    grid-column: 1 / -1;
+    grid-row: 2;
+  }
+  .meters .m-sub {
+    grid-column: 1 / -1;
+    grid-row: 3;
+  }
 }

@@ -19,7 +19,7 @@ const store = require('fs');
     await page.fill('[data-bind="shot.range"]', String(r));
     await page.click(`[data-action=shot-record][data-hit="${h}"]`);
   }
-  await page.click('a[href^="#shots/"]');
+  await page.click('a[href^="#progress/"]');
   await page.waitForSelector('text=Cold-bore record');
   console.log((await page.textContent('main')).replace(/\s+/g, ' ').slice(0, 700));
   await page.screenshot({ path: out('f7-shots.png'), fullPage: true });

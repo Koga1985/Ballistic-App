@@ -681,6 +681,183 @@ export function shotStats(gun, bandYd = 100) {
   };
 }
 
+/** Mark where a miss went: v 'high'|'low', h 'left'|'right'. Tapping the same side again clears it. */
+export function setMissDir(shot, axis, dir) {
+  const key = axis === 'v' ? 'missV' : 'missH';
+  if (shot[key] === dir) delete shot[key];
+  else shot[key] = dir;
+}
+
+const RECENT_DAYS = 3; // "recent" = the last 3 days you recorded shots
+
+/**
+ * What the progress page shows, from a rifle's recorded shots (optionally one
+ * load). Ranges are banded in the display unit (bandSize of 'yd' or 'm').
+ *  sessions: [{ date, shots, hits, firsts, firstHits }] oldest first
+ *  bands: [{ from, to, recent: {firsts, firstHits}, earlier: {...}, all: {...} }]
+ *  misses: { high, low, left, right, marked, total }
+ *  cold: { shots, hits }, firsts: { shots, hits }
+ */
+export function progressStats(gun, { loadId = '', unit = 'yd', bandSize = 100 } = {}) {
+  const toUnit = (m) => (unit === 'm' ? Number(m) : Number(m) / 0.9144);
+  const shots = markFirsts((gun.shots || []).filter((x) => !loadId || x.loadId === loadId));
+  const days = [...new Set(shots.map((x) => x.date))].sort();
+  const recentDays = new Set(days.slice(-RECENT_DAYS));
+  const hasEarlier = days.length > RECENT_DAYS;
+  const sessions = days.map((date) => {
+    const d = shots.filter((x) => x.date === date);
+    const f = d.filter((x) => x.first);
+    return { date, shots: d.length, hits: d.filter((x) => x.hit).length, firsts: f.length, firstHits: f.filter((x) => x.hit).length };
+  });
+  const bands = new Map();
+  const blank = () => ({ firsts: 0, firstHits: 0 });
+  for (const x of shots) {
+    if (!x.first) continue;
+    const from = Math.floor(Math.round(toUnit(x.rangeM)) / bandSize) * bandSize;
+    const b = bands.get(from) || { from, to: from + bandSize, recent: blank(), earlier: blank(), all: blank() };
+    for (const k of ['all', recentDays.has(x.date) ? 'recent' : 'earlier']) {
+      b[k].firsts++;
+      if (x.hit) b[k].firstHits++;
+    }
+    bands.set(from, b);
+  }
+  const missed = shots.filter((x) => !x.hit);
+  const misses = {
+    total: missed.length,
+    marked: missed.filter((x) => x.missV || x.missH).length,
+    high: missed.filter((x) => x.missV === 'high').length,
+    low: missed.filter((x) => x.missV === 'low').length,
+    left: missed.filter((x) => x.missH === 'left').length,
+    right: missed.filter((x) => x.missH === 'right').length,
+  };
+  const firsts = shots.filter((x) => x.first);
+  const cold = shots.filter((x) => x.cold);
+  return {
+    unit,
+    sessions,
+    hasEarlier,
+    recentDays: [...recentDays],
+    bands: [...bands.values()].sort((a, b) => a.from - b.from),
+    misses,
+    firsts: { shots: firsts.length, hits: firsts.filter((x) => x.hit).length },
+    cold: { shots: cold.length, hits: cold.filter((x) => x.hit).length },
+    // Elevation misses by band, to say where high/low misses happen.
+    elevByBand: missed
+      .filter((x) => x.missV)
+      .reduce((m, x) => {
+        const from = Math.floor(Math.round(toUnit(x.rangeM)) / bandSize) * bandSize;
+        const e = m[from] || { high: 0, low: 0 };
+        e[x.missV]++;
+        m[from] = e;
+        return m;
+      }, {}),
+  };
+}
+
+const MIN_FIRSTS = 10; // first-round shots before any advice
+const MIN_BAND = 5; // first-round shots in a band before judging it
+const rate = (o) => (o.firsts ? o.firstHits / o.firsts : null);
+
+/**
+ * "What to practice next": plain advice from the numbers, most useful
+ * first. Each item: { key, title, text, href? }. Says nothing it can't back
+ * with the record.
+ */
+export function practiceAdvice(p, { shooterType = '' } = {}) {
+  const out = [];
+  const u = p.unit;
+  if (p.firsts.shots < MIN_FIRSTS) {
+    out.push({
+      key: 'record',
+      title: 'Record more shots',
+      text: `${p.firsts.shots} first-round shot${p.firsts.shots === 1 ? '' : 's'} recorded so far. Tap Hit or Miss after each shot on the Shoot tab, and mark where misses went. Advice starts at ${MIN_FIRSTS}.`,
+      href: '#shoot',
+    });
+    return out;
+  }
+  const m = p.misses;
+  const wind = m.left + m.right;
+  const elev = m.high + m.low;
+  if (wind + elev >= 4) {
+    if (wind >= 2 * elev) {
+      out.push({
+        key: 'wind',
+        title: 'Work on wind calls',
+        text: `${wind} of your marked misses went left or right, ${elev} high or low: elevation is working, the wind call is costing you hits. Practice in wind at your middle distances, use the wind brackets, and call the wind before you look at the app.`,
+        href: '#shoot',
+      });
+    } else if (elev >= 2 * wind) {
+      const one = m.high >= 3 * Math.max(1, m.low) ? 'high' : m.low >= 3 * Math.max(1, m.high) ? 'low' : '';
+      const worst = Object.entries(p.elevByBand).sort((a, b) => b[1].high + b[1].low - (a[1].high + a[1].low))[0];
+      out.push({
+        key: 'elev',
+        title: one ? `Your misses go ${one}: true your DOPE` : 'Check your elevation',
+        text: one
+          ? `${m[one]} of ${elev} high/low misses went ${one}${worst ? `, most at ${worst[0]}–${Number(worst[0]) + 99} ${u}` : ''}. That's the calculation, not you: save the elevation that hit there as DOPE, then True from several entries.`
+          : `${elev} of your marked misses went high or low, ${wind} left or right. Check the range with a rangefinder before each shot, and confirm your DOPE at the distances you miss.`,
+        href: '#dope',
+      });
+    } else {
+      out.push({
+        key: 'both',
+        title: 'Misses go every way',
+        text: `${wind} left/right and ${elev} high/low. With no pattern, it's usually the shooter: work on position and trigger at a distance you hit most of the time, then move back.`,
+      });
+    }
+  } else if (m.total >= 4 && m.marked < 4) {
+    out.push({
+      key: 'mark',
+      title: 'Mark where your misses go',
+      text: `${m.total} misses recorded, ${m.marked} marked. After a miss, tap High, Low, Left or Right: that's how the app tells a wind problem from an elevation one.`,
+      href: '#shoot',
+    });
+  }
+  // Distance: where you can count on one shot, and where it falls off.
+  const judged = p.bands.filter((b) => b.all.firsts >= MIN_BAND);
+  const sure = judged.filter((b) => rate(b.all) >= 0.8).pop();
+  const drop = judged.find((b) => rate(b.all) < 0.5);
+  if (drop) {
+    out.push({
+      key: 'distance',
+      title: `Practice at ${drop.from}–${drop.to - 1} ${u}`,
+      text: `Your first-round hits drop to ${Math.round(rate(drop.all) * 100)}% there (${drop.all.firstHits}/${drop.all.firsts}). Spend your next session at that distance, marking every miss.`,
+    });
+  }
+  if (sure && shooterType !== 'prs') {
+    out.push({
+      key: 'confident',
+      title: shooterType === 'hunter' ? `Your one-shot range: ${sure.to - 1} ${u}` : `Confident to ${sure.to - 1} ${u}`,
+      text: `You hit ${Math.round(rate(sure.all) * 100)}% of first-round shots at ${sure.from}–${sure.to - 1} ${u} (${sure.all.firstHits}/${sure.all.firsts}).${shooterType === 'hunter' ? ' On game, keep to the distance your record backs up, and practice past it at the range.' : ''}`,
+    });
+  }
+  if (p.cold.shots >= 3) {
+    const cr = p.cold.hits / p.cold.shots;
+    const fr = p.firsts.hits / p.firsts.shots;
+    if (cr < fr - 0.2) {
+      out.push({
+        key: 'cold',
+        title: 'Cold-bore shots miss more',
+        text: `${p.cold.hits} of ${p.cold.shots} cold-bore hits (${Math.round(cr * 100)}%) against ${Math.round(fr * 100)}% for first-round shots overall. Record where cold-bore shots land so the app can offset the first shot.`,
+      });
+    }
+  }
+  if (p.hasEarlier) {
+    const sum = (list) => list.reduce((a, s) => ({ firsts: a.firsts + s.firsts, firstHits: a.firstHits + s.firstHits }), { firsts: 0, firstHits: 0 });
+    const rec = sum(p.sessions.filter((s) => p.recentDays.includes(s.date)));
+    const ear = sum(p.sessions.filter((s) => !p.recentDays.includes(s.date)));
+    if (rec.firsts >= MIN_BAND && ear.firsts >= MIN_BAND) {
+      const d = Math.round((rate(rec) - rate(ear)) * 100);
+      if (Math.abs(d) >= 10)
+        out.push({
+          key: 'trend',
+          title: d > 0 ? `Up ${d} points lately` : `Down ${-d} points lately`,
+          text: `First-round hits on your last ${p.recentDays.length} range days: ${Math.round(rate(rec) * 100)}%, against ${Math.round(rate(ear) * 100)}% before.${d < 0 ? ' Check for a change: ammo lot, zero, scope, or distances you shot.' : ''}`,
+        });
+    }
+  }
+  return out;
+}
+
 /** Recorded shots not yet added to the rifle log, grouped by day and load. */
 export function unloggedShots(gun) {
   const by = new Map();

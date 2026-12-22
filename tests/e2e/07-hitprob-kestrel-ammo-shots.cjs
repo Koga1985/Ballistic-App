@@ -75,7 +75,7 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   await page.click('[data-action=shot-record][data-hit="1"]');
   console.log('shotlog after 3:', await txt('#shotlog'));
   await page.click('[data-action=shot-undo]');
-  await page.click('a[href^="#shots/"]');
+  await page.click('a[href^="#progress/"]');
   await page.waitForSelector('.stats');
   console.log('hit rates:', (await txt('main')).slice(0, 600));
 
