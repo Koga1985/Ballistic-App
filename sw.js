@@ -2,7 +2,7 @@
 // Map tiles you have looked at are kept too (up to MAX_TILES). Weather and
 // terrain-height requests always go to the network.
 // Bump VERSION whenever a file below changes, so phones pick up the update.
-const VERSION = 'v14';
+const VERSION = 'v15';
 const CACHE = `ballistic-app-${VERSION}`;
 const FILES = [
   './',

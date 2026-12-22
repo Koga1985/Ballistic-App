@@ -6,7 +6,8 @@
 // {
 //   version: 1,
 //   settings: { rangeUnit, tempUnit, pressureUnit, windUnit, night,
-//               card: { from, to, step } },
+//               minicard: { size, layout, copies } },
+//   (range card spans are kept on each load: load.card, load.minicardSpan)
 //   guns: [{ id, name, make, model, caliber, barrelLength, twist, twistDir,
 //            sightHeight, zeroRange,
 //            optic: { name, turretUnits, clickValue, reticleUnits,
@@ -14,7 +15,7 @@
 //                     elevationTracking (% of the dialed amount the
 //                     turret really moves, from a tall-target test) },
 //            notes,
-//            loads: [{ id, name, bullet, weight, diameter, length,
+//            loads: [{ id, name, bullet, weight, diameter,
 //                      dragModel, bc, muzzleVelocity, mvTempF,
 //                      mvTempSensitivity, zeroRange, zeroTempF,
 //                      zeroPressureInHg, notes,
@@ -41,8 +42,7 @@ export const DEFAULT_SETTINGS = {
   windUnit: 'mph', // 'mph' | 'm/s'
   night: false, // red-on-black night display
   windBrackets: '5, 10, 15', // wind bracket speeds, in windUnit
-  minicard: { size: 'stock', layout: 'today', from: 100, to: 800, step: 100, copies: 2 },
-  card: { from: 100, to: 1000, step: 50 }, // range card, in rangeUnit
+  minicard: { size: 'stock', layout: 'today', copies: 2 },
   legalBeforeMin: 30, // legal shooting light: minutes before sunrise
   legalAfterMin: 30, // and after sunset (set your state's rule)
   keepAwake: true, // keep the screen on on the Shoot tab and the stage timer
@@ -66,7 +66,9 @@ export function emptyState() {
     compare: {}, // compare-loads picks: { a: 'gunId|loadId', b }
     timerRuns: [], // stage timer: { id, at, date, stage, gunId, par, total, shots: [{ targetId, target, rangeM, hit, t }] }
     map: { view: null, me: null, target: null, layer: 'topo', tapSets: 'target' }, // map ranging
-    meta: { lastBackupAt: null, lastChangeAt: null, setupDone: false },
+    // importantAt/What: the last change that would hurt to lose (DOPE saved,
+    // a load trued, velocity from the chronograph): remind to back up at once.
+    meta: { lastBackupAt: null, lastChangeAt: null, setupDone: false, importantAt: null, importantWhat: '' },
     conditions: { tempF: 59, pressureInHg: 29.92, humidity: 50, source: 'manual' },
     shot: { rangeM: 457.2, lookAngleDeg: 0, windMph: 0, windFromDeg: 90, azimuthDeg: null, spinDrift: true, coriolis: false },
   };
@@ -115,7 +117,6 @@ export function newLoad() {
     bullet: '',
     weight: '',
     diameter: '',
-    length: '',
     dragModel: 'G7',
     bc: '',
     bcBands: [], // optional { bc, minFps } per speed band, fastest first
@@ -145,6 +146,14 @@ export function newLoad() {
   };
 }
 
+/** Drop settings that are no longer used (the old app-wide card spans). */
+function cleanSettings(st, defaults) {
+  delete st.card;
+  const { from, to, step, ...rest } = st.minicard || {}; // eslint-disable-line no-unused-vars
+  st.minicard = { ...defaults.minicard, ...rest };
+  return st;
+}
+
 /** Bring older or hand-edited data up to the current shape. */
 export function normalize(data) {
   const base = emptyState();
@@ -152,7 +161,7 @@ export function normalize(data) {
   const out = {
     ...base,
     ...data,
-    settings: { ...base.settings, ...(data.settings || {}) },
+    settings: cleanSettings({ ...base.settings, ...(data.settings || {}) }, base.settings),
     conditions: { ...base.conditions, ...(data.conditions || {}) },
     shot: { ...base.shot, ...(data.shot || {}) },
     selection: { ...base.selection, ...(data.selection || {}) },
@@ -192,6 +201,7 @@ export function normalize(data) {
         lots: (Array.isArray(ammo.lots) ? ammo.lots : []).map((d) => ({ ...d, id: d.id || newId() })),
       };
       load.truing = (Array.isArray(l.truing) ? l.truing : []).map((d) => ({ ...d, id: d.id || newId() }));
+      delete load.length; // bullet length is no longer used
       return load;
     });
     return gun;
@@ -316,11 +326,28 @@ export function hasUnbackedChanges(state) {
   return !m.lastBackupAt || new Date(m.lastChangeAt) > new Date(m.lastBackupAt);
 }
 
-/** Nag only when it matters: changes not backed up, and no backup this week. */
+/** Something you'd hate to lose happened since the last backup. */
+export function importantUnbacked(state) {
+  const m = state.meta;
+  return !!m.importantAt && (!m.lastBackupAt || new Date(m.importantAt) > new Date(m.lastBackupAt));
+}
+
+/**
+ * Nag only when it matters: right after saving DOPE, truing or using a
+ * chronograph velocity; otherwise when changes aren't backed up and there
+ * was no backup this week.
+ */
 export function shouldRemindBackup(state, now = new Date()) {
   if (!hasUnbackedChanges(state)) return false;
+  if (importantUnbacked(state)) return true;
   const last = state.meta.lastBackupAt;
   return !last || now - new Date(last) > 7 * DAY_MS;
+}
+
+/** Record a change worth backing up straight away (shown in the reminder). */
+export function markImportant(state, what, now = new Date()) {
+  state.meta.importantAt = now.toISOString();
+  state.meta.importantWhat = what;
 }
 
 export function markBackedUp(state, now = new Date()) {

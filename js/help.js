@@ -10,10 +10,6 @@ export const TERMS = {
     title: 'Station pressure',
     text: 'The real air pressure where you are standing. Forecasts and phone weather apps show sea-level pressure (about 29.9 inHg / 1013 hPa) instead; at 5,000 ft the station pressure is nearer 24.9 inHg. Get weather here and a Kestrel both give station pressure. Using the sea-level number makes the app think the air is thicker than it is, so long shots land high.',
   },
-  bulletLength: {
-    title: 'Bullet length',
-    text: 'The length of the bullet itself (not the cartridge), tip to base. The app uses it for the stability check and spin drift. For component bullets, measure one with calipers or use the maker\'s spec sheet. For factory ammo, the maker sometimes lists the bullet on its own (e.g. Hornady 143 ELD-X is sold as item 2635); look that up, or pull one bullet with a kinetic puller and measure it. "Look up length" opens a web search for the spec sheet: prefer the maker\'s own figure over a store listing.',
-  },
   zeroWith: {
     title: 'Zeroed with another load',
     text: "Many shooters zero for one load and shoot a second without touching the scope, like 300 BLK subsonic on a supersonic zero. Pick the zero load here and the app works out this load's holds from that zero: the bore angle stays the same, and this load's own speed and BC do the rest. Bullets of different weight and speed also leave the barrel differently, so shoot this load at 100 yd on that zero and enter how far it hit from the aim point (high/low, left/right). Until you do, treat the holds as a starting point.",

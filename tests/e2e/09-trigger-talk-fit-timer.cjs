@@ -31,7 +31,7 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   console.log('library row:', (await txt('#lib-results')).slice(0, 160));
   await page.click('[data-action=lib-pick] >> nth=0');
   console.log('bands filled:', await page.inputValue('[name=band_0_bc]'), await page.inputValue('[name=band_0_fps]'), await page.inputValue('[name=band_3_bc]'), await page.inputValue('[name=dragModel]'));
-  await f('length', 1.215); await f('muzzleVelocity', 2650);
+  await f('muzzleVelocity', 2650);
   await page.click('form[data-form=load] button[type=submit]');
   await page.waitForTimeout(200);
 

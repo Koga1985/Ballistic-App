@@ -330,8 +330,6 @@ function solutionHtml() {
   const warn = [];
   if (row.mach < 1.2 && row.mach >= 0.9) warn.push('Transonic: bullet is near the speed of sound here, so expect more spread and less accurate predictions.');
   if (row.mach < 0.9) warn.push('Subsonic at this range.');
-  if (res.stability !== null && res.stability < 1.4)
-    warn.push(`Stability factor ${fmt(res.stability, 2)} is marginal (under 1.4). Check bullet length and twist.`);
   if (split)
     warn.push(
       `Needs ${fmt(dialElev(gun, row.elevRad), d)} ${tu}, past your scope's ${fmt(split.dial, d)} ${tu} of travel: dial to the top, then hold over ${fmt(split.hold, rd)} ${rtu}.${o.focalPlane === 'SFP' ? ' Second focal plane: hold at the calibrated power.' : ''}`,
@@ -400,13 +398,11 @@ function solutionHtml() {
       <span>Each 1 ${S().windUnit} full value: <b>${fmt(perMph * (S().windUnit === 'm/s' ? 2.23694 : 1), rd + 1)} ${rtu}</b></span>
       <span>Drop ${fmt(row.dropM / 0.0254, 1)} in · drift ${fmt(Math.abs(row.windM) / 0.0254, 1)} in ${dirLabel(row.windM, 'R', 'L')}</span>
       <span>${fmt(row.velocityFps, 0)} fps · ${fmt(row.energyFtLb, 0)} ft-lb · ${fmt(row.time, 2)} s</span>
-      <span>MV ${fmt(res.muzzleVelocityFps, 0)} fps · DA ${fmt(res.air.densityAltitudeFt, 0)} ft${res.stability !== null ? ` · Sg ${fmt(res.stability, 2)}` : ''}${res.bcBands ? ` · BC ${fmt(bandBcAt(res.bcBands, row.velocityFps), 3)} here (speed bands)` : ''}</span>
+      <span>MV ${fmt(res.muzzleVelocityFps, 0)} fps · DA ${fmt(res.air.densityAltitudeFt, 0)} ft${res.bcBands ? ` · BC ${fmt(bandBcAt(res.bcBands, row.velocityFps), 3)} here (speed bands)` : ''}</span>
       ${
         Math.abs(res.aeroJumpRad || 0) > 1e-6
           ? `<span>Aero jump: crosswind moves impact ${fmt(Math.abs(radTo(rtu, res.aeroJumpRad)), rd + 1)} ${rtu} ${res.aeroJumpRad > 0 ? 'up' : 'down'} (in the elevation above)</span>`
-          : sh.aeroJump !== false && (num(sh.windMph) || sh.windZonesOn) && !(num(load.length) > 0)
-            ? '<span class="muted">Add bullet length to the load for aero jump.</span>'
-            : ''
+          : ''
       }
     </div>
     ${
@@ -440,11 +436,14 @@ function bracketsLine(row, rtu, rd) {
 export function backupBanner() {
   if (!store.shouldRemindBackup(state)) return '';
   const last = state.meta.lastBackupAt;
-  return `<div class="card banner no-print">
+  const what = store.importantUnbacked(state) ? state.meta.importantWhat : '';
+  return `<div class="card banner no-print${what ? ' important' : ''}">
     <div><b>Back up your data</b><div class="muted small">${
-      last
-        ? `Changes since your last backup on ${esc(new Date(last).toLocaleDateString())}.`
-        : 'Your rifles and DOPE are only on this phone and have never been backed up.'
+      what
+        ? `${esc(what)} since your last backup. It's only on this phone until you back up.`
+        : last
+          ? `Changes since your last backup on ${esc(new Date(last).toLocaleDateString())}.`
+          : 'Your rifles and DOPE are only on this phone and have never been backed up.'
     }</div></div>
     <button class="btn primary small" data-action="share-backup">Back up</button>
   </div>`;

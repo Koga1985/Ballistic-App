@@ -29,7 +29,6 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   await page.screenshot({ path: out('c1-library.png') });
   await page.click('[data-action=lib-pick] >> nth=0');
   for (const n of ['name','bullet','weight','diameter','dragModel','bc','muzzleVelocity']) console.log(' ', n, '=', await page.inputValue(`[name=${n}]`));
-  await page.fill('[name=length]', '1.37');
   await page.click('button[type=submit]');
   await page.goto(BASE + '#shoot');
   await page.fill('[data-bind="shot.range"]', '700');

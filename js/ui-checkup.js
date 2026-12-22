@@ -1,7 +1,7 @@
 // Rifle checkup: one page listing what's missing or questionable for every
 // rifle and load, each item linking to the field that fixes it.
 import * as store from './store.js';
-import { state, esc, computeAt, zeroWith } from './ui-core.js';
+import { state, esc, zeroWith } from './ui-core.js';
 import { cartridgeFor, diameterMismatch, mvUnconfirmed } from './cartridges.js';
 
 // Severity: 'fix' changes the numbers a lot, 'check' is worth a look,
@@ -28,7 +28,6 @@ export function checkupItems(gun) {
       'Sight height is 1.5 in, the default. Measure it (an AR is often 2.5–2.8 in): it changes every close-range hold.',
       gunHref('sightHeight'),
     );
-  if (!(Number(g.twist) > 0)) add('twist', 'check', 'No twist rate: spin drift and the stability check are off.', gunHref('twist'));
   if (!(Number(g.optic?.maxElevation) > 0))
     add('travel', 'tip', "No scope elevation travel: the app can't tell you when a shot needs more than the turret has.", gunHref('optic.maxElevation'));
   if (!(Number(g.optic?.clickValue) > 0)) add('click', 'fix', 'No click value for the scope.', gunHref('optic.clickValue'));
@@ -50,8 +49,6 @@ export function checkupItems(gun) {
     if (!(Number(l.diameter) > 0)) addL('dia', 'check', 'no bullet diameter.', href('diameter'));
     const m = diameterMismatch(g, l);
     if (m) addL('mismatch', 'fix', `bullet is ${m.have.toFixed(3)} in but a ${m.cartridge} takes ${m.want.toFixed(3)} in.`, href('diameter'));
-    if (!(Number(l.length) > 0))
-      addL('length', 'check', 'no bullet length: spin drift and the stability check are off. Look it up or measure one.', href('length'));
     if (!(Number(l.weight) > 0)) addL('weight', 'fix', 'no bullet weight.', href('weight'));
     const zw = zeroWith(g, l);
     if (zw && !zw.shift.upIn && !zw.shift.rightIn)
@@ -59,21 +56,6 @@ export function checkupItems(gun) {
     if (!(Number(l.mvTempSensitivity) > 0) && Number(l.muzzleVelocity) > 1200)
       addL('tempsens', 'tip', "no powder temperature sensitivity: velocity won't follow hot or cold days.", href('mvTempSensitivity'));
     if (!l.dope.length) addL('nodope', 'tip', 'no DOPE saved yet: confirm a few distances and save them.', `#dope/${g.id}/${l.id}`);
-    // Stability needs length and twist.
-    if (Number(l.length) > 0 && Number(g.twist) > 0 && Number(l.bc) > 0 && Number(l.muzzleVelocity) > 0) {
-      try {
-        const sg = computeAt([100 * 0.9144], g, l, { windMph: 0 }).stability;
-        if (Number.isFinite(sg) && sg < 1.4)
-          addL(
-            'stability',
-            sg < 1 ? 'fix' : 'check',
-            `stability ${sg.toFixed(2)} with a 1:${g.twist} twist: ${sg < 1 ? 'likely unstable' : 'marginal, the BC may fall short'}.`,
-            href('length'),
-          );
-      } catch {
-        /* incomplete load: covered above */
-      }
-    }
   }
   return out.sort((a, b) => ORDER[a.level] - ORDER[b.level]);
 }

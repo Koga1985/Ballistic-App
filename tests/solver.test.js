@@ -1,11 +1,11 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
-import { solve, trueMuzzleVelocity, millerStability, muzzleVelocityFps } from '../js/solver.js';
+import { solve, trueMuzzleVelocity, muzzleVelocityFps } from '../js/solver.js';
 import { airProperties, densityAltitudeFt, stationFromSeaLevel, standardAt } from '../js/atmosphere.js';
 import { YD, IN } from '../js/units.js';
 
 const gun = { sightHeight: 1.5, zeroRange: 100, twist: 8, twistDir: 'R' };
-const load = { weight: 140, diameter: 0.264, length: 1.37, dragModel: 'G7', bc: 0.326, muzzleVelocity: 2710 };
+const load = { weight: 140, diameter: 0.264, dragModel: 'G7', bc: 0.326, muzzleVelocity: 2710 };
 const std = { tempF: 59, pressureInHg: 29.92, humidity: 0 };
 const yards = (...ys) => ys.map((y) => y * YD);
 
@@ -33,7 +33,8 @@ test('10 mph crosswind drift and spin drift match py_ballisticcalc at 1000 yd', 
   // Wind from 9 o'clock pushes right: reference 68.5 in.
   assert.ok(Math.abs(noSpin.windM / IN - 68.5) < 0.5, `${noSpin.windM / IN}`);
   const [spin] = solve(gun, load, std, { windMph: 10, windFromDeg: 270, spinDrift: true }, yards(1000)).rows;
-  // Reference with spin drift: 76.07 in.
+  // Reference with spin drift: 76.07 in (the reference works out the
+  // bullet's stability from its length; the app uses a typical 1.5).
   assert.ok(Math.abs(spin.windM / IN - 76.07) < 0.8, `${spin.windM / IN}`);
 });
 
@@ -90,12 +91,6 @@ test('muzzle velocity follows powder temperature', () => {
   assert.equal(muzzleVelocityFps(l, 70), 2710);
   assert.equal(muzzleVelocityFps(l, 20), 2650);
   assert.equal(muzzleVelocityFps({ ...load }, 20), 2710);
-});
-
-test('Miller stability for a 140 gr 6.5 in a 1:8 barrel', () => {
-  const sg = millerStability({ weight: 140, diameter: 0.264, length: 1.37, twist: 8, mvFps: 2710, tempF: 59, pressureInHg: 29.92 });
-  assert.ok(sg > 1.5 && sg < 2, `${sg}`);
-  assert.equal(millerStability({ weight: 140, diameter: 0.264, length: '', twist: 8 }), null);
 });
 
 test('missing data gives a clear error', () => {
@@ -166,7 +161,7 @@ test('speed-banded BC and aero jump', async () => {
   const gun = { sightHeight: 1.5, zeroRange: 100, twist: 10, twistDir: 'R' };
   const env = { tempF: 59, pressureInHg: 29.92, humidity: 0 };
   const shot = { lookAngleDeg: 0, windMph: 0, spinDrift: false };
-  const smk = { weight: 168, diameter: 0.308, length: 1.215, dragModel: 'G1', bc: 0.462, muzzleVelocity: 2650 };
+  const smk = { weight: 168, diameter: 0.308, dragModel: 'G1', bc: 0.462, muzzleVelocity: 2650 };
   const bands = [
     { bc: 0.462, minFps: 2600 },
     { bc: 0.447, minFps: 2100 },

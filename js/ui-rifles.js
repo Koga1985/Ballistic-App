@@ -292,7 +292,7 @@ export function viewLoadForm(gunId, loadId) {
       ${field('Bullet', 'bullet', l.bullet, 'placeholder="140 gr ELD-M"')}
       ${field('Weight (gr)', 'weight', l.weight, `${NUM} required`)}
       ${field('Diameter (in)', 'diameter', l.diameter, NUM, '.264 for 6.5 mm, .308 for .30 cal')}
-      <label>Bullet length (in) ${tip('bulletLength')}<input name="length" value="${esc(l.length ?? '')}" ${NUM}><small class="muted">Needed for spin drift and stability. <button type="button" class="linkish" data-action="length-lookup">Look up length</button></small></label>
+
       ${select(`Drag model ${tip('dragModel')}`, 'dragModel', l.dragModel, [
         ['G7', 'G7 (boat-tail, long range)'],
         ['G1', 'G1'],
@@ -368,7 +368,7 @@ export function viewAddLoads(gunId) {
       <h2>Add factory loads · ${esc(cart.name)}</h2>
       <p class="hint">Tick the boxes you shoot. Each becomes a load with the maker's BC and the box velocity${
         Number(gun.barrelLength) > 0 ? ', adjusted for your barrel length' : ''
-      }. Add the bullet length and chronograph them later.</p>
+      }. Chronograph them later.</p>
       <ul class="check-list">${rows}</ul>
       <div class="row"><button class="btn primary" data-action="add-loads" data-gun="${gun.id}">Add the ticked loads</button><a class="btn" href="#load/${gun.id}/new">Search the whole library</a></div>
     </div>`;
@@ -578,7 +578,6 @@ export function fillLoadForm(entry) {
   const lb = entry.kind === 'factory' ? entry.bullet : entry;
   if (lb.g1Bands) notes.push(`Uses Sierra's G1 BCs for ${lb.g1Bands.length} speed bands.`);
   else if (!lb.g7) notes.push('Only a G1 BC is published for this bullet, so the load uses G1.');
-  notes.push('Add the bullet length (measure one) for spin drift.');
   toast(notes.join(' '));
   form.scrollIntoView({ behavior: 'smooth', block: 'start' });
 }
@@ -1263,6 +1262,7 @@ export function applyFit() {
     load.truing = [...(load.truing || []), { id: store.newId(), date, kind, from, to, group, fitN: r.ids.length, prevSource }];
   }
   load.mvSource = 'trued';
+  store.markImportant(state, `You trued ${store.loadLabel(load)}`);
   ui.fitState.result = null;
   persist();
   toast(`Set ${text}.`);

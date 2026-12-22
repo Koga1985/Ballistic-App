@@ -17,13 +17,13 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   await f('optic.name', 'Vortex Razor HD Gen III 6-36x56');
   await page.click('button[type=submit]');
   await page.waitForSelector('[data-form="load"]');
-  await f('name', 'Hornady ELD-M'); await f('bullet', '140 gr ELD-M'); await f('weight', 140); await f('diameter', 0.264); await f('length', 1.37);
+  await f('name', 'Hornady ELD-M'); await f('bullet', '140 gr ELD-M'); await f('weight', 140); await f('diameter', 0.264);
   await f('bc', 0.326); await f('muzzleVelocity', 2710);
   await page.click('button[type=submit]');
   // second load
   await page.goto(BASE + '#guns'); await page.click('.rifle-link');
   await page.click('a.btn:has-text("Add load")');
-  await f('name', 'Hornady ELD-M'); await f('weight', 147); await f('diameter', 0.264); await f('length', 1.43); await f('bc', 0.351); await f('muzzleVelocity', 2650);
+  await f('name', 'Hornady ELD-M'); await f('weight', 147); await f('diameter', 0.264); await f('bc', 0.351); await f('muzzleVelocity', 2650);
   await page.click('button[type=submit]');
   await page.screenshot({ path: out('shot1-rifles.png'), fullPage: true });
   await page.click('#tabs a[data-tab=shoot]');

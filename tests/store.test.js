@@ -224,3 +224,26 @@ test('merge brings in log entries and chrono sessions missing on the phone', () 
     ['l1', 'l2'],
   );
 });
+
+test('saving DOPE, truing or a chrono velocity asks for a backup straight away', () => {
+  const s = store.emptyState();
+  s.guns.push(store.newGun());
+  const t0 = new Date('2026-12-01T10:00:00Z');
+  store.markBackedUp(s, t0);
+  s.meta.lastChangeAt = new Date('2026-12-02T10:00:00Z').toISOString();
+  const soon = new Date('2026-12-03T10:00:00Z');
+  assert.equal(store.shouldRemindBackup(s, soon), false, 'an ordinary change waits for the weekly reminder');
+  store.markImportant(s, 'You trued 140 gr ELD-M', new Date('2026-12-02T11:00:00Z'));
+  s.meta.lastChangeAt = s.meta.importantAt;
+  assert.equal(store.shouldRemindBackup(s, soon), true);
+  assert.ok(store.importantUnbacked(s));
+  store.markBackedUp(s, new Date('2026-12-02T12:00:00Z'));
+  assert.equal(store.shouldRemindBackup(s, soon), false, 'backed up: quiet again');
+  assert.ok(!store.importantUnbacked(s));
+});
+
+test('old app-wide range card settings are dropped when loading', () => {
+  const s = store.normalize({ settings: { card: { from: 100, to: 1000, step: 50 }, minicard: { size: 'wrist', from: 100, to: 800, step: 100, copies: 1 } } });
+  assert.equal(s.settings.card, undefined);
+  assert.deepEqual(s.settings.minicard, { size: 'wrist', layout: 'today', copies: 1 });
+});

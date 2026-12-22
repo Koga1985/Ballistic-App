@@ -1,5 +1,5 @@
 // Round 12: rifle checkup, a load on another load's zero, learned barrel
-// loss with re-estimate, bullet length lookup, compare two loads.
+// loss with re-estimate, compare two loads.
 const { chromium, devices } = require('playwright');
 const { BASE, out, expect, finish } = require('./helpers.cjs');
 (async () => {
@@ -59,21 +59,19 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   expect(errors, /Rifle checkup/.test(await text()) && /to fix|to check/.test(await text()), 'Rifles tab shows the checkup summary');
   await go('checkup');
   let t = await text();
-  expect(errors, /Sub 200: no bullet length/.test(t), 'missing bullet length listed');
+  expect(errors, /Sub 200: velocity 1050 fps is not chronographed or trued/.test(t), 'unconfirmed velocity listed');
+  expect(errors, !/bullet length|stability/i.test(t), 'no bullet length or stability items');
   expect(errors, /Sample 6\.5 Creedmoor/.test(t) && /300 BLK/.test(t), 'every rifle has a section');
   await page.screenshot({ path: out('r12-checkup.png'), fullPage: true });
   const before = (await page.$$('.checkup-list li')).length;
   await page.click('[data-action=checkup-ok]');
   await page.waitForTimeout(150);
   expect(errors, (await page.$$('.checkup-list li')).length === before - 1 && /marked fine/.test(await text()), 'item marked fine is hidden');
-  await page.click('a[href="#load/blk/sub/length"]');
+  await page.click('a[href="#gun/blk/optic.maxElevation"]');
   await page.waitForTimeout(250);
-  expect(errors, (await page.evaluate(() => document.activeElement && document.activeElement.name)) === 'length', 'bullet length field focused');
-
-  // ---- 4. length lookup
-  await page.click('[data-action=length-lookup]');
-  const opened = await page.evaluate(() => window.__opened);
-  expect(errors, opened.length === 1 && /200%20gr%20Magtech%20FMJ%20bullet%20length/.test(opened[0]), `lookup search ${opened[0]}`);
+  expect(errors, (await page.evaluate(() => document.activeElement && document.activeElement.name)) === 'optic.maxElevation', 'scope travel field focused');
+  expect(errors, !(await page.$('[name=length]')), 'no bullet length field');
+  await go('load/blk/sub');
 
   // ---- 2. zeroed with the supersonic load, via the form
   await page.selectOption('[name=zeroWith]', 'sup');
@@ -125,6 +123,18 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   expect(errors, /needs [\d.]+ MIL more elevation/.test(await text()), 'summary sentence');
   expect(errors, (await db()).compare.b === 'blk|sub', 'picks saved');
   await page.screenshot({ path: out('r12-compare.png'), fullPage: true });
+
+  // ---- backup reminder right after saving DOPE
+  await setDb(`const now = new Date().toISOString(); s.meta.lastBackupAt = now; s.meta.lastChangeAt = now; s.selection = { gunId: 'blk', loadId: 'sup' }; s.settings.quickView = false;`);
+  await go('shoot');
+  expect(errors, !/Back up your data/.test(await text()), 'no reminder right after a backup');
+  await page.click('[data-action=dope-from-shot]');
+  await page.waitForSelector('[data-form="dope"]');
+  await page.fill('[name=elev]', '1.2');
+  await page.click('button:has-text("Save entry")');
+  await page.waitForTimeout(200);
+  expect(errors, /You saved DOPE for 110 gr Super 110 since your last backup/.test(await text()), 'reminder right after saving DOPE');
+  await page.screenshot({ path: out('r13-backup-reminder.png') });
 
   console.log('ERRORS:', errors.length ? errors : 'none');
   await browser.close();

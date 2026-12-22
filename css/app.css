@@ -1564,3 +1564,6 @@ td.sub {
 .compare-table td:nth-child(2n + 1):not(:first-child) {
   border-right: 1px solid var(--line);
 }
+.banner.important {
+  border-color: var(--warn);
+}

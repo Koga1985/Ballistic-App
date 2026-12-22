@@ -45,8 +45,7 @@ screen like an app, works offline, and keeps everything on the phone.
   your own readings (Kestrel, the phone's barometer).
 - **Firing solution:** elevation and windage in your turret units and in
   clicks, reticle holds, wind per 1 mph, velocity, energy, time of flight,
-  density altitude, and warnings for transonic range and marginal
-  stability.
+  density altitude, and a warning for transonic range.
 - **Past the turret:** when a shot needs more elevation than the scope's
   travel (set it on the rifle), the Shoot tab, Talk and the range cards say
   *dial to the top, then hold the rest*: "6.0+2.3" on a card means dial 6.0
@@ -65,8 +64,8 @@ screen like an app, works offline, and keeps everything on the phone.
   Hornady, Berger, Sierra and Barnes bullets and factory loads from
   Hornady, Federal, Barnes, Sierra, SIG Sauer, Winchester, Browning,
   Magtech and Sellier & Bellot, from the makers' published figures. Search
-  by the item number on the box (81489, SB308G, WM193K...). Measure bullet length yourself (for spin
-  drift) and chronograph your velocity.
+  by the item number on the box (81489, SB308G, WM193K...). Chronograph your
+  velocity.
 - **Wind brackets:** holds at several wind speeds (Settings, default
   5/10/15 mph) under the solution and as range card columns.
 - **Phone level:** tap *Level* with the phone screen-up along the barrel to
@@ -127,8 +126,11 @@ screen like an app, works offline, and keeps everything on the phone.
   range; the Sierra MatchKings in the library fill them in. The bands
   scale with the load's BC, so truing still works.
 - **Aerodynamic jump:** a crosswind moves impact up or down a little (Litz's
-  formula; needs bullet length). Included in the elevation; switch off
-  under the Shot card.
+  formula). Included in the elevation; switch off under the Shot card.
+- **Spin drift and aero jump without bullet length:** the app doesn't ask
+  for bullet length. It uses figures typical of a bullet in the right
+  twist (stability factor 1.5). Against a reference solver that measures
+  stability, spin drift at 1,000 yd differs by about 0.5 in.
 - **Stage timer:** random-delay start beep, par-time beep, Hit / Miss with
   a time for each shot, moves to the next target on a hit, and keeps
   your runs per stage with the best time.
@@ -172,8 +174,7 @@ the Rifles tab). After setup the Shoot tab opens in **Trigger view**.
    coefficient** and a **muzzle velocity**. Use the G7 BC if the maker
    gives one: it tracks modern boat-tail bullets much better than G1.
    Measure the muzzle velocity in your rifle with a chronograph; the box
-   number is usually from a longer test barrel. Bullet length is needed for
-   spin drift and the stability check.
+   number is usually from a longer test barrel.
 3. Add more loads to the same rifle for each bullet weight you shoot. Each
    keeps its own DOPE.
 
@@ -204,8 +205,8 @@ span** goes back).
 
 **Rifle checkup** (top of the Rifles tab, and Settings) lists what's missing
 or worth a look for every rifle and load: caliber, barrel length, sight
-height still at the default, twist, scope travel, bullet length, velocity
-not confirmed, wrong bullet diameter, marginal stability, no DOPE. Tap an
+height still at the default, scope travel, velocity not confirmed, wrong
+bullet diameter, no DOPE. Tap an
 item to jump to the field; **It's fine** hides a *Check* or *Optional* item.
 
 **Zeroed with another load** (Edit load): for a load you shoot without
@@ -218,10 +219,6 @@ Truing from DOPE takes it into account.
 (and their box test barrel is known), the rifle page shows how many fps per
 inch your barrel loses against the box and offers to re-estimate the other
 estimated loads. New factory loads use that rate too.
-
-**Bullet length:** the library carries lengths only where the maker
-publishes them (none yet: retailer listings disagree too often). **Look up
-length** on the load form opens a web search for the spec sheet.
 
 **Compare loads** (Card tab): two loads side by side (elevation, 10 mph
 wind, velocity, energy) in today's conditions.
@@ -280,8 +277,10 @@ Rifles, loads and DOPE are stored on the phone, in this app's storage.
 - **Backups:** Settings → **Back up (share)** opens Android's share menu,
   so you can send the backup file to Google Drive, Gmail, Files or any
   other app. **Save file** puts it in Downloads. A banner on the main
-  screens reminds you when you have changes that are not backed up and no
-  backup in the last week.
+  screens reminds you to back up right after you save DOPE, save a
+  chronograph session, use one as the velocity or true a load, and
+  otherwise when you have changes that are not backed up and no backup in
+  the last week.
 - **Restoring:** **Restore from file** reads a backup and lets you
   **Merge** (add the rifles, loads and DOPE entries the phone does not
   have, keep everything already there) or **Replace all**. Use it to move

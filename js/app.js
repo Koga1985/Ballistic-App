@@ -114,7 +114,6 @@ import {
 } from './ui-rifles.js';
 import { drawMap, initMap, locateMe, setMapMode, viewMap } from './ui-map.js';
 import { viewCheckup } from './ui-checkup.js';
-import { lengthSearchUrl } from './bullets.js';
 import { viewCompare, comparePicks } from './ui-compare.js';
 
 const comparePicksKeys = () => {
@@ -855,6 +854,7 @@ app.addEventListener('click', async (e) => {
         store.snapshot(state, `Before setting MV from chrono (${l.muzzleVelocity} fps)`);
         l.muzzleVelocity = Math.round(x.avg);
         l.mvSource = 'chrono';
+        store.markImportant(state, `You set ${store.loadLabel(l)} velocity from your chronograph`);
         if (Number.isFinite(x.tempF)) l.mvTempF = Math.round(x.tempF);
         toast(`Muzzle velocity ${l.muzzleVelocity} fps.`);
       } else {
@@ -1190,13 +1190,6 @@ app.addEventListener('click', async (e) => {
       persist();
       toast(`Re-estimated ${re.length} load${re.length === 1 ? '' : 's'}. Still estimates: chronograph to confirm.`);
       rerender();
-      break;
-    }
-    case 'length-lookup': {
-      const f = btn.closest('form');
-      const text = f?.elements.bullet?.value || f?.elements.name?.value || '';
-      if (!text.trim()) return toast('Enter the bullet first (e.g. 143 gr Hornady ELD-X).', true);
-      window.open(lengthSearchUrl(text), '_blank', 'noopener');
       break;
     }
     case 'checkup-ok':
@@ -1681,6 +1674,7 @@ app.addEventListener('submit', (e) => {
       velocities: ui.chronoDraft.velocities.map((v) => Number(v.toFixed(1))),
     });
     ui.chronoDraft = null;
+    store.markImportant(state, `You saved a chronograph session for ${store.loadLabel(load)}`);
     persist();
     toast('Session saved.');
     rerender();
@@ -1716,6 +1710,7 @@ app.addEventListener('submit', (e) => {
       notes: String(fd.get('notes') || '').trim(),
     });
     ui.pendingDope = null;
+    store.markImportant(state, `You saved DOPE for ${store.loadLabel(load)}`);
     persist();
     toast('DOPE saved.');
     rerender();
@@ -1830,6 +1825,7 @@ function trueFromDope(dopeId, kind) {
     },
   ];
   load.mvSource = 'trued';
+  store.markImportant(state, `You trued ${store.loadLabel(load)}`);
   persist();
   toast(`${label[0].toUpperCase()}${label.slice(1)} set to ${to}${unit}.`);
   rerender();

@@ -24,20 +24,13 @@ export function muzzleVelocityFps(load, tempF) {
   return Number(load.muzzleVelocity) + sens * (tempF - ref);
 }
 
-/**
- * Miller stability factor. Needs bullet length; returns null without it.
- * twist and length in inches, diameter inches, weight grains, mv fps.
- */
-export function millerStability({ weight, diameter, length, twist, mvFps, tempF, pressureInHg }) {
-  if (!(length > 0 && diameter > 0 && twist > 0 && weight > 0)) return null;
-  const t = Math.abs(twist) / diameter;
-  const l = length / diameter;
-  const sg = (30 * weight) / (t * t * Math.pow(diameter, 3) * l * (1 + l * l));
-  const fv = Math.pow((mvFps || 2800) / 2800, 1 / 3);
-  const ft = (tempF + 460) / (59 + 460);
-  const fp = 29.92 / pressureInHg;
-  return sg * fv * ft * fp;
-}
+// Spin drift and aerodynamic jump depend a little on how stable the bullet
+// is. The app doesn't ask for bullet length, so it uses figures typical of
+// a bullet in the right twist: stability factor 1.5, length 4.5 calibers.
+// Against a measured stability of 1.3-2.0 that changes spin drift by about
+// 10% of an already small amount (~0.1 MIL at 1,000 yd).
+const TYPICAL_SG = 1.5;
+const TYPICAL_LENGTH_CAL = 4.5;
 
 /**
  * Integrate one trajectory.
@@ -177,7 +170,7 @@ export function windVector(speedMph, fromDeg) {
  * Full firing solution for a gun + load in given conditions.
  *
  * @param gun   { sightHeight (in), zeroRange (yd), twist (in/turn), twistDir ('R'|'L') }
- * @param load  { weight (gr), diameter (in), length (in), dragModel, bc,
+ * @param load  { weight (gr), diameter (in), dragModel, bc,
  *                muzzleVelocity (fps), mvTempF, mvTempSensitivity, zeroRange? (yd),
  *                zeroTempF?, zeroPressureInHg? }
  * @param env   { tempF, pressureInHg, humidity, latitude? (deg) }
@@ -239,24 +232,15 @@ export function solve(gun, load, env, shot, rangesM) {
   // Full-value 1 mph crosswind for wind brackets.
   const perMph = integrate({ mv, bc, bcBands, dragModel, sightHeight, boreAngle, air, lookAngle: look, wind: windVector(10, 90), ranges });
 
-  const sgAll = millerStability({
-    weight: Number(load.weight),
-    diameter: Number(load.diameter),
-    length: Number(load.length),
-    twist: Number(gun.twist),
-    mvFps,
-    tempF: env.tempF,
-    pressureInHg: env.pressureInHg,
-  });
   // Aerodynamic jump (Litz): a crosswind tips the bullet's nose as it leaves
   // the muzzle, which moves the whole trajectory up or down by a fixed
   // angle. Right-hand twist: wind from the left lifts it, from the right
   // drops it. MOA per mph of crosswind = 0.01 SG - 0.0024 L + 0.032, with L
-  // the bullet length in calibers. Uses the wind near the muzzle.
+  // the bullet length in calibers (typical values, see above). Uses the
+  // wind near the muzzle.
   let jumpRad = 0;
-  if (shot.aeroJump !== false && sgAll) {
-    const lengthCal = Number(load.length) / Number(load.diameter);
-    const moaPerMph = Math.max(0, 0.01 * Math.min(sgAll, 3) - 0.0024 * lengthCal + 0.032);
+  if (shot.aeroJump !== false) {
+    const moaPerMph = 0.01 * TYPICAL_SG - 0.0024 * TYPICAL_LENGTH_CAL + 0.032;
     const near = windZones ? [...shot.windZones].sort((a, b) => (Number(a.untilM) || Infinity) - (Number(b.untilM) || Infinity))[0] : null;
     const mph = near ? Number(near.mph) || 0 : Number(shot.windMph) || 0;
     const fromDeg = near ? Number(near.fromDeg) || 0 : Number(shot.windFromDeg) || 0;
@@ -265,18 +249,7 @@ export function solve(gun, load, env, shot, rangesM) {
     jumpRad = (-twistSign * moaPerMph * fromRightMph * Math.PI) / (180 * 60); // + = impact moves up
   }
 
-  let sg = null;
-  if (shot.spinDrift !== false) {
-    sg = millerStability({
-      weight: Number(load.weight),
-      diameter: Number(load.diameter),
-      length: Number(load.length),
-      twist: Number(gun.twist),
-      mvFps,
-      tempF: env.tempF,
-      pressureInHg: env.pressureInHg,
-    });
-  }
+  const sg = shot.spinDrift !== false ? TYPICAL_SG : null;
   const spinSign = gun.twistDir === 'L' ? -1 : 1;
   const withSpin = (z, t, r) => (sg && r > 0 ? z + spinSign * 1.25 * (sg + 1.2) * Math.pow(t, 1.83) * IN : z); // Litz
 
@@ -328,7 +301,6 @@ export function solve(gun, load, env, shot, rangesM) {
     rows,
     air,
     muzzleVelocityFps: mvFps,
-    stability: sg,
     aeroJumpRad: jumpRad,
     bcBands,
     boreAngle,
