@@ -7,7 +7,7 @@
 
 import { TABLES, cdAt } from './dragtables.js';
 import { airProperties, STANDARD } from './atmosphere.js';
-import { IN, MPH, FT, energyFtLb, toRad } from './units.js';
+import { IN, MPH, FT, YD, energyFtLb, toRad } from './units.js';
 
 // Number from a form value; blank / missing is NaN, not 0.
 const num = (v) => (v === '' || v === null || v === undefined ? NaN : Number(v));
@@ -209,7 +209,11 @@ export function solve(gun, load, env, shot, rangesM) {
   };
   const zeroAir = airProperties(zeroEnv);
   const zeroMv = muzzleVelocityFps(load, zeroEnv.tempF) * FT;
-  const boreAngle = solveBoreAngle({ mv: zeroMv, bc, bcBands, dragModel, sightHeight, zeroRange, air: zeroAir });
+  // A load shot on another load's zero (e.g. subsonic on a supersonic zero)
+  // gets that load's bore angle instead of its own.
+  const boreAngle = Number.isFinite(load.boreAngleRad)
+    ? load.boreAngleRad
+    : solveBoreAngle({ mv: zeroMv, bc, bcBands, dragModel, sightHeight, zeroRange, air: zeroAir });
 
   const air = airProperties(env);
   // Powder temperature: the ammo's own temperature when given (rounds in the
@@ -397,6 +401,25 @@ export function trackingPercent(units, dialed, measuredIn, distanceYd) {
  * upIn / rightIn inches at 100 yd compared with the zero. Returns rows with
  * the holds corrected (impact moving up means dialing less up).
  */
+/**
+ * A load shot on another load's zero: the zero load's bore angle, plus the
+ * impact shift at 100 yd you measured for this load on that zero.
+ * Returns { load (with boreAngleRad), shift: { upIn, rightIn }, zeroLoad }
+ * or null when the load uses its own zero (or the other load is missing).
+ */
+export function zeroedWith(gun, load, env) {
+  const other = load?.zeroWith && gun?.loads?.find((l) => l.id === load.zeroWith && l.id !== load.id);
+  if (!other) return null;
+  // One level only: the zero load's own zero.
+  const own = { ...other, zeroWith: '', boreAngleRad: undefined };
+  const boreAngleRad = solve(gun, own, env, { windMph: 0, spinDrift: false }, [100 * YD]).boreAngle;
+  return {
+    load: { ...load, boreAngleRad },
+    shift: { upIn: Number(load.zeroWithUpIn) || 0, rightIn: Number(load.zeroWithRightIn) || 0 },
+    zeroLoad: other,
+  };
+}
+
 export function applyZeroShift(rows, shift) {
   const up = Number(shift?.upIn) || 0;
   const right = Number(shift?.rightIn) || 0;

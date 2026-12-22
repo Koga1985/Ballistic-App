@@ -22,6 +22,7 @@ import {
   dirLabel,
   ensureSelection,
   envFromConditions,
+  zeroWith,
   ammoTempF,
   esc,
   fmt,
@@ -97,7 +98,14 @@ export function dialNow() {
 
 function mismatchHtml(gun, load) {
   const m = diameterMismatch(gun, load);
-  return m ? `<div class="warn">${esc(mismatchText(m))}</div>` : '';
+  const zw = zeroWith(gun, load);
+  const measured = zw && (zw.shift.upIn || zw.shift.rightIn);
+  return (
+    (m ? `<div class="warn">${esc(mismatchText(m))}</div>` : '') +
+    (zw
+      ? `<p class="small ${measured ? 'muted' : 'warn-text'}">On the zero of ${esc(store.loadLabel(zw.zeroLoad))}${measured ? ', with your measured impact' : ': impact at 100 yd not measured yet'}.</p>`
+      : '')
+  );
 }
 
 function viewQuick() {

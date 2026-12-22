@@ -1,0 +1,118 @@
+// Rifle checkup: one page listing what's missing or questionable for every
+// rifle and load, each item linking to the field that fixes it.
+import * as store from './store.js';
+import { state, esc, computeAt, zeroWith } from './ui-core.js';
+import { cartridgeFor, diameterMismatch, mvUnconfirmed } from './cartridges.js';
+
+// Severity: 'fix' changes the numbers a lot, 'check' is worth a look,
+// 'tip' is optional. Only 'check' and 'tip' items can be dismissed.
+const ORDER = { fix: 0, check: 1, tip: 2 };
+
+/** Items for one rifle and its loads: [{ key, level, text, href }]. */
+export function checkupItems(gun) {
+  const g = gun;
+  const out = [];
+  const add = (key, level, text, href) => out.push({ key: `${g.id}:${key}`, level, text, href });
+  const gunHref = (field) => `#gun/${g.id}/${field}`;
+
+  if (!String(g.caliber || '').trim()) add('caliber', 'fix', 'No caliber: the library and the wrong-bullet check need it.', gunHref('caliber'));
+  else if (!cartridgeFor(g.caliber))
+    add('caliber-unknown', 'tip', `The app doesn't recognise the caliber "${g.caliber}", so it can't check bullets against it.`, gunHref('caliber'));
+  if (!(Number(g.barrelLength) > 0))
+    add('barrel', 'check', "No barrel length: factory velocities can't be estimated for your barrel.", gunHref('barrelLength'));
+  if (!(Number(g.sightHeight) > 0)) add('sight', 'fix', 'No sight height.', gunHref('sightHeight'));
+  else if (Number(g.sightHeight) === 1.5)
+    add(
+      'sight-default',
+      'check',
+      'Sight height is 1.5 in, the default. Measure it (an AR is often 2.5–2.8 in): it changes every close-range hold.',
+      gunHref('sightHeight'),
+    );
+  if (!(Number(g.twist) > 0)) add('twist', 'check', 'No twist rate: spin drift and the stability check are off.', gunHref('twist'));
+  if (!(Number(g.optic?.maxElevation) > 0))
+    add('travel', 'tip', "No scope elevation travel: the app can't tell you when a shot needs more than the turret has.", gunHref('optic.maxElevation'));
+  if (!(Number(g.optic?.clickValue) > 0)) add('click', 'fix', 'No click value for the scope.', gunHref('optic.clickValue'));
+  if (!g.loads.length) add('noloads', 'fix', 'No loads yet.', `#load/${g.id}/new`);
+
+  for (const l of g.loads) {
+    const name = store.loadLabel(l);
+    const href = (field) => `#load/${g.id}/${l.id}/${field}`;
+    const addL = (key, level, text, h) => add(`${l.id}:${key}`, level, `${name}: ${text}`, h);
+    if (!(Number(l.bc) > 0)) addL('bc', 'fix', 'no BC.', href('bc'));
+    if (!(Number(l.muzzleVelocity) > 0)) addL('mv', 'fix', 'no muzzle velocity.', href('muzzleVelocity'));
+    else if (mvUnconfirmed(l))
+      addL(
+        'mv-unconfirmed',
+        'check',
+        `velocity ${l.muzzleVelocity} fps is ${l.mvSource === 'estimate' ? 'an estimate' : 'not chronographed or trued'}.`,
+        `#chrono/${g.id}/${l.id}`,
+      );
+    if (!(Number(l.diameter) > 0)) addL('dia', 'check', 'no bullet diameter.', href('diameter'));
+    const m = diameterMismatch(g, l);
+    if (m) addL('mismatch', 'fix', `bullet is ${m.have.toFixed(3)} in but a ${m.cartridge} takes ${m.want.toFixed(3)} in.`, href('diameter'));
+    if (!(Number(l.length) > 0))
+      addL('length', 'check', 'no bullet length: spin drift and the stability check are off. Look it up or measure one.', href('length'));
+    if (!(Number(l.weight) > 0)) addL('weight', 'fix', 'no bullet weight.', href('weight'));
+    const zw = zeroWith(g, l);
+    if (zw && !zw.shift.upIn && !zw.shift.rightIn)
+      addL('zw-offset', 'check', `shot on the ${store.loadLabel(zw.zeroLoad)} zero, but its impact at 100 yd isn't measured yet.`, href('zeroWithUpIn'));
+    if (!(Number(l.mvTempSensitivity) > 0) && Number(l.muzzleVelocity) > 1200)
+      addL('tempsens', 'tip', "no powder temperature sensitivity: velocity won't follow hot or cold days.", href('mvTempSensitivity'));
+    if (!l.dope.length) addL('nodope', 'tip', 'no DOPE saved yet: confirm a few distances and save them.', `#dope/${g.id}/${l.id}`);
+    // Stability needs length and twist.
+    if (Number(l.length) > 0 && Number(g.twist) > 0 && Number(l.bc) > 0 && Number(l.muzzleVelocity) > 0) {
+      try {
+        const sg = computeAt([100 * 0.9144], g, l, { windMph: 0 }).stability;
+        if (Number.isFinite(sg) && sg < 1.4)
+          addL(
+            'stability',
+            sg < 1 ? 'fix' : 'check',
+            `stability ${sg.toFixed(2)} with a 1:${g.twist} twist: ${sg < 1 ? 'likely unstable' : 'marginal, the BC may fall short'}.`,
+            href('length'),
+          );
+      } catch {
+        /* incomplete load: covered above */
+      }
+    }
+  }
+  return out.sort((a, b) => ORDER[a.level] - ORDER[b.level]);
+}
+
+const LABEL = { fix: 'Fix', check: 'Check', tip: 'Optional' };
+
+/** Open items (not dismissed) across all rifles. */
+export function openItems() {
+  const done = state.checkupOk || {};
+  return state.guns.flatMap((g) => checkupItems(g).filter((x) => !done[x.key]));
+}
+
+export function viewCheckup() {
+  const done = state.checkupOk || {};
+  if (!state.guns.length) return '<div class="card"><h2>Rifle checkup</h2><p>Add a rifle first.</p><a class="btn" href="#gun/new">Add a rifle</a></div>';
+  const cards = state.guns
+    .map((g) => {
+      const all = checkupItems(g);
+      const items = all.filter((x) => !done[x.key]);
+      const hidden = all.length - items.length;
+      const list = items.length
+        ? `<ul class="checkup-list">${items
+            .map(
+              (x) => `<li class="ck-${x.level}"><span class="ck-tag">${LABEL[x.level]}</span>
+                <a href="${x.href}">${esc(x.text)}</a>${
+                  x.level !== 'fix' ? ` <button class="linkish small" data-action="checkup-ok" data-key="${esc(x.key)}">It's fine</button>` : ''
+                }</li>`,
+            )
+            .join('')}</ul>`
+        : '<p class="ok-text">Nothing missing. 👍</p>';
+      return `<div class="card"><h2>${esc(store.gunLabel(g))}</h2>${list}${
+        hidden
+          ? `<p class="muted small">${hidden} item${hidden === 1 ? '' : 's'} marked fine. <button class="linkish" data-action="checkup-reset" data-gun="${g.id}">Show them</button></p>`
+          : ''
+      }</div>`;
+    })
+    .join('');
+  const n = openItems().filter((x) => x.level === 'fix').length;
+  return `<div class="card"><h2>Rifle checkup</h2><p class="hint">What's missing or worth a look for each rifle and load. Tap an item to go to the field that fixes it. <b>Fix</b> items change the numbers a lot${
+    n ? ` (${n} open)` : ''
+  }; <b>Check</b> items are worth confirming; <b>Optional</b> ones add accuracy in some conditions.</p></div>${cards}`;
+}

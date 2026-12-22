@@ -17,6 +17,7 @@ import {
   dirLabel,
   ensureSelection,
   envFromConditions,
+  zeroWith,
   esc,
   fmt,
   fmtLen,
@@ -58,7 +59,7 @@ export function viewCard() {
           ? `Span saved for this load. <button class="linkish" data-action="card-span-reset">Use the suggested span</button>`
           : 'Span suggested for this load: change it to keep your own.'
       }</p>
-      <div class="row"><button class="btn" data-action="card-image">${navigator.canShare ? 'Share as image' : 'Save as image'}</button><button class="btn" data-action="print">Print / save PDF</button><a class="btn" href="#minicard">Small DOPE card</a></div>
+      <div class="row"><button class="btn" data-action="card-image">${navigator.canShare ? 'Share as image' : 'Save as image'}</button><button class="btn" data-action="print">Print / save PDF</button><a class="btn" href="#minicard">Small DOPE card</a><a class="btn" href="#compare">Compare loads</a></div>
     </div>
     <div class="card">
       <h2 class="print-only">${esc(store.gunLabel(gun))} · ${esc(store.loadLabel(load))}</h2>
@@ -74,6 +75,8 @@ export function viewCard() {
  * the zero, so offer to switch to the other one.
  */
 function zeroCard(gun, load) {
+  const zw = zeroWith(gun, load);
+  if (zw) return zeroWithCard(gun, load, zw);
   const zeroYd = Number(load.zeroRange) || Number(gun.zeroRange) || 100;
   let c;
   try {
@@ -108,6 +111,30 @@ function zeroCard(gun, load) {
   return `<div class="card no-print"><h2>Zero crossings ${tip('zeroCross')}</h2>${body}<p class="muted small">Uses today's conditions, no wind.</p></div>`;
 }
 
+/** A load on another load's zero: where it crosses, and its offset. */
+function zeroWithCard(gun, load, zw) {
+  const nice = (yd) => `${Math.round(mToRange(yd * 0.9144, ru()))} ${ru()}`;
+  let c = null;
+  try {
+    c = zeroCrossings(gun, zw.load, envFromConditions(), 100);
+  } catch {
+    /* too slow to reach: no crossings */
+  }
+  const { upIn, rightIn } = zw.shift;
+  const cross =
+    c && c.near !== null
+      ? `It crosses the line of sight at ${nice(c.near)}${c.far !== null ? ` and ${nice(c.far)}` : ''}${c.peak ? `, peaking ${fmtLen(c.peak.inches, 1)} high at ${nice(c.peak.yd)}` : ''}.`
+      : 'It stays below the line of sight all the way.';
+  const off =
+    upIn || rightIn
+      ? `Your measured impact on that zero at ${nice(100)}: ${fmtLen(Math.abs(upIn), 1)} ${upIn < 0 ? 'low' : 'high'}, ${fmtLen(Math.abs(rightIn), 1)} ${rightIn < 0 ? 'left' : 'right'}. The holds include it.`
+      : `<span class="warn-text">No impact measured yet:</span> shoot it at ${nice(100)} on that zero and enter where it hit (Edit load), since loads rarely hit the same spot.`;
+  return `<div class="card no-print"><h2>Zero ${tip('zeroWith')}</h2>
+    <p>This load is shot on the zero of <b>${esc(store.loadLabel(zw.zeroLoad))}</b>, without touching the scope. ${cross} (Before the measured impact below.)</p>
+    <p class="small">${off}</p>
+    <a class="btn small" href="#load/${gun.id}/${load.id}">Edit load</a></div>`;
+}
+
 function huntingCard(gun, load) {
   const vital = num(load.vitalIn);
   const hasMin = num(load.minVelocity) > 0 || num(load.minEnergy) > 0;
@@ -119,11 +146,12 @@ function huntingCard(gun, load) {
   const parts = [];
   try {
     if (vital > 0) {
-      const pb = pointBlank(gun, load, env, vital);
+      const zw = zeroWith(gun, load, env);
+      const pb = pointBlank(gun, zw ? zw.load : load, env, vital);
       const r = vital / 2;
       parts.push(`<p><b>Point-blank range, ${fmtLen(vital, 0)} vital zone</b></p>
         <ul class="facts-list">
-          <li>With your ${yd(Number(load.zeroRange) || Number(gun.zeroRange) || 100)} zero: hold dead-on from ${yd(pb.current.near ?? 0)} to <b>${yd(pb.current.far ?? 0)}</b>.</li>
+          <li>With your ${zw ? `zero (from ${esc(store.loadLabel(zw.zeroLoad))}, before the measured impact)` : `${yd(Number(load.zeroRange) || Number(gun.zeroRange) || 100)} zero`}: hold dead-on from ${yd(pb.current.near ?? 0)} to <b>${yd(pb.current.far ?? 0)}</b>.</li>
           <li>Best zero: <b>${yd(pb.best.zeroYd)}</b> (${fmtLen(pb.best.heightAt100, 1)} high at ${yd(100)}). Then dead-on to <b>${yd(pb.best.far)}</b>, never more than ${fmtLen(r, 1)} high (peak at ${yd(pb.best.peak.yd)}).</li>
         </ul>`);
     }

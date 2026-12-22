@@ -202,6 +202,30 @@ it: 25–300 yd for subsonic, otherwise out to where the bullet slows to
 about 1,100 fps. Change it and the load keeps yours (**Use the suggested
 span** goes back).
 
+**Rifle checkup** (top of the Rifles tab, and Settings) lists what's missing
+or worth a look for every rifle and load: caliber, barrel length, sight
+height still at the default, twist, scope travel, bullet length, velocity
+not confirmed, wrong bullet diameter, marginal stability, no DOPE. Tap an
+item to jump to the field; **It's fine** hides a *Check* or *Optional* item.
+
+**Zeroed with another load** (Edit load): for a load you shoot without
+re-zeroing, e.g. 300 BLK subsonic on the supersonic zero. The app keeps the
+zero load's bore angle and flies this load from it, plus the impact you
+measure at 100 yd on that zero (enter it: loads rarely hit the same spot).
+Truing from DOPE takes it into account.
+
+**Learned barrel loss:** once factory loads in a rifle are chronographed
+(and their box test barrel is known), the rifle page shows how many fps per
+inch your barrel loses against the box and offers to re-estimate the other
+estimated loads. New factory loads use that rate too.
+
+**Bullet length:** the library carries lengths only where the maker
+publishes them (none yet: retailer listings disagree too often). **Look up
+length** on the load form opens a web search for the spec sheet.
+
+**Compare loads** (Card tab): two loads side by side (elevation, 10 mph
+wind, velocity, energy) in today's conditions.
+
 **Zero crossings** (Card tab): the bullet crosses the line of sight twice,
 so a 50 yd AR zero comes back through it near 200 yd. The card shows both
 distances for the load and lets you make the other one the load's zero.

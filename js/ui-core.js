@@ -1,7 +1,7 @@
 // Shared state and helpers for the screens: units, formatting, toasts and undo,
 // and the ballistic solution in the user's units.
 import * as store from './store.js';
-import { solve, zonesForRange, applyZeroShift } from './solver.js';
+import { solve, zonesForRange, applyZeroShift, zeroedWith } from './solver.js';
 import { searchLibrary, loadFieldsFrom } from './bullets.js';
 import { radTo, toRad, fToC, cToF, hPaToInHg, inHgToHPa } from './units.js';
 import { conditionsSource, fmtIn } from './ui-shoot.js';
@@ -278,9 +278,29 @@ export function computeAt(rangesM, gun, load, shot = state.shot, env = envFromCo
     windBracketsMph: shot.windBracketsMph || bracketSpeedsMph(),
   };
   if (shot.windZonesOn) s.windZones = zonesForRange(shot.windZones, num(shot.rangeM)) || undefined;
-  const res = solve(gun, load, env, s, rangesM);
+  const zw = zeroWith(gun, load, env);
+  let res = solve(gun, zw ? zw.load : load, env, s, rangesM);
+  if (zw) res = { ...res, rows: applyZeroShift(res.rows, zw.shift), zeroWith: zw.zeroLoad };
   const shift = activeShift(gun);
   return shift ? { ...res, rows: applyZeroShift(res.rows, shift), shift } : res;
+}
+
+/**
+ * The load as fired when it's shot on another load's zero (see zeroedWith),
+ * or null. Never throws: a broken zero load just means "own zero".
+ */
+export function zeroWith(gun, load, env = envFromConditions()) {
+  try {
+    return zeroedWith(gun, load, env);
+  } catch {
+    return null;
+  }
+}
+
+/** For truing: the load as fired and the elevation to add to a DOPE entry to undo the measured offset. */
+export function truingLoad(gun, load) {
+  const zw = zeroWith(gun, load);
+  return zw ? { load: zw.load, addRad: Math.atan2(zw.shift.upIn, 3600) } : { load, addRad: 0 };
 }
 
 /**

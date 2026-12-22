@@ -58,17 +58,20 @@ export function zeroCrossings(gun, load, env, zeroYd, maxYd = 800) {
 export function pointBlank(gun, load, env, vitalIn, maxYd = 700) {
   const r = vitalIn / 2;
   const current = window(heights(gun, load, env, Number(load.zeroRange) || Number(gun.zeroRange) || 100, maxYd), r);
+  // The best zero is the load's own, so drop a borrowed bore angle (a load
+  // shot on another load's zero) for the search.
+  const own = { ...load, boreAngleRad: undefined };
   let lo = 25;
   let hi = 600;
   for (let i = 0; i < 22; i++) {
     const mid = (lo + hi) / 2;
-    const peak = peakOf(heights(gun, load, env, mid, Math.min(maxYd, Math.round(mid) + 50))).inches;
+    const peak = peakOf(heights(gun, own, env, mid, Math.min(maxYd, Math.round(mid) + 50))).inches;
     if (peak > r) hi = mid;
     else lo = mid;
   }
   const zeroYd = Math.round(lo);
-  const best = window(heights(gun, load, env, zeroYd, maxYd), r);
-  return { current, best: { ...best, zeroYd, heightAt100: heights(gun, load, env, zeroYd, 100)[99] } };
+  const best = window(heights(gun, own, env, zeroYd, maxYd), r);
+  return { current, best: { ...best, zeroYd, heightAt100: heights(gun, own, env, zeroYd, 100)[99] } };
 }
 
 /**

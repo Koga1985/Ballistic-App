@@ -165,6 +165,16 @@ const RAW_LOADED_ONLY = [
   ['Browning', 'FMJ', '35 cal', 0.357, 124, 0.13, null],
 ];
 
+// Bullet lengths (in), keyed "maker|name|weight". Only figures the maker
+// publishes go here: retailer listings disagree too often to trust. Empty
+// for now; the load form's "Look up length" finds the spec sheet.
+const LENGTHS = {};
+
+/** A web search for a bullet's published length. */
+export function lengthSearchUrl(text) {
+  return `https://www.google.com/search?q=${encodeURIComponent(`${String(text).trim()} bullet length inches specifications`)}`;
+}
+
 const toBullet = ([maker, name, caliber, diameter, weight, g1, g7, bands]) => ({
   kind: 'bullet',
   maker,
@@ -175,6 +185,7 @@ const toBullet = ([maker, name, caliber, diameter, weight, g1, g7, bands]) => ({
   g1,
   g7,
   ...(bands ? { g1Bands: bands.map(([bc, minFps]) => ({ bc, minFps })) } : {}),
+  ...(LENGTHS[`${maker}|${name}|${weight}`] ? { length: LENGTHS[`${maker}|${name}|${weight}`] } : {}),
 });
 const LOADED_ONLY = RAW_LOADED_ONLY.map(toBullet);
 
@@ -316,6 +327,7 @@ export function loadFieldsFrom(entry) {
     dragModel: b.g1Bands || !b.g7 ? 'G1' : 'G7',
     bc: b.g1Bands || !b.g7 ? b.g1 : b.g7,
     bcBands: b.g1Bands ? b.g1Bands.map((x) => ({ ...x })) : [],
+    ...(b.length ? { length: b.length } : {}),
   };
   if (entry.kind === 'factory') {
     fields.name = `${entry.maker} ${entry.line} ${entry.cartridge}`;

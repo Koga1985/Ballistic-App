@@ -62,6 +62,8 @@ export function emptyState() {
     targets: [],
     targetStage: '',
     fieldTest: {}, // field-test checklist marks: { key: { status, note, at } }
+    checkupOk: {}, // rifle checkup items marked fine: { key: true }
+    compare: {}, // compare-loads picks: { a: 'gunId|loadId', b }
     timerRuns: [], // stage timer: { id, at, date, stage, gunId, par, total, shots: [{ targetId, target, rangeM, hit, t }] }
     map: { view: null, me: null, target: null, layer: 'topo', tapSets: 'target' }, // map ranging
     meta: { lastBackupAt: null, lastChangeAt: null, setupDone: false },
@@ -124,6 +126,9 @@ export function newLoad() {
     boxVelocity: '', // the factory box velocity, when picked from the library
     boxBarrelIn: '', // the maker's test barrel for it, inches
     card: null, // this load's range card span { from, to, step }, or null for the default
+    zeroWith: '', // id of the load the scope is zeroed with, '' = its own zero
+    zeroWithUpIn: '', // measured impact on that zero at 100 yd, inches (+ = high)
+    zeroWithRightIn: '',
     mvTempF: '',
     mvTempSensitivity: '',
     zeroRange: '',

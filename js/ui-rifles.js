@@ -8,7 +8,7 @@ import { analyze as analyzeDev, chartSvg as devChartSvg, groupMoa } from './load
 import { parseChrono, guessUnit, stats as chronoStats, tempSensitivity } from './chrono.js';
 import { airProperties } from './atmosphere.js';
 import { searchLibrary, loadFieldsFrom, bulletLabel, factoryLabel, barrelNote, CARTRIDGES, factoryFor } from './bullets.js';
-import { cartridgeFor, sameCartridge, diameterMismatch, estimateMv, mvUnconfirmed } from './cartridges.js';
+import { cartridgeFor, sameCartridge, diameterMismatch, estimateMv, mvUnconfirmed, learnedLoss } from './cartridges.js';
 import { radTo, toRad, mToRange } from './units.js';
 import {
   S,
@@ -32,12 +32,14 @@ import {
   tempLabel,
   toast,
   trackingOf,
+  truingLoad,
   ufield,
   ui,
   welcomeCard,
 } from './ui-core.js';
 import { backupBanner, fmtIn, safeAir } from './ui-shoot.js';
 import { tip } from './ui-settings.js';
+import { openItems } from './ui-checkup.js';
 import { rerender } from './app.js';
 
 // ---------- guns ----------
@@ -74,8 +76,17 @@ export function viewGuns() {
     .join('');
   return `${backupBanner()}
     ${sample ? `<div class="card banner"><div><b>Sample data</b><div class="muted small">A made-up rifle to try the app with.</div></div><button class="btn small" data-action="sample-remove">Remove it</button></div>` : ''}
+    ${state.guns.length ? checkupLink() : ''}
     ${list || welcomeCard()}
     ${state.guns.length ? '<a class="btn primary wide" href="#gun/new">Add a rifle</a>' : ''}`;
+}
+
+function checkupLink() {
+  const open = openItems();
+  const fix = open.filter((x) => x.level === 'fix').length;
+  const check = open.filter((x) => x.level === 'check').length;
+  const sum = fix || check ? [fix ? `${fix} to fix` : '', check ? `${check} to check` : ''].filter(Boolean).join(', ') : 'all good';
+  return `<a class="card row space checkup-link" href="#checkup"><div><b>Rifle checkup</b><div class="small ${fix ? 'warn-text' : 'muted'}">${sum}</div></div><span class="chev" aria-hidden="true">›</span></a>`;
 }
 
 export function viewRifle(id) {
@@ -112,6 +123,7 @@ export function viewRifle(id) {
     <div class="card">
       <h2>Loads</h2>
       <ul class="load-list">${loads || '<li class="muted">No loads yet.</li>'}</ul>
+      ${learnedHtml(g)}
       <div class="row"><a class="btn" href="#load/${g.id}/new">Add load</a>${
         cartridgeFor(g.caliber) && factoryFor(cartridgeFor(g.caliber).name).length ? `<a class="btn" href="#addloads/${g.id}">Add factory loads</a>` : ''
       }</div>
@@ -280,7 +292,7 @@ export function viewLoadForm(gunId, loadId) {
       ${field('Bullet', 'bullet', l.bullet, 'placeholder="140 gr ELD-M"')}
       ${field('Weight (gr)', 'weight', l.weight, `${NUM} required`)}
       ${field('Diameter (in)', 'diameter', l.diameter, NUM, '.264 for 6.5 mm, .308 for .30 cal')}
-      ${field('Bullet length (in)', 'length', l.length, NUM, 'Needed for spin drift and stability')}
+      <label>Bullet length (in) ${tip('bulletLength')}<input name="length" value="${esc(l.length ?? '')}" ${NUM}><small class="muted">Needed for spin drift and stability. <button type="button" class="linkish" data-action="length-lookup">Look up length</button></small></label>
       ${select(`Drag model ${tip('dragModel')}`, 'dragModel', l.dragModel, [
         ['G7', 'G7 (boat-tail, long range)'],
         ['G1', 'G1'],
@@ -316,6 +328,7 @@ export function viewLoadForm(gunId, loadId) {
       ${ufield('Zero day temp', 'temp', 'zeroTempF', l.zeroTempF, NUM, `Blank = ${S().tempUnit === 'C' ? '15 °C' : '59 °F'}`)}
       ${ufield('Zero day station pressure', 'press', 'zeroPressureInHg', l.zeroPressureInHg, NUM, `Blank = ${S().pressureUnit === 'hPa' ? '1013' : '29.92'}`)}
     </div>
+    ${zeroWithFields(gun, l)}
     <label class="full">Notes<textarea name="notes" rows="3">${esc(l.notes)}</textarea></label>
     <input type="hidden" name="mvSource" value="${esc(l.mvSource || '')}">
     <input type="hidden" name="boxVelocity" value="${esc(l.boxVelocity ?? '')}">
@@ -406,6 +419,58 @@ export function fillScopeForm(entry) {
 }
 
 const inchText = (v) => String(Math.round(Number(v) * 10) / 10);
+
+/**
+ * "Shot on another load's zero": e.g. 300 BLK subsonic fired without
+ * re-zeroing from the supersonic zero. The holds then come from that load's
+ * zero, plus the impact shift you measured at 100 yd.
+ */
+function zeroWithFields(gun, l) {
+  const others = gun.loads.filter((x) => x.id !== l.id && !x.zeroWith);
+  if (!others.length) return '';
+  return `<h3>Zeroed with another load? ${tip('zeroWith')}</h3>
+    <label class="full">The scope is zeroed with<select name="zeroWith">
+      <option value="">This load (its own zero)</option>
+      ${others.map((x) => `<option value="${x.id}" ${l.zeroWith === x.id ? 'selected' : ''}>${esc(store.loadLabel(x))}</option>`).join('')}
+    </select></label>
+    <div class="grid">
+      ${ufield('Impact at 100 yd: up', 'shift', 'zeroWithUpIn', l.zeroWithUpIn, NUM, "From the other load's zero, on paper. Minus = low")}
+      ${ufield('Right', 'shift', 'zeroWithRightIn', l.zeroWithRightIn, NUM, 'Minus = left')}
+    </div>
+    <p class="hint">Pick the load you zeroed with if you shoot this one without re-zeroing. Leave the impact blank until you've shot it at 100 yd: bullets of different weight and speed rarely hit the same spot.</p>`;
+}
+
+/** Loads whose estimate would change with what this rifle's chronograph taught. */
+export function reestimates(gun) {
+  const L = learnedLoss(gun);
+  if (!L) return [];
+  return gun.loads
+    .filter((l) => l.mvSource === 'estimate' && Number(l.boxVelocity) > 0 && Number(l.boxBarrelIn) > 0)
+    .map((l) => {
+      const est = estimateMv({
+        boxMv: l.boxVelocity,
+        boxBarrelIn: l.boxBarrelIn,
+        gunBarrelIn: Number(gun.barrelLength),
+        caliber: gun.caliber,
+        perInchOverride: L.perInch,
+      });
+      return est && Math.abs(est.mv - Number(l.muzzleVelocity)) >= 5 ? { load: l, mv: est.mv } : null;
+    })
+    .filter(Boolean);
+}
+
+function learnedHtml(g) {
+  const L = learnedLoss(g);
+  if (!L) return '';
+  const re = reestimates(g);
+  return `<div class="hint learned">Your chronograph: this ${inchText(g.barrelLength)} in barrel runs about <b>${Math.round(L.perInch)} fps per inch</b> slower than the box test barrel (from ${L.n} load${L.n === 1 ? '' : 's'}). New factory loads use that.${
+    re.length
+      ? ` <button class="btn small" data-action="reestimate" data-gun="${g.id}">Re-estimate ${re.length} load${re.length === 1 ? '' : 's'}</button> <span class="small">${re
+          .map((x) => `${esc(store.loadLabel(x.load))} ${x.load.muzzleVelocity} → ${x.mv}`)
+          .join(' · ')}</span>`
+      : ''
+  }</div>`;
+}
 
 /** Where the muzzle velocity came from, for the hint under the field. */
 export function mvSourceText(l, gun) {
@@ -529,12 +594,13 @@ export function factoryVelocity(entry, gun) {
     gunBarrelIn: Number(gun?.barrelLength),
     caliber: gun?.caliber,
     subsonic: entry.subsonic,
+    perInchOverride: learnedLoss(gun)?.perInch,
   });
   if (est)
     return {
       mv: est.mv,
       source: 'estimate',
-      note: `Estimated ${est.mv} fps for your ${inchText(gun.barrelLength)} in barrel (box ${entry.muzzleVelocity} fps from ${entry.barrelIn} in, about ${est.perInch} fps per inch${est.guessed ? ', a general figure' : ''}). Chronograph to confirm.`,
+      note: `Estimated ${est.mv} fps for your ${inchText(gun.barrelLength)} in barrel (box ${entry.muzzleVelocity} fps from ${entry.barrelIn} in, about ${est.perInch} fps per inch${est.learned ? ', learned from your chronographed loads' : est.guessed ? ', a general figure' : ''}). Chronograph to confirm.`,
     };
   const why = entry.subsonic
     ? 'Subsonic loads change little with barrel length.'
@@ -1161,13 +1227,14 @@ function fitCard(gun, load) {
 export function runFit() {
   const { gun, load } = selected();
   const used = fitEntries(gun, load).filter((x) => !ui.fitState.exclude.has(x.id));
+  const tl = truingLoad(gun, load);
   const points = used.map((x) => ({
     rangeM: x.rangeM,
-    elevRad: dopeElevRad(gun, x),
+    elevRad: dopeElevRad(gun, x) + tl.addRad,
     env: dopeEnv(x),
     shot: { lookAngleDeg: 0, windMph: 0, spinDrift: false },
   }));
-  const r = fitMvBc(gun, load, points);
+  const r = fitMvBc(gun, tl.load, points);
   if (!r) {
     toast('No muzzle velocity and BC within range fit those entries. Check sight height, zero and the entries.', true);
     ui.fitState.result = null;

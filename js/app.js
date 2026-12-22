@@ -42,6 +42,7 @@ import {
   tempLabel,
   toast,
   trackingOf,
+  truingLoad,
   ui,
   undoPoint,
   viewSetup,
@@ -90,6 +91,7 @@ import {
   libResultsHtml,
   mismatchText,
   viewAddLoads,
+  reestimates,
   loadFromFactory,
   readForm,
   renderIncoming,
@@ -111,13 +113,21 @@ import {
   viewShareGun,
 } from './ui-rifles.js';
 import { drawMap, initMap, locateMe, setMapMode, viewMap } from './ui-map.js';
+import { viewCheckup } from './ui-checkup.js';
+import { lengthSearchUrl } from './bullets.js';
+import { viewCompare, comparePicks } from './ui-compare.js';
+
+const comparePicksKeys = () => {
+  const p = comparePicks();
+  return { a: p.a?.key, b: p.b?.key };
+};
 import { saveBackupFile, shareBackup, showTip, viewHelp, viewSettings } from './ui-settings.js';
 
 // ---------- routing ----------
 
 function route() {
   const hash = location.hash.replace(/^#/, '') || 'shoot';
-  const [name, a, b] = hash.split('/');
+  const [name, a, b, c] = hash.split('/');
   let html;
   let tab = name;
   switch (name) {
@@ -146,6 +156,14 @@ function route() {
     case 'addloads':
       html = viewAddLoads(a);
       tab = 'guns';
+      break;
+    case 'checkup':
+      html = viewCheckup();
+      tab = 'guns';
+      break;
+    case 'compare':
+      html = viewCompare();
+      tab = 'card';
       break;
     case 'dope':
       html = viewDope(a, b);
@@ -236,6 +254,9 @@ function route() {
   if (name === 'sharegun') renderShareCode(a);
   if (name === 'map') initMap();
   if (name === 'share') renderIncoming(hash.slice('share/'.length));
+  // A field to go to (from the checkup): #gun/<id>/<field>, #load/<gun>/<load>/<field>.
+  const focus = name === 'gun' ? b : name === 'load' ? c : null;
+  route.focused = !!focus && focusField(focus);
   for (const t of tabs.querySelectorAll('a')) {
     t.classList.toggle('on', t.dataset.tab === tab);
     if (t.dataset.tab === tab) t.setAttribute('aria-current', 'page');
@@ -265,6 +286,17 @@ async function updateWakeLock() {
   }
 }
 document.addEventListener('visibilitychange', updateWakeLock);
+
+function focusField(name) {
+  const el = app.querySelector(`[name="${CSS.escape(name)}"]`);
+  if (!el) return false;
+  const d = el.closest('details');
+  if (d) d.open = true;
+  el.scrollIntoView({ block: 'center' });
+  el.focus({ preventScroll: true });
+  el.closest('label')?.classList.add('flash');
+  return true;
+}
 
 export function rerender() {
   const y = window.scrollY;
@@ -536,6 +568,12 @@ app.addEventListener('change', async (e) => {
     persist();
     const sheet = document.getElementById('minicard-sheet');
     if (sheet) sheet.innerHTML = stageCards();
+    return;
+  }
+  if (el.dataset.compare) {
+    state.compare = { ...comparePicksKeys(), [el.dataset.compare]: el.value };
+    persist();
+    rerender();
     return;
   }
   if (el.dataset.minicard) {
@@ -1143,6 +1181,34 @@ app.addEventListener('click', async (e) => {
       rerender();
       break;
     }
+    case 'reestimate': {
+      const gun = store.findGun(state, btn.dataset.gun);
+      const re = gun ? reestimates(gun) : [];
+      if (!re.length) break;
+      store.snapshot(state, `Before re-estimating ${re.length} loads`);
+      for (const x of re) x.load.muzzleVelocity = x.mv;
+      persist();
+      toast(`Re-estimated ${re.length} load${re.length === 1 ? '' : 's'}. Still estimates: chronograph to confirm.`);
+      rerender();
+      break;
+    }
+    case 'length-lookup': {
+      const f = btn.closest('form');
+      const text = f?.elements.bullet?.value || f?.elements.name?.value || '';
+      if (!text.trim()) return toast('Enter the bullet first (e.g. 143 gr Hornady ELD-X).', true);
+      window.open(lengthSearchUrl(text), '_blank', 'noopener');
+      break;
+    }
+    case 'checkup-ok':
+      state.checkupOk = { ...(state.checkupOk || {}), [btn.dataset.key]: true };
+      persist();
+      rerender();
+      break;
+    case 'checkup-reset':
+      state.checkupOk = Object.fromEntries(Object.entries(state.checkupOk || {}).filter(([k]) => !k.startsWith(`${btn.dataset.gun}:`)));
+      persist();
+      rerender();
+      break;
     case 'card-span-reset': {
       const { load } = selected();
       if (load) load.card = null;
@@ -1716,13 +1782,14 @@ function trueFromDope(dopeId, kind) {
   }
   // What the scope really moved (turret tracking), and an entry shot with
   // a setup (suppressor...) dialed less: undo that shift.
-  const elevRad = toRad(d.units, num(d.elev) * trackingOf(gun)) + (d.setup ? Math.atan2(Number(d.setup.upIn) || 0, 3600) : 0);
+  const tl = truingLoad(gun, load);
+  const elevRad = toRad(d.units, num(d.elev) * trackingOf(gun)) + (d.setup ? Math.atan2(Number(d.setup.upIn) || 0, 3600) : 0) + tl.addRad;
   const shot = { lookAngleDeg: 0, windMph: 0, spinDrift: false };
   const where = `${d.elev} ${d.units} at ${fmt(mToRange(d.rangeM, ru()), 0)} ${ru()}`;
   let from;
   let to;
   if (kind === 'bc') {
-    const bc = trueBallisticCoefficient(gun, load, dopeEnv(d), shot, d.rangeM, elevRad);
+    const bc = trueBallisticCoefficient(gun, tl.load, dopeEnv(d), shot, d.rangeM, elevRad);
     if (!bc) {
       toast('No BC within 35% matches that entry. True the muzzle velocity first, and check sight height and zero.', true);
       return;
@@ -1730,7 +1797,7 @@ function trueFromDope(dopeId, kind) {
     from = Number(load.bc);
     to = Number(bc.toFixed(3));
   } else {
-    const mv = trueMuzzleVelocity(gun, load, dopeEnv(d), shot, d.rangeM, elevRad);
+    const mv = trueMuzzleVelocity(gun, tl.load, dopeEnv(d), shot, d.rangeM, elevRad);
     if (!mv) {
       toast('No muzzle velocity within 25% matches that entry. Check the BC, sight height and zero.', true);
       return;
@@ -1828,7 +1895,7 @@ window.addEventListener('hashchange', () => {
   window.scrollTo(0, 0);
   route();
   // Screen readers start reading the new page, not where the old one was.
-  if (!document.querySelector('dialog[open]')) app.focus({ preventScroll: true });
+  if (!document.querySelector('dialog[open]') && !route.focused) app.focus({ preventScroll: true });
 });
 
 route();

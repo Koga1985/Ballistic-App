@@ -1504,3 +1504,63 @@ dialog a {
 .check-list small {
   display: block;
 }
+.checkup-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.checkup-list li {
+  padding: 8px 0;
+  border-top: 1px solid var(--line);
+}
+.checkup-list li:first-child {
+  border-top: 0;
+}
+.ck-tag {
+  display: inline-block;
+  min-width: 5.2em;
+  font-size: 0.75em;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin-right: 6px;
+}
+.ck-fix .ck-tag {
+  color: var(--bad);
+}
+.ck-check .ck-tag {
+  color: var(--warn);
+}
+.ck-tip .ck-tag {
+  color: var(--muted);
+}
+.checkup-link {
+  text-decoration: none;
+  color: inherit;
+}
+.learned {
+  margin: 8px 0;
+}
+.flash {
+  animation: flash 1.6s ease-out;
+}
+@keyframes flash {
+  0%,
+  40% {
+    background: rgba(240, 192, 64, 0.25);
+  }
+  100% {
+    background: transparent;
+  }
+}
+td.trans {
+  background: var(--trans);
+}
+td.sub {
+  background: var(--sub);
+}
+.compare-table th {
+  text-align: center;
+}
+.compare-table td:nth-child(2n + 1):not(:first-child) {
+  border-right: 1px solid var(--line);
+}

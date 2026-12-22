@@ -81,15 +81,41 @@ export function diameterMismatch(gun, load) {
  * or null when there's nothing to estimate (subsonic, unknown barrel, same
  * length within half an inch, or unknown cartridge).
  */
-export function estimateMv({ boxMv, boxBarrelIn, gunBarrelIn, caliber, subsonic }) {
+export function estimateMv({ boxMv, boxBarrelIn, gunBarrelIn, caliber, subsonic, perInchOverride }) {
   const box = Number(boxMv);
   const tested = Number(boxBarrelIn);
   const mine = Number(gunBarrelIn);
   if (subsonic || !(box > 0) || !(tested > 0) || !(mine > 4) || Math.abs(tested - mine) < 0.5) return null;
   const c = cartridgeFor(caliber);
-  const perInch = c ? c.fpsPerInch : 25;
+  const learned = Number(perInchOverride) > 0;
+  const perInch = learned ? Math.round(Number(perInchOverride)) : c ? c.fpsPerInch : 25;
   const inches = mine - tested;
-  return { mv: Math.round(box + perInch * inches), perInch, inches, guessed: !c };
+  return { mv: Math.round(box + perInch * inches), perInch, inches, guessed: !c && !learned, learned };
+}
+
+/**
+ * What this rifle's chronograph says about its barrel: for each factory load
+ * with a measured velocity (chronograph or "measured") and a stated test
+ * barrel at least 2 in from the rifle's, the fps lost per inch. Returns
+ * { perInch, n, loads: [{ name, perInch }] } (average of the plausible ones,
+ * 5-60 fps/in) or null. Supersonic loads only.
+ */
+export function learnedLoss(gun) {
+  const mine = Number(gun?.barrelLength);
+  if (!(mine > 4)) return null;
+  const loads = [];
+  for (const l of gun.loads || []) {
+    const box = Number(l.boxVelocity);
+    const tested = Number(l.boxBarrelIn);
+    const mv = Number(l.muzzleVelocity);
+    if (!['chrono', 'measured'].includes(l.mvSource) || !(box > 1200) || !(tested > 0) || !(mv > 0)) continue;
+    const inches = tested - mine;
+    if (Math.abs(inches) < 2) continue;
+    const perInch = (box - mv) / inches;
+    if (perInch >= 5 && perInch <= 60) loads.push({ name: l.name, id: l.id, perInch });
+  }
+  if (!loads.length) return null;
+  return { perInch: loads.reduce((a, x) => a + x.perInch, 0) / loads.length, n: loads.length, loads };
 }
 
 const UNCONFIRMED = new Set(['box', 'estimate']);
