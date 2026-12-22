@@ -32,6 +32,8 @@ const SRC = {
   banish30v2: 'https://www.silencercentral.com/products/banish-30-v2',
   hyperion: 'https://www.silencershop.com/cgs-hyperion.html',
   hyperionK: 'https://www.silencershop.com/cgs-hyperion-k.html',
+  gemtechOne: 'https://www.silencershop.com/gemtech-one.html',
+  a10warthog: 'https://www.silencershop.com/ab-suppressor-a10-warthog-556.html',
 };
 
 // [maker, model, max bullet diameter (in), caliber rating, length (in), weight (oz), mount, source, note]
@@ -128,6 +130,28 @@ const RAW = [
   ],
   ['CGS', 'Hyperion', 0.308, '.30 cal, up to .300 RUM', '9.5', '15.1', 'CGS mounts', SRC.hyperion],
   ['CGS', 'Hyperion K', 0.308, '.30 cal', '6.3', '10.2', 'CGS mounts (thread adapter)', SRC.hyperionK, 'Some listings give 6.4 in and 10.5 oz.'],
+  [
+    'Gemtech',
+    'ONE',
+    0.308,
+    '.30 cal: .17 HMR to .300 Win Mag',
+    '7.5',
+    '16.3',
+    'Gemtech QuickMount or direct thread',
+    SRC.gemtechOne,
+    '.300 Win Mag from barrels 24 in or longer; 5.56 from 7.5 in or longer. Some retailers list 7.75 in and 16.9 oz.',
+  ],
+  [
+    'AB Suppressor',
+    'A10 Warthog 5.56',
+    0.224,
+    '5.56 NATO',
+    '5.5',
+    '10.6',
+    '1.375x24 QD (1/2x28 flush mount included)',
+    SRC.a10warthog,
+    'Barrels 10.5 in or longer. The flush mount adds about 0.2 in and 1.5 oz.',
+  ],
 ];
 
 export const SUPPRESSORS = RAW.map(([maker, model, maxBore, rating, lengthIn, weightOz, mount, source, note]) => ({

@@ -79,3 +79,12 @@ test("truing from a can-on DOPE entry gives the load's own velocity", () => {
   const fit = fitMvBc(gun, guess, pts);
   assert.ok(Math.abs(fit.mv - 2700) < 5, `fit MV ${fit.mv}`);
 });
+
+test('Gemtech ONE and AB A10 Warthog are in the library', () => {
+  const one = suppressorByKey('gemtech-one');
+  const hog = suppressorByKey('ab-suppressor-a10-warthog-5-56');
+  assert.equal(one.maxBore, 0.308);
+  assert.equal(hog.maxBore, 0.224);
+  assert.equal(searchSuppressors('warthog')[0], hog);
+  assert.match(suppressorMismatch(suppressorFields(hog), 0.308), /baffles/);
+});
