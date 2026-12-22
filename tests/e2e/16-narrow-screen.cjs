@@ -33,10 +33,27 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
     localStorage.setItem('ballistic-app/v1', JSON.stringify(s));
   });
   await page.reload();
+  // A second load and several range days of shots, so Getting better draws its charts.
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('ballistic-app/v1'));
+    const g = s.guns[0];
+    const l = g.loads[0];
+    if (!g.loads.some((x) => x.id === 'heavy')) g.loads.push({ ...JSON.parse(JSON.stringify(l)), id: 'heavy', name: 'Heavy match load with a long name', weight: 147, dope: [] });
+    g.shots = [];
+    let n = 0;
+    for (const [date, yd, hits, misses] of [['2026-09-01', 300, 3, 2], ['2026-10-01', 600, 1, 4], ['2026-11-01', 300, 5, 0], ['2026-11-20', 800, 2, 3], ['2026-12-01', 1000, 1, 4]]) {
+      for (let i = 0; i < hits + misses; i++) {
+        g.shots.push({ id: 'p' + n++, at: `${date}T10:${String(n % 60).padStart(2, '0')}:00.000Z`, date, loadId: l.id, rangeM: yd * 0.9144, targetId: `t${n}`, target: 'Steel plate ' + i, hit: i < hits, cold: i === 0, logged: true, ...(i < hits ? {} : i % 2 ? { missV: 'high' } : { missH: 'left' }) });
+      }
+    }
+    localStorage.setItem('ballistic-app/v1', JSON.stringify(s));
+  });
+  await page.reload();
+  await page.waitForTimeout(150);
   const st = await page.evaluate(() => JSON.parse(localStorage.getItem('ballistic-app/v1')));
   const g = st.guns[0],
     l = g.loads[0];
-  const routes = ['shoot', 'quick', 'shoot/1400', 'card', 'minicard', 'guns', `rifle/${g.id}`, `gun/${g.id}`, `load/${g.id}/${l.id}`, `dope/${g.id}/${l.id}`, `log/${g.id}`, `shots/${g.id}`, `ammo/${g.id}/${l.id}`, `chrono/${g.id}/${l.id}`, `dev/${g.id}`, `sharegun/${g.id}`, 'settings', 'fieldtest', `addloads/${g.id}`, 'checkup', 'compare', 'safety', 'help', 'setup', 'timer', 'stagecard', 'map'];
+  const routes = ['shoot', 'quick', 'shoot/1400', 'card', 'minicard', 'guns', `rifle/${g.id}`, `gun/${g.id}`, `load/${g.id}/${l.id}`, `dope/${g.id}/${l.id}`, `log/${g.id}`, `shots/${g.id}`, `progress/${g.id}`, `cards/${g.id}`, `ammo/${g.id}/${l.id}`, `chrono/${g.id}/${l.id}`, `dev/${g.id}`, `sharegun/${g.id}`, 'settings', 'fieldtest', `addloads/${g.id}`, 'checkup', 'compare', 'safety', 'help', 'setup', 'timer', 'stagecard', 'map'];
   await page.goto(BASE + `#dope/${g.id}/${l.id}`);
   await page.waitForTimeout(150);
   expect(errors, !!(await page.$('[data-action=undo-truing]')), 'test data shows the long "Undo the last change" button');

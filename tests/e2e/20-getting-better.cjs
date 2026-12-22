@@ -114,6 +114,15 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   expect(errors, (await page.$$('.m-tick')).length >= 1, 'earlier tick shown');
   expect(errors, /High \/ low \(elevation\) 8 8 high · 0 low.*Left \/ right \(wind\) 2 0 left · 2 right/.test(meters[1]), `miss split: ${meters[1]}`);
   expect(errors, /Hit rates: all shots/.test(t) && /Recent shots/.test(t), 'details still on the page');
+  // Recent shots: the last 10, then all on request.
+  const recentCount = () => page.$$eval('.card', (cs) => cs.find((c) => c.querySelector('h2')?.textContent === 'Recent shots').querySelectorAll('li').length);
+  expect(errors, (await recentCount()) === 10, `last 10 shots: ${await recentCount()}`);
+  await page.click('[data-action=shots-all]');
+  await page.waitForTimeout(150);
+  expect(errors, (await recentCount()) === 30, `all 30 after Show all: ${await recentCount()}`);
+  await page.click('[data-action=shots-all]');
+  await page.waitForTimeout(150);
+  expect(errors, (await recentCount()) === 10, 'back to 10');
   await page.screenshot({ path: out('r15-progress.png'), fullPage: true });
 
   // ---- one load only; and the rifle page link

@@ -249,7 +249,7 @@ function cardRanges(gun, load) {
   return out;
 }
 
-export function cardTable(gun = selected().gun, load = selected().load) {
+export function cardTable(gun = selected().gun, load = selected().load, { hint = true } = {}) {
   if (!gun || !load) return '';
   const ranges = cardRanges(gun, load);
   if (!ranges.length) return '<p class="muted">Set from, to and step.</p>';
@@ -306,7 +306,15 @@ export function cardTable(gun = selected().gun, load = selected().load) {
       .map((m) => `<th>${windLabel(m)} ${S().windUnit}</th>`)
       .join('')}<th>fps</th><th>ft-lb</th><th>TOF</th><th>DOPE</th></tr></thead>
     <tbody>${body}</tbody></table></div>
-    <p class="hint">Wind columns: ${rtu} hold for a full-value (3 or 9 o'clock) wind at each speed, without spin drift; "Wind now" uses the Shoot tab's wind and includes spin drift. Shaded rows: transonic (orange) and subsonic (red).${num(o.maxElevation) > 0 ? ` "45.0+2.3" means dial ${tu} to the top of the turret (${o.maxElevation}), then hold the rest (${rtu}) in the reticle.` : ''} DOPE column: your saved elevation at that range.</p>`;
+    ${hint ? cardHint(gun) : ''}`;
+}
+
+/** What the range card's columns mean (once per page). */
+function cardHint(gun) {
+  const o = gun.optic;
+  const tu = o.turretUnits;
+  const rtu = o.reticleUnits || tu;
+  return `<p class="hint">Wind columns: ${rtu} hold for a full-value (3 or 9 o'clock) wind at each speed, without spin drift; "Wind now" uses the Shoot tab's wind and includes spin drift. Shaded rows: transonic (orange) and subsonic (red).${num(o.maxElevation) > 0 ? ` "45.0+2.3" means dial ${tu} to the top of the turret (${o.maxElevation}), then hold the rest (${rtu}) in the reticle.` : ''} DOPE column: your saved elevation at that range.</p>`;
 }
 
 /** A range card for every load of a rifle, one after another (one per printed page). */
@@ -318,6 +326,7 @@ export function viewAllCards(gunId) {
     <div class="card no-print">
       <div class="row space"><h2>Every load: ${esc(store.gunLabel(gun))}</h2><a class="btn small" href="#card">← Card</a></div>
       <p class="hint">One range card per load, each with its own ranges (set on the Card tab), today's conditions and the Shoot tab's wind. ${safeAir()} Printing puts each load on its own page.</p>
+      ${cardHint(gun)}
       <div class="row"><button class="btn primary" data-action="print">Print / save PDF</button><a class="btn" href="#minicard">Small DOPE cards</a></div>
       <nav class="chips">${gun.loads.map((l) => `<a class="btn small" href="#card-${l.id}">${esc(store.loadLabel(l))}</a>`).join('')}</nav>
     </div>
@@ -326,7 +335,7 @@ export function viewAllCards(gunId) {
         (l) => `<div class="card load-card" id="card-${l.id}">
       <div class="row space"><h2>${esc(store.gunLabel(gun))} · ${esc(store.loadLabel(l))}</h2><button class="btn small no-print" data-action="card-open" data-gun="${gun.id}" data-load="${l.id}">Open</button></div>
       <p class="muted small">${esc(`${l.weight ? `${l.weight} gr · ` : ''}${Number(l.muzzleVelocity) ? `${Math.round(Number(l.muzzleVelocity))} fps · ` : ''}BC ${l.bc} ${l.dragModel || ''}`)}</p>
-      ${cardTable(gun, l)}
+      ${cardTable(gun, l, { hint: false })}
     </div>`,
       )
       .join('')}`;

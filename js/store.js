@@ -70,7 +70,8 @@ export function emptyState() {
     // importantAt/What: the last change that would hurt to lose (DOPE saved,
     // a load trued, velocity from the chronograph): remind to back up at once.
     // safetyAck: when the safety note was read (the welcome card's answer).
-    meta: { lastBackupAt: null, lastChangeAt: null, setupDone: false, importantAt: null, importantWhat: '', safetyAck: null },
+    // tour: the walkthrough step being shown (0-3), 'done', or null (not started).
+    meta: { lastBackupAt: null, lastChangeAt: null, setupDone: false, importantAt: null, importantWhat: '', safetyAck: null, tour: null },
     conditions: { tempF: 59, pressureInHg: 29.92, humidity: 50, source: 'manual' },
     shot: { rangeM: 457.2, lookAngleDeg: 0, windMph: 0, windFromDeg: 90, azimuthDeg: null, spinDrift: true, coriolis: false },
   };

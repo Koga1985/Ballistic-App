@@ -48,6 +48,8 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   // Different bullets, different holds at 600.
   const at600 = async (i) => page.$$eval(`.load-card >> nth=${i} >> .card-table tbody tr`, (rs) => rs.find((r) => r.cells[0].textContent === '600').cells[1].textContent);
   expect(errors, (await at600(0)) !== (await at600(1)), `holds differ at 600: ${await at600(0)} vs ${await at600(1)}`);
+  const hints = await page.$$eval('.hint', (h) => h.filter((x) => /Wind columns/.test(x.textContent)).length);
+  expect(errors, hints === 1, `column explanation once: ${hints}`);
   await page.screenshot({ path: out('r15-every-load.png'), fullPage: true });
 
   // Printing: each load on its own page.

@@ -122,7 +122,7 @@ const comparePicksKeys = () => {
   const p = comparePicks();
   return { a: p.a?.key, b: p.b?.key };
 };
-import { saveBackupFile, shareBackup, showTip, viewHelp, viewSettings, viewSafety } from './ui-settings.js';
+import { saveBackupFile, shareBackup, showTip, viewHelp, viewSettings, viewSafety, tourFocus, TOUR } from './ui-settings.js';
 
 // ---------- routing ----------
 
@@ -263,6 +263,8 @@ function route() {
   app.innerHTML = html;
   if (name === 'sharegun') renderShareCode(a);
   if (name === 'map') initMap();
+  if (tab === 'shoot') tourFocus();
+  document.body.classList.toggle('touring', !!app.querySelector('.tour'));
   if (name === 'share') renderIncoming(hash.slice('share/'.length));
   // A field to go to (from the checkup): #gun/<id>/<field>, #load/<gun>/<load>/<field>.
   const focus = name === 'gun' ? b : name === 'load' ? c : null;
@@ -1012,6 +1014,7 @@ app.addEventListener('click', async (e) => {
       state.guns.push(g);
       state.selection = { gunId: g.id, loadId: g.loads[0].id };
       state.shot.rangeM = rangeToM(500, ru());
+      if (state.meta.tour === null || state.meta.tour === undefined) state.meta.tour = 0;
       persist();
       toast('Sample rifle added. Remove it from the Rifles tab when you are done.');
       location.hash = '#shoot';
@@ -1281,6 +1284,34 @@ app.addEventListener('click', async (e) => {
       delete x.offUpRad;
       delete x.offRightRad;
       persist();
+      rerender();
+      break;
+    }
+    case 'tour': {
+      const go = btn.dataset.go;
+      const t = Number.isInteger(state.meta.tour) ? state.meta.tour : 0;
+      if (go === 'restart') {
+        if (!state.guns.length) return toast('Add a rifle or the sample rifle first.', true);
+        state.meta.tour = 0;
+        persist();
+        location.hash = '#shoot';
+        setTimeout(() => tourFocus(true), 50);
+        break;
+      }
+      state.meta.tour = go === 'done' ? 'done' : go === 'back' ? Math.max(0, t - 1) : t + 1 >= TOUR.length ? 'done' : t + 1;
+      persist();
+      if (state.meta.tour === 'done')
+        toast(
+          go === 'done'
+            ? 'Walkthrough skipped. Settings → What you shoot can show it again.'
+            : "That's it. Remove the sample rifle from the Rifles tab when you add your own.",
+        );
+      rerender();
+      tourFocus(true);
+      break;
+    }
+    case 'shots-all': {
+      ui.shotsAll = ui.shotsAll === btn.dataset.gun ? null : btn.dataset.gun;
       rerender();
       break;
     }

@@ -108,7 +108,9 @@ screen like an app, works offline, and keeps everything on the phone.
   your own record, such as "your misses go high at 600: true your DOPE",
   the distance where your hits drop off, and the range your record backs up
   for one shot. Advice starts once 10 first-round shots are recorded, and
-  can be shown for one load or all of them.
+  can be shown for one load or all of them. Below that: the hit-rate
+  details, the cold-bore record, and your last 10 shots (**Show all** for
+  the rest).
 - **Ammo inventory:** rounds on hand per load, lots with lot numbers, a
   low-ammo warning, rounds taken off when logged, and chronograph averages
   per lot.
@@ -171,6 +173,12 @@ shoot game or at distance. It then asks what you shoot mostly, and puts
 those tools first; everything else stays under **More tools** on the Shoot
 tab. Change it in Settings → **What you shoot**, which also links back to
 the safety note.
+
+**Try it with sample data** adds a sample rifle and starts a 4-step
+walkthrough on the Shoot tab: pick a rifle and load, get the weather, read
+the hold, record the shot. Each step outlines its part of the screen. It
+shows once; **Skip** ends it, and Settings → What you shoot → **Show the
+walkthrough again** replays it.
 
 | | Up front | Under More tools |
 |---|---|---|

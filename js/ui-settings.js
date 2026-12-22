@@ -66,6 +66,60 @@ export function welcomeNote() {
   </div>`;
 }
 
+// ---------- first-time walkthrough (on the sample rifle) ----------
+
+export const TOUR = [
+  {
+    title: 'Pick a rifle and load',
+    text: 'The rifle and load at the top choose what the app calculates for. Each load (bullet weight) has its own DOPE and range card.',
+    target: '[data-action=select-profile], .quick-profile, .quick-bar .muted',
+  },
+  {
+    title: 'Get the weather',
+    text: 'Get weather here fills in temperature, pressure and humidity for where you are. Air density changes the drop at long range.',
+    target: '[data-action=weather]',
+  },
+  {
+    title: 'Read the hold',
+    text: "Enter the range and the wind. The big numbers are what to dial for elevation and hold for wind, in your scope's units and clicks.",
+    target: '#solution, #quick-sol',
+  },
+  {
+    title: 'Record the shot',
+    text: 'After each shot, tap Hit or Miss, and where a miss went. That builds Getting better: your hit rates and what to practice next.',
+    target: '#shotlog',
+  },
+];
+
+/** The walkthrough strip, while a step is being shown. */
+export function tourStrip() {
+  const t = state.meta.tour;
+  if (!state.meta.safetyAck || !Number.isInteger(t) || !TOUR[t]) return '';
+  const st = TOUR[t];
+  return `<div class="card tour no-print" role="region" aria-label="Walkthrough">
+    <div class="row space"><span class="muted small">Walkthrough · ${t + 1} of ${TOUR.length}</span><button class="linkish small" data-action="tour" data-go="done">Skip</button></div>
+    <h2>${esc(st.title)}</h2>
+    <p>${esc(st.text)}</p>
+    <div class="row">${t > 0 ? '<button class="btn small" data-action="tour" data-go="back">Back</button>' : ''}<button class="btn small primary" data-action="tour" data-go="next">${
+      t === TOUR.length - 1 ? 'Done' : 'Next'
+    }</button></div>
+  </div>`;
+}
+
+/** Outline the part of the screen the current step is about (and scroll to it). */
+export function tourFocus(scroll = false) {
+  document.querySelectorAll('.tour-focus').forEach((e) => e.classList.remove('tour-focus'));
+  const t = state.meta.tour;
+  if (!Number.isInteger(t) || !TOUR[t] || !state.meta.safetyAck) return;
+  const el = [...document.querySelectorAll(TOUR[t].target)].find((e) => e.offsetParent !== null || e.closest('details:not([open])'));
+  if (!el) return;
+  const closed = el.closest('details:not([open])');
+  if (closed) closed.open = true;
+  el.classList.add('tour-focus');
+  // The walkthrough card sits over the bottom of the screen: keep the target above it.
+  if (scroll) el.scrollIntoView({ block: el.offsetHeight > window.innerHeight / 2 ? 'start' : 'center', behavior: 'smooth' });
+}
+
 export function viewSafety() {
   return `<div class="card"><div class="row space"><h2>Safety note</h2><a class="btn small" href="#settings">← Settings</a></div>
     <ul class="safety">${SAFETY_NOTE.map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
@@ -80,7 +134,7 @@ function shooterTypeCard() {
     <div class="seg">${[...SHOOTER_TYPES.map(([k, label]) => [k, label]), ['', 'Everything']]
       .map(([k, label]) => `<button class="${cur === k ? 'on' : ''}" data-action="shooter-type" data-type="${k}">${esc(label)}</button>`)
       .join('')}</div>
-    <p class="small"><a href="#safety">Read the safety note</a></p>
+    <p class="small"><a href="#safety">Read the safety note</a> · <button class="linkish" data-action="tour" data-go="restart">Show the walkthrough again</button></p>
   </div>`;
 }
 

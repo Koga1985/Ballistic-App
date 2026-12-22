@@ -51,7 +51,7 @@ import {
   windLabel,
 } from './ui-core.js';
 import { cardTable } from './ui-cards.js';
-import { tip, welcomeNote } from './ui-settings.js';
+import { tip, tourStrip, welcomeNote } from './ui-settings.js';
 import { rerender } from './app.js';
 
 // ---------- trigger view ----------
@@ -153,7 +153,7 @@ function viewQuick() {
   const sh = state.shot;
   const clock = degToClock(num(sh.windFromDeg) || 0);
   const tg = store.stageTargets(state, state.targetStage || '');
-  return `${welcomeNote()}<div class="quick">
+  return `${welcomeNote()}${tourStrip()}<div class="quick">
     <div class="row space quick-bar">
       ${
         state.guns.reduce((n, g) => n + g.loads.length, 0) > 1
@@ -517,7 +517,7 @@ export function viewShoot() {
     !forType('prs', 'range') ? `<div class="card" id="shotlog">${shotLogHtml()}</div>` : '',
     !forType('prs', 'range') ? targetsCard() : '',
   ].join('');
-  return `${backupBanner()}${welcomeNote()}
+  return `${backupBanner()}${welcomeNote()}${tourStrip()}
     <div class="row quick-bar">
       <button class="btn small" data-action="quick-view" data-on="1">Trigger view</button>
       ${talkButtons()}
@@ -978,7 +978,9 @@ export function viewShots(gunId, { details = false } = {}) {
     const l = gun.loads.find((x) => x.id === id);
     return l ? store.loadLabel(l) : 'no load';
   };
-  const recent = [...(gun.shots || [])].sort((a, b) => String(b.at).localeCompare(String(a.at))).slice(0, 40);
+  const all = [...(gun.shots || [])].sort((a, b) => String(b.at).localeCompare(String(a.at)));
+  const showAll = ui.shotsAll === gun.id;
+  const recent = all.slice(0, showAll ? 200 : 10);
   return `${details ? '<details class="card fold"><summary><h2>Hit rates: all shots</h2></summary>' : '<div class="card">'}
       <div class="row space"><h2>${esc(store.gunLabel(gun))}: hit rates</h2><a class="btn small" href="#shoot">Shoot</a></div>
       <div class="stats">
@@ -1017,7 +1019,7 @@ export function viewShots(gunId, { details = false } = {}) {
             .join('')}</ul></div>`
         : ''
     }
-    <div class="card"><h2>Recent shots</h2>${
+    <div class="card"><h2>Recent shots</h2>${all.length ? `<p class="muted small">${showAll || all.length <= 10 ? `All ${all.length}` : `Last 10 of ${all.length}`}, newest first.</p>` : ''}${
       recent.length
         ? `<ul class="log-list">${recent
             .map(
@@ -1027,7 +1029,11 @@ export function viewShots(gunId, { details = false } = {}) {
               <div class="muted small">${esc(new Date(x.at).toLocaleString())}${x.logged ? ' · in log' : ''}</div></div>
               <button class="btn small danger" data-action="shot-delete" data-gun="${gun.id}" data-shot="${x.id}" aria-label="Delete shot">✕</button></li>`,
             )
-            .join('')}</ul>`
+            .join('')}</ul>${
+            all.length > 10
+              ? `<button class="btn small" data-action="shots-all" data-gun="${gun.id}">${showAll ? 'Show the last 10' : `Show all ${all.length}`}</button>`
+              : ''
+          }`
         : '<p class="muted">None yet.</p>'
     }</div>`;
 }

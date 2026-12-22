@@ -1735,3 +1735,29 @@ td.sub {
     grid-row: 3;
   }
 }
+/* ---------- walkthrough ---------- */
+.tour {
+  border-color: var(--accent);
+  position: fixed;
+  left: 8px;
+  right: 8px;
+  bottom: calc(74px + env(safe-area-inset-bottom));
+  max-width: 700px;
+  margin: 0 auto;
+  z-index: 20;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.5);
+}
+.tour p {
+  margin: 4px 0 8px;
+}
+body.touring main {
+  padding-bottom: calc(260px + env(safe-area-inset-bottom));
+}
+.tour h2 {
+  margin: 4px 0;
+}
+.tour-focus {
+  outline: 3px solid var(--accent);
+  outline-offset: 3px;
+  border-radius: 8px;
+}
