@@ -19,11 +19,36 @@ test('every bullet has sane published numbers', () => {
 
 test('factory loads point at library bullets and plausible velocities', () => {
   for (const f of FACTORY) {
-    assert.ok(f.bullet.kind === 'bullet' && f.bullet.g1 > 0.2);
+    // Flat-base FMJ practice ammo (350 Legend 124 gr) is as low as 0.13.
+    assert.ok(f.bullet.kind === 'bullet' && f.bullet.g1 > 0.12, `${f.line} G1`);
     if (f.subsonic) assert.ok(f.muzzleVelocity > 900 && f.muzzleVelocity < 1125);
     else assert.ok(f.muzzleVelocity > 1800 && f.muzzleVelocity < 3300, `${f.line} ${f.muzzleVelocity}`);
     if (f.cartridge === '300 Blackout') assert.equal(f.bullet.diameter, 0.308);
+    if (f.cartridge === '350 Legend') assert.equal(f.bullet.diameter, 0.357);
   }
+});
+
+test("the user's own factory loads are in the library", () => {
+  const find = (q) => searchLibrary(q).find((x) => x.kind === 'factory');
+  const cases = [
+    ['sellier 308 168', 2628, 0.458],
+    ['whitetail 6.5 129', 2820, 0.445],
+    ['precision hunter 6.5 143', 2700, 0.625],
+    ['super suppressed 350 legend', 1060, 0.325],
+    ['browning 350 legend 124', 2500, 0.13],
+    ['sierra 300 blackout 115', 2290, 0.267],
+    ['magtech 300 blackout subsonic 200', 1050, 0.56],
+    ['marksman hunter 308 165', 2700, 0.363],
+    ['winchester m193', 3180, 0.246],
+  ];
+  for (const [q, mv, g1] of cases) {
+    const f = find(q);
+    assert.ok(f, q);
+    assert.equal(f.muzzleVelocity, mv, q);
+    assert.equal(f.bullet.g1, g1, q);
+  }
+  assert.ok(find('350 legend subsonic').subsonic);
+  assert.ok(find('a2116-34'), 'found by the number on the box');
 });
 
 test('search matches every word, ignores "gr", and finds factory ammo', () => {

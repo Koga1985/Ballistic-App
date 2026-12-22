@@ -12,6 +12,12 @@
 //   your own rifle: a 16 in barrel is often 100-200 fps slower.
 // - Hornady's 75 gr BTHP and 178 gr BTHP (loaded ammo) and the Federal
 //   loaded-only bullets have only a published G1 BC.
+// - Loads added December 2026 from the user's own boxes: the maker's site
+//   could not be read directly, so the figures are the maker's numbers as
+//   quoted by retailers and checked against each other. Two have a weak
+//   spot: Browning's 350 Legend FMJ BC (0.130) does not say G1 or G7, and
+//   Winchester M193 listings give G1 0.246 or 0.267 (0.246 is used, the same
+//   as Federal's XM193). Chronograph them and true the BC if it matters.
 // - Sierra publishes a G1 BC for each speed band ([BC, from fps] below,
 //   fastest first; the last band runs down to 0). Those bullets load as G1
 //   with the bands, which tracks the bullet better far out than one BC.
@@ -27,6 +33,22 @@ const RAW_BULLETS = [
   [H, 'ELD Match', '22 cal', 0.224, 73, 0.398, 0.2],
   [H, 'BTHP Match', '22 cal', 0.224, 75, 0.395, null],
   [H, 'ELD Match', '22 cal', 0.224, 88, 0.545, 0.274],
+  [H, 'InterLock SP', '6.5mm', 0.264, 129, 0.445, null],
+  [S, 'HP Varminter', '30 cal', 0.308, 115, 0.267, null],
+  [
+    S,
+    'HPBT GameKing',
+    '30 cal',
+    0.308,
+    165,
+    0.363,
+    null,
+    [
+      [0.363, 2600],
+      [0.355, 1800],
+      [0.363, 0],
+    ],
+  ],
   [
     S,
     'HPBT MatchKing',
@@ -136,6 +158,11 @@ const RAW_LOADED_ONLY = [
   [F, 'FMJ BT', '30 cal', 0.308, 150, 0.408, null],
   [F, 'FMJ BT (300 BLK)', '30 cal', 0.308, 150, 0.406, null],
   [F, 'OTM subsonic', '30 cal', 0.308, 220, 0.65, null],
+  ['Sellier & Bellot', 'HPBT', '30 cal', 0.308, 168, 0.458, 0.231],
+  ['Magtech', 'FMJ subsonic', '30 cal', 0.308, 200, 0.56, null],
+  ['Winchester', 'FMJ (M193)', '22 cal', 0.224, 55, 0.246, null],
+  ['Winchester', 'Open Tip subsonic', '35 cal', 0.357, 255, 0.325, null],
+  ['Browning', 'FMJ', '35 cal', 0.357, 124, 0.13, null],
 ];
 
 const toBullet = ([maker, name, caliber, diameter, weight, g1, g7, bands]) => ({
@@ -191,6 +218,14 @@ const RAW_FACTORY = [
   [H, 'Precision Hunter', '6mm ARC', H, 'ELD-X', 0.243, 103, 2800],
   [F, 'Gold Medal (GM65CRD1)', '6.5 Creedmoor', S, 'HPBT MatchKing', 0.264, 140, 2675],
   [F, 'Gold Medal Berger (GM65CRDBH130)', '6.5 Creedmoor', B, 'AR Hybrid OTM Tactical', 0.264, 130, 2875],
+  [H, 'American Whitetail (81489)', '6.5 Creedmoor', H, 'InterLock SP', 0.264, 129, 2820],
+  ['Sellier & Bellot', 'Match (SB308G)', '308 Win', 'Sellier & Bellot', 'HPBT', 0.308, 168, 2628, 23.5],
+  ['SIG Sauer', 'Marksman Hunter (E308GK165)', '308 Win', S, 'HPBT GameKing', 0.308, 165, 2700],
+  ['Winchester', 'USA M193 (WM193K)', '5.56 NATO', 'Winchester', 'FMJ (M193)', 0.224, 55, 3180, 0],
+  [S, 'Outdoor Master / Sports Master (A2116-33, A2116-34)', '300 Blackout', S, 'HP Varminter', 0.308, 115, 2290, 0],
+  ['Magtech', 'Tactical Subsonic (300BLKSUBA)', '300 Blackout', 'Magtech', 'FMJ subsonic', 0.308, 200, 1050, 16],
+  ['Winchester', 'Super Suppressed (SUP350)', '350 Legend', 'Winchester', 'Open Tip subsonic', 0.357, 255, 1060, 0],
+  ['Browning', 'Training & Practice (B192803501)', '350 Legend', 'Browning', 'FMJ', 0.357, 124, 2500, 0],
 ];
 
 // Other names people search by.
@@ -201,6 +236,7 @@ const ALIASES = {
   '300 Blackout': '300blk 300 blk 300 aac blackout 300aac',
   '6mm ARC': '6arc 6 arc',
   '6.5 Creedmoor': '6.5cm 65cm 6.5 cm creedmoor creedmore creedmoore 65 creed',
+  '350 Legend': '350leg 350 legend legend 357',
 };
 
 /** Shortcuts shown above the search box. */
@@ -212,6 +248,7 @@ export const CARTRIDGES = [
   ['300 BLK sub', '300 blackout subsonic'],
   ['6mm ARC', '6mm arc'],
   ['6.5 CM', '6.5 creedmoor'],
+  ['350 Legend', '350 legend'],
 ];
 
 export const FACTORY = RAW_FACTORY.map(([maker, line, cartridge, bMaker, bName, dia, wt, mv, barrel = 24]) => ({

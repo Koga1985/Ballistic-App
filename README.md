@@ -61,9 +61,11 @@ screen like an app, works offline, and keeps everything on the phone.
 - **Bullet library (offline):** search ("6.5 147", "308 175 gold medal")
   and tap to fill in the bullet, weight, diameter and BC, plus the box
   velocity for factory ammo. One-tap shortcuts for .308, 5.56, .223,
-  300 BLK (supersonic and subsonic), 6mm ARC and 6.5 Creedmoor. Hornady,
-  Berger, Sierra and Barnes bullets and common Hornady, Federal and
-  Barnes factory loads, from the makers' published figures. Measure bullet length yourself (for spin
+  300 BLK (supersonic and subsonic), 6mm ARC, 6.5 Creedmoor and 350 Legend.
+  Hornady, Berger, Sierra and Barnes bullets and factory loads from
+  Hornady, Federal, Barnes, Sierra, SIG Sauer, Winchester, Browning,
+  Magtech and Sellier & Bellot, from the makers' published figures. Search
+  by the item number on the box (81489, SB308G, WM193K...). Measure bullet length yourself (for spin
   drift) and chronograph your velocity.
 - **Wind brackets:** holds at several wind speeds (Settings, default
   5/10/15 mph) under the solution and as range card columns.
