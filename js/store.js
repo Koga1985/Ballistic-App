@@ -508,12 +508,25 @@ export function dopeFromOtherScope(gun, d) {
   return !!(d?.scope && (gun?.altScopes || []).length && d.scope !== scopeName(gun.optic));
 }
 
+/** The setup a DOPE entry was shot with ('' = as zeroed, also for entries from before setups). */
+export function dopeSetup(d) {
+  return d?.setup?.name || '';
+}
+
+/** The name of the setup picked now on a rifle, or '' when shooting as zeroed. */
+export function activeSetupName(gun) {
+  return (gun?.zeroShifts || []).find((z) => z.id === gun.activeShift)?.name || '';
+}
+
 /** Saved DOPE entry closest to a range (within tolerance metres), or null.
- *  With a rifle, entries shot with another of its scopes are skipped. */
-export function dopeNear(load, rangeM, toleranceM = 5, gun = null) {
+ *  With a rifle, entries shot with another of its scopes are skipped, and
+ *  so are entries shot with another setup (can on / off) unless anySetup. */
+export function dopeNear(load, rangeM, toleranceM = 5, gun = null, { anySetup = false } = {}) {
   let best = null;
+  const setup = gun ? activeSetupName(gun) : '';
   for (const d of load?.dope || []) {
     if (gun && dopeFromOtherScope(gun, d)) continue;
+    if (gun && !anySetup && dopeSetup(d) !== setup) continue;
     const diff = Math.abs(d.rangeM - rangeM);
     if (diff <= toleranceM && (!best || diff < Math.abs(best.rangeM - rangeM))) best = d;
   }

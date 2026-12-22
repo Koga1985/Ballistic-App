@@ -122,3 +122,23 @@ test('hunting limits follow a setup velocity change', async () => {
   const pb1 = pointBlank(gun, { ...load, mvChangeFps: 50 }, STANDARD, 6).current.far;
   assert.ok(pb1 >= pb0, `point blank ${pb0} → ${pb1}`);
 });
+
+test('dopeNear: only DOPE from the setup picked now, unless asked', async () => {
+  const { dopeNear, dopeSetup } = await import('../js/store.js');
+  const gun = { zeroShifts: [{ id: 's1', name: 'Can on' }], activeShift: null, altScopes: [] };
+  const l = {
+    dope: [
+      { id: 'a', rangeM: 500, elev: '4.0', setup: { name: 'Can on', upIn: 0.8 } },
+      { id: 'b', rangeM: 600, elev: '5.1', setup: null },
+    ],
+  };
+  assert.equal(dopeNear(l, 500, 2, gun), null, 'can-on DOPE hidden when shooting as zeroed');
+  assert.equal(dopeNear(l, 500, 2, gun, { anySetup: true }).id, 'a');
+  assert.equal(dopeNear(l, 600, 2, gun).id, 'b');
+  gun.activeShift = 's1';
+  assert.equal(dopeNear(l, 500, 2, gun).id, 'a');
+  assert.equal(dopeNear(l, 600, 2, gun), null);
+  assert.equal(dopeNear(l, 600, 2).id, 'b', 'without a rifle, no filtering');
+  assert.equal(dopeSetup(l.dope[0]), 'Can on');
+  assert.equal(dopeSetup(l.dope[1]), '');
+});

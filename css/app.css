@@ -1826,3 +1826,7 @@ body.touring main {
   color: var(--text);
   font-weight: 600;
 }
+.dope-other {
+  color: var(--muted);
+  font-style: italic;
+}

@@ -370,6 +370,7 @@ function solutionHtml() {
   const d = tu === 'MIL' ? 1 : 2;
   const rd = rtu === 'MIL' ? 1 : 2;
   const dope = store.dopeNear(load, rangeM, rangeToM(5, ru()), gun);
+  const otherDope = dope ? null : store.dopeNear(load, rangeM, rangeToM(5, ru()), gun, { anySetup: true });
 
   const warn = [];
   if (row.mach < 1.2 && row.mach >= 0.9) warn.push('Transonic: bullet is near the speed of sound here, so expect more spread and less accurate predictions.');
@@ -452,7 +453,9 @@ function solutionHtml() {
     ${
       dope
         ? `<div class="dope-hit">Your DOPE at ${fmt(mToRange(dope.rangeM, ru()), 0)} ${ru()}: <b>${esc(dope.elev)} ${esc(dope.units)}</b>${dope.wind ? `, wind ${esc(dope.wind)}` : ''} <span class="muted">(${esc(dope.date || '')}${dope.conditions?.densityAltitudeFt !== undefined ? `, DA ${Math.round(dope.conditions.densityAltitudeFt)} ft` : ''})</span></div>`
-        : ''
+        : otherDope
+          ? `<div class="dope-hit dope-other">DOPE at ${fmt(mToRange(otherDope.rangeM, ru()), 0)} ${ru()} shot ${store.dopeSetup(otherDope) ? `with ${esc(store.dopeSetup(otherDope))}` : 'as zeroed'}: ${esc(otherDope.elev)} ${esc(otherDope.units)}. Not the setup picked now, so don't dial it.</div>`
+          : ''
     }
     ${warn.map((w) => `<p class="warn">${esc(w)}</p>`).join('')}
     <div class="row">

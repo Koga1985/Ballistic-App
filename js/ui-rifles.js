@@ -1139,6 +1139,7 @@ export function viewDope(gunId, loadId) {
           <span><b>${esc(d.elev)}</b> ${esc(d.units)}${d.wind ? ` · wind ${esc(d.wind)}` : ''}</span>
         </div>
         ${store.dopeFromOtherScope(gun, d) ? `<div class="small warn-text">Shot with ${esc(d.scope)}, not the scope on now: not used for truing or the Shoot tab.</div>` : ''}
+        ${store.dopeSetup(d) ? `<div class="small muted">Setup: ${esc(store.dopeSetup(d))}${Number(d.setup?.mvFps) ? ` (${d.setup.mvFps > 0 ? '+' : ''}${d.setup.mvFps} fps)` : ''}</div>` : ''}
         <div class="muted small">Calculated ${esc(d.calcElev ?? '–')}${Number.isFinite(delta) ? ` (you were ${delta >= 0 ? '+' : ''}${fmt(delta, 2)})` : ''}
           · ${Number.isFinite(num(c.tempF)) ? `${fmt(showTemp(c.tempF), 0)}${tempLabel()}` : ''}${c.densityAltitudeFt !== undefined ? ` · DA ${Math.round(c.densityAltitudeFt)} ft` : ''} · ${esc(d.date || '')}</div>
         ${d.notes ? `<div class="small">${esc(d.notes)}</div>` : ''}

@@ -108,6 +108,9 @@ screen like an app, works offline, and keeps everything on the phone.
   Point-blank and ethical range use the setup's velocity. The rifle
   checkup flags a suppressor setup with no measured impact shift or
   velocity change, and a can too small for the caliber.
+  Saved DOPE belongs to the setup it was shot with: the range card's DOPE
+  column and the Shoot tab show DOPE from the setup picked now; DOPE from
+  the other setup appears grey with its name ("1.7 (Nomad-Ti on)").
 - **Hit probability:** enter the target size and how far off your wind
   call, range, group size and velocity spread can be; get the chance of a
   first-round hit, the biggest cause of misses, and the ranges for 80% and

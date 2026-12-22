@@ -289,6 +289,7 @@ export function cardTable(gun = selected().gun, load = selected().load, { hint =
       const e = dialElev(gun, r.elevRad);
       const w = radTo(rtu, r.windRad);
       const dope = store.dopeNear(load, r.rangeM, 2, gun);
+      const other = dope ? null : store.dopeNear(load, r.rangeM, 2, gun, { anySetup: true });
       const beyond = limitYd !== null && r.rangeM / 0.9144 > limitYd + 0.5;
       const cls = `${r.mach < 0.9 ? 'sub' : r.mach < 1.2 ? 'trans' : ''}${beyond ? ' beyond' : ''}`;
       return `<tr class="${cls}">
@@ -300,7 +301,7 @@ export function cardTable(gun = selected().gun, load = selected().load, { hint =
         <td>${fmt(r.velocityFps, 0)}</td>
         <td>${fmt(r.energyFtLb, 0)}</td>
         <td>${fmt(r.time, 2)}</td>
-        <td>${dope ? `<b>${esc(dope.elev)}</b>` : ''}</td>
+        <td>${dope ? `<b>${esc(dope.elev)}</b>` : other ? `<span class="dope-other">${esc(other.elev)} (${esc(store.dopeSetup(other) || 'as zeroed')})</span>` : ''}</td>
       </tr>`;
     })
     .join('');
@@ -318,7 +319,7 @@ function cardHint(gun) {
   const o = gun.optic;
   const tu = o.turretUnits;
   const rtu = o.reticleUnits || tu;
-  return `<p class="hint">Wind columns: ${rtu} hold for a full-value (3 or 9 o'clock) wind at each speed, without spin drift; "Wind now" uses the Shoot tab's wind and includes spin drift. Shaded rows: transonic (orange) and subsonic (red).${num(o.maxElevation) > 0 ? ` "45.0+2.3" means dial ${tu} to the top of the turret (${o.maxElevation}), then hold the rest (${rtu}) in the reticle.` : ''} DOPE column: your saved elevation at that range.</p>`;
+  return `<p class="hint">Wind columns: ${rtu} hold for a full-value (3 or 9 o'clock) wind at each speed, without spin drift; "Wind now" uses the Shoot tab's wind and includes spin drift. Shaded rows: transonic (orange) and subsonic (red).${num(o.maxElevation) > 0 ? ` "45.0+2.3" means dial ${tu} to the top of the turret (${o.maxElevation}), then hold the rest (${rtu}) in the reticle.` : ''} DOPE column: your saved elevation at that range, shot with the setup picked now; grey with a name in brackets means it was shot with another setup (suppressor on or off), so the holds differ.</p>`;
 }
 
 /** A range card for every load of a rifle, one after another (one per printed page). */

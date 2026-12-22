@@ -92,6 +92,38 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   await page.waitForTimeout(150);
   expect(errors, /Setup: Nomad-Ti on/.test(await page.textContent('#minicard-sheet')), 'small DOPE card names the setup');
 
+  // DOPE shot with the can shows bold with the can picked, grey and named without it.
+  await page.evaluate(() => {
+    const st = JSON.parse(localStorage.getItem('ballistic-app/v1'));
+    st.guns[0].loads[0].dope.push({ id: 'dcan', date: '2026-12-01', rangeM: 300 * 0.9144, elev: '1.7', units: 'MIL', setup: { name: 'Nomad-Ti on', upIn: 0.8, rightIn: 0, mvFps: 25 } });
+    localStorage.setItem('ballistic-app/v1', JSON.stringify(st));
+  });
+  await page.reload();
+  await page.waitForTimeout(150);
+  const nd = await page.evaluate(() => JSON.parse(localStorage.getItem('ballistic-app/v1')).guns[0].loads[0].dope.length);
+  expect(errors, nd === 1, `seeded DOPE kept (${nd})`);
+  await page.goto(BASE + '#card');
+  await page.waitForTimeout(200);
+  const row300 = async () => (await page.$$eval('.card-table tbody tr', (rs) => rs.map((r) => [...r.cells].map((c) => c.innerHTML)))).find((c) => c[0] === '300');
+  let r = await row300();
+  expect(errors, r && /<b>1\.7<\/b>/.test(r[r.length - 1]), `card, can picked: bold DOPE (${r && r[r.length - 1]})`);
+  await page.goto(BASE + '#shoot');
+  await page.waitForTimeout(150);
+  await page.selectOption('[data-action=select-shift]', { index: 0 });
+  await page.fill('[data-bind="shot.range"]', '300');
+  await page.waitForTimeout(200);
+  const other = await page.$('.dope-hit.dope-other');
+  expect(errors, other && /shot with Nomad-Ti on: 1\.7 MIL\. Not the setup picked now/.test(await other.textContent()), 'Shoot tab: other-setup DOPE marked');
+  await page.goto(BASE + '#card');
+  await page.waitForTimeout(150);
+  r = await row300();
+  expect(errors, r && /dope-other.*1\.7 \(Nomad-Ti on\)/.test(r[r.length - 1]), `card, as zeroed: grey and named (${r && r[r.length - 1]})`);
+  await page.screenshot({ path: out('r19-card-dope-other.png'), fullPage: true });
+  await page.goto(BASE + '#shoot');
+  await page.waitForTimeout(150);
+  await page.selectOption('[data-action=select-shift]', { index: 1 });
+  await page.fill('[data-bind="shot.range"]', '700');
+
   // Checkup: impact measured (0.8 up) and velocity entered, so no setup items yet.
   await page.goto(BASE + '#checkup');
   await page.waitForTimeout(150);
