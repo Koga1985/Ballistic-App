@@ -213,3 +213,22 @@ function duplexSvg({ units, elev, wind }) {
   out.push(holdMarker(c + tx * k, c - ty * k));
   return `<svg viewBox="0 0 ${size} ${size}" class="reticle" role="img" aria-label="${aria(units, tx, ty, units === 'MOA' ? 0.3 : 0.1)}">${out.join('')}</svg>`;
 }
+
+/** A BDC mark in a few characters, for card cells: "dot", "shoe", "#2", "#2–3", "#4+". */
+export function bdcShort(bdc, elev) {
+  const pts = bdcPoints(bdc);
+  if (!pts.length) return '';
+  const tol = Math.max(0.25, Math.abs(elev) * 0.06);
+  const nm = (p) => (p.name.startsWith('holdover mark ') ? `#${p.name.slice(14)}` : p.name.includes('dot') ? 'dot' : 'shoe');
+  if (Math.abs(elev) < tol) return 'center';
+  if (elev < 0) return '↑ctr';
+  const near = pts.find((p) => Math.abs(p.v - elev) <= tol);
+  if (near) return nm(near);
+  const below = pts.filter((p) => p.v < elev).pop();
+  const above = pts.find((p) => p.v > elev);
+  if (!above) return `${nm(below)}+`;
+  if (!below) return `ctr–${nm(above)}`;
+  const a = nm(below);
+  const b = nm(above);
+  return a.startsWith('#') && b.startsWith('#') ? `${a}–${b.slice(1)}` : `${a}–${b}`;
+}

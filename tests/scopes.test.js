@@ -145,3 +145,29 @@ test('BDC holds name the mark to use', () => {
   for (const style of ['hash', 'tree', 'bdc', 'duplex']) assert.match(reticleSvg({ units: 'MOA', elev: 4, wind: 1, style, bdc: jm1 }), /^<svg/);
   assert.ok((reticleSvg({ units: 'MIL', elev: 2, wind: 0, style: 'tree' }).match(/rt-dot/g) || []).length > 6, 'tree has wind dots');
 });
+
+test('BDC card marks are short, and saved scopes get their reticle', async () => {
+  const { bdcShort } = await import('../js/reticle.js');
+  const { autoFillReticles, libraryReticlesFor } = await import('../js/scopes.js');
+  const jm1 = { dot: 0.5, marks: '2.4, 5.6, 9.5, 14.6' };
+  assert.deepEqual(
+    [0, 2.4, 4, 7.5, 16].map((v) => bdcShort(jm1, v)),
+    ['center', '#1', '#1–2', '#2–3', '#4+'],
+  );
+  assert.equal(bdcShort({ dot: 1, ring: 10.85, marks: '9' }, 7), 'shoe–#1');
+  assert.equal(bdcShort({}, 4), '');
+  // One reticle in the library: filled in. Several: left for the shooter.
+  const msr = { name: 'Sig Sauer Tango-MSR 1-6x24', turretUnits: 'MOA', kind: 'scope', reticle: '' };
+  const dmr = { name: 'Sig Sauer Tango-DMR 3-18x44', turretUnits: 'MIL', kind: 'scope', reticle: '' };
+  const kept = { name: 'Vortex Venom 5-25x56', turretUnits: 'MIL', kind: 'scope', reticle: '' };
+  const mine = { name: 'Sig Sauer Tango-MSR 1-6x24', turretUnits: 'MOA', kind: 'scope', reticle: 'My own' };
+  const st = { guns: [{ optic: msr, altScopes: [{ optic: kept }] }, { optic: dmr, altScopes: [] }, { optic: mine }] };
+  assert.equal(autoFillReticles(st).length, 2);
+  assert.equal(msr.reticle, 'MSR BDC6');
+  assert.equal(msr.reticleStyle, 'bdc');
+  assert.equal(msr.reticleAuto, true);
+  assert.equal(kept.reticle, 'EBR-7C MRAD', 'a kept scope is filled in too');
+  assert.equal(dmr.reticle, '', 'two reticles: not guessed');
+  assert.equal(libraryReticlesFor(dmr).length, 2);
+  assert.equal(mine.reticle, 'My own', 'a reticle you typed is kept');
+});

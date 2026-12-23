@@ -5,7 +5,7 @@ import { leadRad } from './hunting.js';
 import { muzzleVelocityFps } from './solver.js';
 import { diameterMismatch } from './cartridges.js';
 import { mvBadge, mismatchText, canWarning } from './ui-rifles.js';
-import { reticleSvg, dotSvg, bdcPhrase } from './reticle.js';
+import { reticleSvg, dotSvg, bdcPhrase, bdcShort } from './reticle.js';
 import { airProperties } from './atmosphere.js';
 import { sunTimes, legalLight } from './sun.js';
 import { errorBudget, hitProbability } from './wez.js';
@@ -51,6 +51,8 @@ import {
   ui,
   windLabel,
   holdOptic,
+  bdcOptic,
+  bdcOf,
   holdUnit,
   holdLen,
   fmtHold,
@@ -101,6 +103,8 @@ export function dialNow() {
     d: tu === 'MIL' ? 1 : 2,
     rd: rtu === 'MIL' ? 1 : 2,
     hold: holdOptic(gun),
+    bdc: bdcOptic(gun),
+    bdcHold: radTo(rtu, row.elevRad),
     upLen: holdLen(row.elevRad, rangeM),
     rightLen: holdLen(row.windRad + lead, rangeM),
   };
@@ -226,18 +230,23 @@ function quickSolHtml() {
     <div class="quick-facts small muted">${fmt(row.velocityFps, 0)} fps · ${fmt(row.time, 2)} s · DA ${fmt(res.air.densityAltitudeFt, 0)} ft</div>
     ${warn.length ? `<div class="warn">${esc(warn.join(' · '))}</div>` : ''}`;
   }
+  if (s.bdc) {
+    const bh = s.bdcHold;
+    const short = bdcShort(bdcOf(gun), bh);
+    return `<div class="quick-sol">
+      <div><small>Hold</small><b>${Math.abs(bh) < 0.05 ? '0' : `${row.elevRad >= 0 ? '↑' : '↓'} ${fmt(Math.abs(bh), 1)}`}</b><span>${rtu} ${row.elevRad >= 0 ? 'high' : 'low'}${short ? ` · ${short}` : ''}</span></div>
+      <div><small>Wind</small><b>${Math.abs(windHold) < 0.05 ? '0' : `${dirLabel(row.windRad + lead, 'R', 'L')} ${fmt(Math.abs(windHold), rd)}`}</b><span>${rtu} hold</span></div>
+    </div>
+    <div class="over-hold">${esc(bdcPhrase(bdcOf(gun), bh) || 'Enter the BDC holdover marks on the rifle page to see which mark to use.')}</div>
+    ${bracketsLine(row, rtu, rd)}
+    <div class="quick-facts small muted">BDC: hold, don't dial · ${fmt(row.velocityFps, 0)} fps · ${fmt(row.time, 2)} s</div>
+    ${warn.length ? `<div class="warn">${esc(warn.join(' · '))}</div>` : ''}`;
+  }
   return `<div class="quick-sol">
       <div><small>Dial</small><b>${row.elevRad >= 0 ? 'U' : 'D'} ${fmt(Math.abs(elev), d)}</b><span>${split ? `${tu} · top of turret` : `${tu} · ${elevClicks} clicks`}</span></div>
       <div><small>Wind</small><b>${Math.abs(windHold) < 0.05 ? '0' : `${dirLabel(row.windRad + lead, 'R', 'L')} ${fmt(Math.abs(windHold), rd)}`}</b><span>${rtu} hold${lead ? '' : ` · or ${windClicks} clicks`}</span></div>
     </div>
     ${split ? `<div class="over-hold">Then <b>hold over ${fmt(split.hold, rd)} ${rtu}</b> more in the reticle</div>` : ''}
-    ${
-      gun.optic.reticleStyle === 'bdc'
-        ? `<div class="over-hold">BDC: hold ${fmt(Math.abs(radTo(rtu, row.elevRad)), rd)} ${rtu} ${row.elevRad >= 0 ? 'high' : 'low'}. ${esc(
-            bdcPhrase({ dot: gun.optic.bdcDot, ring: gun.optic.bdcRing, arc: gun.optic.bdcArc, marks: gun.optic.bdcMarks }, radTo(rtu, row.elevRad)),
-          )}</div>`
-        : ''
-    }
     ${bracketsLine(row, rtu, rd)}
     <div class="quick-facts small muted">${fmt(row.velocityFps, 0)} fps · ${fmt(row.time, 2)} s · DA ${fmt(res.air.densityAltitudeFt, 0)} ft</div>
     ${warn.length ? `<div class="warn">${esc(warn.join(' · '))}</div>` : ''}`;
@@ -280,6 +289,7 @@ export function speakSolution(includeWind) {
       overHold: s.split ? s.split.hold : 0,
       overUnits: s.split ? s.split.rtu : s.tu,
       lenHold: s.hold ? { up: s.upLen, right: s.rightLen, unit: holdUnit() } : undefined,
+      bdc: s.bdc ? { up: s.bdcHold, units: s.rtu, phrase: bdcPhrase(bdcOf(s.gun), s.bdcHold), wind: s.windHold } : undefined,
     }),
   );
 }
@@ -497,7 +507,19 @@ function solutionHtml() {
       hold
         ? `${solBlocks}${leadHtml}${bracketsLine(row, rtu, rd, rangeM)}${holdReticle}`
         : `<div class="sol">
+      ${
+        rstyle === 'bdc'
+          ? `<div class="big">
+        <div class="lbl">Hold</div>
+        <div class="val">${fmt(Math.abs(elevHold), 1)} <small>${rtu} ${elevHold >= 0 ? 'high' : 'low'}</small></div>
+        <div class="sub">BDC: hold on the marks, dial only to zero${bdcShort(bdc, elevHold) ? ` · ${esc(bdcShort(bdc, elevHold))}` : ''}</div>
+      </div>
       <div class="big">
+        <div class="lbl">Wind</div>
+        <div class="val">${dirLabel(row.windRad + lead, 'R', 'L')} ${fmt(Math.abs(totalWind), rd)} <small>${rtu}</small></div>
+        <div class="sub">hold in the reticle</div>
+      </div>`
+          : `<div class="big">
         <div class="lbl">Elevation</div>
         <div class="val">${row.elevRad >= 0 ? 'U' : 'D'} ${fmt(Math.abs(elev), d)} <small>${tu}</small></div>
         <div class="sub">${split ? `top of the turret (${elevClicks} clicks) · <b>then hold over ${fmt(split.hold, rd)} ${rtu}</b>` : `${elevClicks} clicks ${row.elevRad >= 0 ? 'up' : 'down'}${rtu !== tu ? ` · hold ${fmt(Math.abs(elevHold), rd)} ${rtu}` : ''}`}</div>
@@ -506,7 +528,8 @@ function solutionHtml() {
         <div class="lbl">Wind</div>
         <div class="val">${wdir} ${fmt(Math.abs(wind), d)} <small>${tu}</small></div>
         <div class="sub">${windClicks} clicks ${wdir === 'R' ? 'right' : wdir === 'L' ? 'left' : ''} · hold ${fmt(Math.abs(windHold), rd)} ${rtu}</div>
-      </div>
+      </div>`
+      }
     </div>
     ${leadHtml}
     ${bracketsLine(row, rtu, rd)}
@@ -1341,7 +1364,7 @@ function targetListHtml() {
           const e = dialElev(gun, row.elevRad);
           const w = radTo(rtu, row.windRad);
           hold = `<b>${
-            holdOptic(gun)
+            holdOptic(gun) || bdcOptic(gun)
               ? cardElev(gun, row.elevRad, d, row.rangeM)
               : `${row.elevRad >= 0 ? 'U' : 'D'} ${e > 0 ? cardElev(gun, row.elevRad, d) : fmt(Math.abs(e), d)}`
           }</b> · ${dirLabel(row.windRad, 'R', 'L')} ${holdOptic(gun) ? `${fmtHold(Math.abs(holdLen(row.windRad, row.rangeM)))} ${holdUnit()}` : fmt(Math.abs(w), rd)}${row.mach < 1.2 ? ' <span class="warn-dot" title="Transonic or slower">•</span>' : ''}`;

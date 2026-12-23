@@ -1,6 +1,6 @@
 // Rifles, scopes and loads: forms, rifle pages, load development, sharing,
 // the rifle log, ammo, chronograph sessions, DOPE and truing.
-import { searchScopes, opticFrom, RETICLE_INFO, reticleFields } from './scopes.js';
+import { searchScopes, opticFrom, RETICLE_INFO, reticleFields, libraryReticlesFor } from './scopes.js';
 import { searchSuppressors, suppressorMismatch } from './suppressors.js';
 import * as store from './store.js';
 import { solve, fitMvBc } from './solver.js';
@@ -221,6 +221,17 @@ export function viewGunForm(id) {
       </div>
       <div class="turret-only">
       <label>Reticle ${tip('reticleStyle')}<input name="optic.reticle" value="${esc(o.reticle ?? '')}" list="reticle-names" placeholder="e.g. EBR-7C MRAD, MSR BDC6" autocomplete="off"></label>
+      ${
+        o.reticleAuto && o.reticle
+          ? `<p class="hint span-all">Reticle filled in from the library for ${esc(o.name)} (the only one it's sold with). Check it matches yours, then Save.</p>`
+          : ''
+      }
+      ${(() => {
+        const list = o.reticle ? [] : libraryReticlesFor(o);
+        return list.length > 1
+          ? `<p class="hint span-all warn-text">${esc(o.name)} is sold with ${esc(list.map((r) => r.name).join(', '))}: type yours in Reticle so the app draws it.</p>`
+          : '';
+      })()}
       <datalist id="reticle-names">${Object.values(RETICLE_INFO)
         .map((r) => `<option value="${esc(r.name)}"></option>`)
         .join('')}</datalist>
@@ -318,14 +329,14 @@ export function viewGunForm(id) {
 function otherScopesHtml(g) {
   const list = g.altScopes || [];
   return `<h3>Other scopes for this rifle</h3>
-    <p class="hint">The fields above are the scope on the rifle now. Keep others here (a hunting and a match scope, say), each with its own sight height, zero, turrets and tracking. DOPE you save records the scope it was shot with.</p>
+    <p class="hint">The fields above are the scope on the rifle now. Keep others here (a hunting and a match scope, say), each with its own sight height, zero, turrets, tracking and reticle. To change a kept scope, tap Put on, edit it in the fields above, then Save. DOPE you save records the scope it was shot with.</p>
     ${
       list.length
         ? `<ul class="snap-list">${list
             .map(
               (
                 x,
-              ) => `<li><div><b>${esc(store.scopeName(x.optic))}</b><div class="muted small">${esc(x.optic.turretUnits)} ${esc(x.optic.clickValue)}/click · sight height ${esc(x.sightHeight)}" · zero ${esc(x.zeroRange)} yd</div></div>
+              ) => `<li><div><b>${esc(store.scopeName(x.optic))}</b><div class="muted small">${x.optic.reticle ? `${esc(x.optic.reticle)} · ` : ''}${esc(x.optic.turretUnits)} ${esc(x.optic.clickValue)}/click · sight height ${esc(x.sightHeight)}" · zero ${esc(x.zeroRange)} yd</div></div>
         <div class="row tight"><button class="btn small" type="button" data-action="scope-use" data-scope="${x.id}">Put on</button><button class="btn small danger" type="button" data-action="scope-delete" data-scope="${x.id}">Delete</button></div></li>`,
             )
             .join('')}</ul>`

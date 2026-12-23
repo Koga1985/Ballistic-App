@@ -6,7 +6,7 @@ import { parseKestrel } from './kestrel.js';
 import { getPosition, fetchConditions, relativeWindDeg, degToClock } from './weather.js';
 import { readHeading, readTilt } from './compass.js';
 import { tableToPng } from './cardimage.js';
-import { specSearchUrl } from './scopes.js';
+import { specSearchUrl, autoFillReticles } from './scopes.js';
 import { suppressorByKey, suppressorFields } from './suppressors.js';
 import { diameterMismatch, mvUnconfirmed } from './cartridges.js';
 import { viewFieldTest, fieldMark, fieldNote, copyFieldReport } from './ui-fieldtest.js';
@@ -1779,6 +1779,7 @@ app.addEventListener('submit', (e) => {
       return;
     }
     readForm(form, gun);
+    delete gun.optic.reticleAuto; // seen and saved
     gun.zeroShifts = [0, 1, 2]
       .map((i) => ({
         id: fd.get(`shift_${i}_id`) || store.newId(),
@@ -2184,6 +2185,10 @@ export function download(name, text, type) {
     a.remove();
   }, 1000);
 }
+
+// Scopes saved before reticles were added: fill in the ones the library
+// sells with a single reticle (the rifle page says so).
+if (autoFillReticles(state).length) persist();
 
 window.addEventListener('hashchange', () => {
   window.scrollTo(0, 0);

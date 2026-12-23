@@ -370,7 +370,7 @@ export const dialElev = (gun, rad) => radTo(gun.optic.turretUnits, rad) / tracki
  * and hold in reticle units (a true angle: tracking only affects the dial).
  */
 export function travelSplit(gun, rad) {
-  if (holdOptic(gun)) return null;
+  if (holdOptic(gun) || bdcOptic(gun)) return null;
   const o = gun?.optic || {};
   const max = num(o.maxElevation);
   const e = dialElev(gun, rad);
@@ -383,6 +383,12 @@ export function travelSplit(gun, rad) {
 
 /** A red dot or a digital scope: no turret to dial in a string, so holds are shown as a length at the target. */
 export const holdOptic = (gun) => gun?.optic?.kind === 'dot' || gun?.optic?.kind === 'digital';
+/** A scope with a BDC reticle: elevation is held on the marks, not dialed. */
+export const bdcOptic = (gun) => !holdOptic(gun) && gun?.optic?.reticleStyle === 'bdc';
+export const bdcOf = (gun) => ({ dot: gun.optic.bdcDot, ring: gun.optic.bdcRing, arc: gun.optic.bdcArc, marks: gun.optic.bdcMarks });
+/** Column heading for elevation on a card: what you do with the number. */
+export const elevHead = (gun) =>
+  holdOptic(gun) ? `Hold ${holdUnit()}` : bdcOptic(gun) ? `Hold ${gun.optic.reticleUnits || gun.optic.turretUnits}` : `Elev ${gun.optic.turretUnits}`;
 /** The unit holds are shown in for those optics: inches, or cm in metric. */
 export const holdUnit = () => (metric() ? 'cm' : 'in');
 /** An angle as a length at the target (+ = high / right), in holdUnit(). */
@@ -425,6 +431,8 @@ export function dotPhrase(optic, upMoa) {
 /** Elevation for a card cell: "12.3", or "45.0+2.3" (dial the top, then hold the rest); "↑6.2" (a hold) for a red dot. */
 export function cardElev(gun, rad, d, rangeM) {
   if (holdOptic(gun) && rangeM > 0) return `${rad >= 0 ? '↑' : '↓'}${fmtHold(Math.abs(holdLen(rad, rangeM)))}`;
+  if (bdcOptic(gun) && Math.abs(radTo(gun.optic.reticleUnits || gun.optic.turretUnits, rad)) < 0.05) return '0';
+  if (bdcOptic(gun)) return `${rad >= 0 ? '↑' : '↓'}${fmt(Math.abs(radTo(gun.optic.reticleUnits || gun.optic.turretUnits, rad)), 1)}`;
   const sp = travelSplit(gun, rad);
   return sp ? `${fmt(sp.dial, d)}+${fmt(sp.hold, sp.rtu === 'MIL' ? 1 : 2)}` : fmt(dialElev(gun, rad), d);
 }

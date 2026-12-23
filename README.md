@@ -247,7 +247,10 @@ the Rifles tab). After setup the Shoot tab opens in **Trigger view**.
    Christmas tree, BDC or duplex. The Shoot tab draws that style at the
    reticle's spacing (simplified, not an exact copy) and marks the hold. For
    a BDC it says which holdover mark to use; enter the marks from your
-   manual's subtension chart where the maker doesn't publish them online. Spotting
+   manual's subtension chart where the maker doesn't publish them online. With a BDC
+   the big number, range cards and Talk give the hold and the mark ("Hold
+   6.9 MOA · shoe–#1"), not clicks. Scopes saved earlier get their reticle
+   filled in when the library sells that scope with only one. Spotting
    corrections, DOPE you enter by hand ("hold used: 8 in high") and where
    missed or cold-bore shots landed work in inches too.
    **Handload recipes** (Rifles tab): bullet, powder, charge, primer, brass,

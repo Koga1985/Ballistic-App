@@ -65,7 +65,22 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
     await tv.click();
     await page.waitForTimeout(150);
   }
-  expect(errors, /BDC: hold [\d.]+ MOA high/.test(await text('#quick-sol')), 'trigger view BDC hold');
+  const q = await text('#quick-sol');
+  expect(errors, /Hold\s*↑ [\d.]+\s*MOA high · (dot|shoe|#\d|center|ctr)/.test(q) && !/Dial|clicks/.test(q), `trigger view BDC hold: ${q.slice(0, 200)}`);
+  expect(errors, /BDC: hold, don't dial/.test(q), 'says hold, not dial');
+  await page.evaluate(() => {
+    window.__said = [];
+    Object.defineProperty(window, 'speechSynthesis', { configurable: true, value: { speak: (u) => window.__said.push(u.text), cancel() {} } });
+  });
+  await page.click('[data-action=speak]');
+  const said = await page.evaluate(() => window.__said.join(' '));
+  expect(errors, /Hold [\d.]+ M O A high/.test(said) && !/click/.test(said), `Read says a hold, not clicks: ${said}`);
+  await go('card');
+  const card = await text();
+  expect(errors, /Hold MOA/.test(card) && /Hold on/.test(card) && !/Clicks/.test(card), 'range card: hold column and mark, no clicks');
+  expect(errors, /BDC reticle: hold elevation in the reticle/.test(card), 'card hint for a BDC');
+  expect(errors, /#1|#2|shoe|#3\+/.test(await text('table.card-table')), 'card names marks');
+  await page.screenshot({ path: out('r29-bdc-card.png'), fullPage: true });
 
   // ---- a Christmas tree: Strike Eagle 5-25 EBR-7C MRAD
   await go(`gun/${gunId}`);
@@ -96,6 +111,37 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
     errors,
     (await page.inputValue('[name="optic.reticleStyle"]')) === 'bdc' && (await page.inputValue('[name="optic.bdcMarks"]')) === '2.4, 5.6, 9.5, 14.6',
     'typed JM-1 fills marks',
+  );
+
+  // ---- a scope saved before reticles existed gets its one library reticle
+  await page.evaluate(() => {
+    const st = JSON.parse(localStorage.getItem('ballistic-app/v1'));
+    const o = st.guns[0].optic;
+    Object.assign(o, { name: 'Vortex Venom 5-25x56', turretUnits: 'MIL', reticleUnits: 'MIL', kind: 'scope', reticle: '', reticleStyle: 'hash' });
+    delete o.reticleAuto;
+    localStorage.setItem('ballistic-app/v1', JSON.stringify(st));
+  });
+  await page.reload();
+  await page.waitForTimeout(200);
+  const auto = (await db()).guns[0].optic;
+  expect(errors, auto.reticle === 'EBR-7C MRAD' && auto.reticleStyle === 'tree' && auto.reticleAuto === true, `auto-filled ${auto.reticle}`);
+  await go(`gun/${gunId}`);
+  expect(errors, /Reticle filled in from the library/.test(await text()), 'rifle page says it was filled in');
+  await page.click('form[data-form=gun] button[type=submit]');
+  await page.waitForTimeout(150);
+  expect(errors, !('reticleAuto' in (await db()).guns[0].optic), 'note cleared once saved');
+  // Two reticles: the checkup asks which.
+  await page.evaluate(() => {
+    const st = JSON.parse(localStorage.getItem('ballistic-app/v1'));
+    Object.assign(st.guns[0].optic, { name: 'Sig Sauer Tango-DMR 3-18x44', turretUnits: 'MIL', reticle: '' });
+    localStorage.setItem('ballistic-app/v1', JSON.stringify(st));
+  });
+  await page.reload();
+  await go('checkup');
+  expect(
+    errors,
+    /Which reticle is in your Sig Sauer Tango-DMR 3-18x44\? It's sold with MRAD Milling 2\.0, MRAD DEV-L 2\.0/.test(await text()),
+    'checkup asks which reticle',
   );
 
   console.log('ERRORS:', errors.length ? errors : 'none');

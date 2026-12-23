@@ -401,3 +401,31 @@ export function specSearchUrl(name) {
   const q = `${String(name).trim()} riflescope specifications elevation travel click value`;
   return `https://www.google.com/search?q=${encodeURIComponent(q)}`;
 }
+
+/** The reticles the library lists for a saved scope, matched by its name (and turret units). */
+export function libraryReticlesFor(optic) {
+  if (!optic?.name || optic.kind === 'dot' || optic.kind === 'digital') return [];
+  const n = String(optic.name).trim().toLowerCase();
+  const hits = SCOPES.filter((s) => s.kind === 'scope' && `${s.maker} ${s.model} ${s.mag}`.toLowerCase() === n);
+  const same = hits.filter((s) => s.units === optic.turretUnits);
+  const seen = new Set();
+  return (same.length ? same : hits).flatMap((s) => s.reticles).filter((r) => !seen.has(r.name) && seen.add(r.name));
+}
+
+/**
+ * Fill in the reticle of saved scopes (on the rifle and kept aside) that
+ * the library sells with only one reticle. Returns the optics filled in.
+ */
+export function autoFillReticles(state) {
+  const filled = [];
+  for (const g of state?.guns || []) {
+    for (const o of [g.optic, ...(g.altScopes || []).map((x) => x.optic)]) {
+      if (!o || o.reticle) continue;
+      const list = libraryReticlesFor(o);
+      if (list.length !== 1) continue;
+      Object.assign(o, reticleFields(list[0].name), { reticleAuto: true });
+      filled.push(o);
+    }
+  }
+  return filled;
+}

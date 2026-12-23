@@ -3,6 +3,7 @@
 import * as store from './store.js';
 import { state, esc, zeroWith } from './ui-core.js';
 import { suppressorMismatch } from './suppressors.js';
+import { libraryReticlesFor } from './scopes.js';
 import { cartridgeFor, diameterMismatch, mvUnconfirmed } from './cartridges.js';
 
 // Severity: 'fix' changes the numbers a lot, 'check' is worth a look,
@@ -21,6 +22,21 @@ export function checkupItems(gun) {
     add('caliber-unknown', 'tip', `The app doesn't recognise the caliber "${g.caliber}", so it can't check bullets against it.`, gunHref('caliber'));
   if (!(Number(g.barrelLength) > 0))
     add('barrel', 'check', "No barrel length: factory velocities can't be estimated for your barrel.", gunHref('barrelLength'));
+  const rets = g.optic?.reticle ? [] : libraryReticlesFor(g.optic);
+  if (rets.length > 1)
+    add(
+      'reticle',
+      'check',
+      `Which reticle is in your ${g.optic.name}? It's sold with ${rets.map((r) => r.name).join(', ')}: pick yours so holds are drawn right.`,
+      gunHref('optic.reticle'),
+    );
+  if (g.optic?.reticleStyle === 'bdc' && !String(g.optic.bdcMarks || '').trim())
+    add(
+      'bdc-marks',
+      'check',
+      `Enter the ${g.optic.reticle || 'BDC'} holdover marks from your manual so the app can name the mark to hold on.`,
+      gunHref('optic.bdcMarks'),
+    );
   if (!g.action) add('action', 'tip', 'Bolt gun or AR? Set the action: it changes the sight height checks and how the helper measures.', gunHref('action'));
   if (!(Number(g.sightHeight) > 0)) add('sight', 'fix', 'No sight height.', gunHref('sightHeight'));
   else if (g.action === 'ar' && Number(g.sightHeight) < 2)

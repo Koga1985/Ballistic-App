@@ -2,6 +2,7 @@
 // timer and stage cards.
 import * as store from './store.js';
 import { pointBlank, ethicalRange, zeroCrossings } from './hunting.js';
+import { bdcShort, bdcPoints } from './reticle.js';
 import { airProperties, standardAt } from './atmosphere.js';
 import { degToClock } from './weather.js';
 import { radTo, rangeToM, mToRange } from './units.js';
@@ -16,6 +17,9 @@ import {
   cardElev,
   travelSplit,
   holdOptic,
+  bdcOptic,
+  bdcOf,
+  elevHead,
   holdUnit,
   holdLen,
   fmtHold,
@@ -279,6 +283,8 @@ export function cardTable(gun = selected().gun, load = selected().load, { hint =
   const rd = rtu === 'MIL' ? 1 : 2;
   const windMph = num(state.shot.windMph) || 0;
   const hold = holdOptic(gun);
+  const bdc = bdcOptic(gun);
+  const marks = bdc && bdcPoints(bdcOf(gun)).length > 0;
   let limitYd = null;
   try {
     limitYd = ethicalRange(gun, setupLoad(gun, load), envFromConditions())?.yd ?? null;
@@ -301,7 +307,7 @@ export function cardTable(gun = selected().gun, load = selected().load, { hint =
       return `<tr class="${cls}">
         <td>${fmt(mToRange(r.rangeM, ru()), 0)}</td>
         <td><b>${cardElev(gun, r.elevRad, d, r.rangeM)}</b></td>
-        ${hold ? '' : `<td>${Math.round((travelSplit(gun, r.elevRad)?.dial ?? e) / click)}</td>`}
+        ${hold ? '' : bdc ? (marks ? `<td>${esc(bdcShort(bdcOf(gun), radTo(rtu, r.elevRad)))}</td>` : '') : `<td>${Math.round((travelSplit(gun, r.elevRad)?.dial ?? e) / click)}</td>`}
         <td>${windMph ? `${dirLabel(r.windRad, 'R', 'L')} ${hold ? fmtHold(Math.abs(holdLen(r.windRad, r.rangeM))) : fmt(Math.abs(w), rd)}` : '–'}</td>
         ${(fv[i] || []).map((b) => `<td>${windCell(gun, b.rad, r.rangeM, rd)}</td>`).join('')}
         <td>${fmt(r.velocityFps, 0)}</td>
@@ -313,7 +319,7 @@ export function cardTable(gun = selected().gun, load = selected().load, { hint =
     .join('');
   return `<p class="setup-line${activeShift(gun) ? ' on' : ''}">${esc(setupText(gun))}</p>
     <div class="table-wrap"><table class="card-table">
-    <thead><tr><th>${ru()}</th>${hold ? `<th>Hold ${holdUnit()}</th>` : `<th>Elev ${tu}</th><th>Clicks</th>`}<th>Wind now${windMph ? ` @${fmt(showWind(windMph), 0)}` : ''}</th>${bracketSpeedsMph()
+    <thead><tr><th>${ru()}</th>${hold ? `<th>Hold ${holdUnit()}</th>` : bdc ? `<th>Hold ${rtu}</th>${marks ? '<th>Hold on</th>' : ''}` : `<th>Elev ${tu}</th><th>Clicks</th>`}<th>Wind now${windMph ? ` @${fmt(showWind(windMph), 0)}` : ''}</th>${bracketSpeedsMph()
       .map((m) => `<th>${windLabel(m)} ${S().windUnit}</th>`)
       .join('')}<th>fps</th><th>ft-lb</th><th>TOF</th><th>DOPE</th></tr></thead>
     <tbody>${body}</tbody></table></div>
@@ -325,6 +331,10 @@ function cardHint(gun) {
   const o = gun.optic;
   const tu = o.turretUnits;
   const rtu = o.reticleUnits || tu;
+  if (bdcOptic(gun))
+    return `<p class="hint">BDC reticle: hold elevation in the reticle, dial only to zero. "Hold ${rtu}" is how far above the target to hold (↑), at ${
+      o.focalPlane === 'SFP' ? `${o.calibratedMag || 'the calibrated'}× (second focal plane)` : 'any power'
+    }. "Hold on" names the mark: dot = bottom of the center dot, shoe = bottom of the horseshoe, #2 = holdover mark 2, #2–3 = between marks 2 and 3, #4+ = past mark 4. Wind columns: ${rtu} hold for a full-value wind at each speed. Shaded rows: transonic (orange) and subsonic (red).</p>`;
   if (holdOptic(gun))
     return `<p class="hint">Holds are ${holdUnit() === 'cm' ? 'centimeters' : 'inches'} at the target for your ${o.kind === 'dot' ? 'red dot' : 'scope (no turrets to dial)'}: ↑ hold high, ↓ hold low. Wind columns: hold for a full-value (3 or 9 o'clock) wind at each speed, without spin drift; "Wind now" uses the Shoot tab's wind and includes spin drift. Shaded rows: transonic (orange) and subsonic (red). DOPE column: your saved elevation at that range (in ${tu}), shot with the setup picked now.</p>`;
   return `<p class="hint">Wind columns: ${rtu} hold for a full-value (3 or 9 o'clock) wind at each speed, without spin drift; "Wind now" uses the Shoot tab's wind and includes spin drift. Shaded rows: transonic (orange) and subsonic (red).${num(o.maxElevation) > 0 ? ` "45.0+2.3" means dial ${tu} to the top of the turret (${o.maxElevation}), then hold the rest (${rtu}) in the reticle.` : ''} DOPE column: your saved elevation at that range, shot with the setup picked now; grey with a name in brackets means it was shot with another setup (suppressor on or off), so the holds differ.</p>`;
@@ -456,20 +466,22 @@ function miniCardsFor(gun, load) {
         ...cols.map((c) => (c[i] ? cardElev(gun, c[i].elevRad, d, rangesM[i]) : '–')),
         ...(wind[i] || []).slice(0, speeds.length).map((b) => windCell(gun, b.rad, rangesM[i], rd)),
       ]);
-      sub = holdOptic(gun)
-        ? `hold ${holdUnit()} by DA · wind ${holdUnit()} full value, ${S().windUnit}`
-        : `elev ${tu} by DA · wind ${rtu} full value, ${S().windUnit}`;
+      sub = bdcOptic(gun)
+        ? `BDC hold ${rtu} by DA · wind ${rtu} full value, ${S().windUnit}`
+        : holdOptic(gun)
+          ? `hold ${holdUnit()} by DA · wind ${holdUnit()} full value, ${S().windUnit}`
+          : `elev ${tu} by DA · wind ${rtu} full value, ${S().windUnit}`;
     } else {
       const res = computeAt(rangesM, gun, load, { ...shotFv, windMph: 0, windZonesOn: false });
       const wind = fullValueBrackets(rangesM, gun, load).map((w) => w.slice(0, speeds.length));
-      head = [ru(), holdOptic(gun) ? 'Hold' : 'Elev', ...speeds.map((x) => `W${windLabel(x)}`)];
+      head = [ru(), holdOptic(gun) || bdcOptic(gun) ? 'Hold' : 'Elev', ...speeds.map((x) => `W${windLabel(x)}`)];
       rows = ranges.map((r, i) => [
         fmt(r, 0),
         res.rows[i] ? cardElev(gun, res.rows[i].elevRad, d, rangesM[i]) : '–',
         ...(wind[i] || []).map((b) => windCell(gun, b.rad, rangesM[i], rd)),
       ]);
       const a = airProperties(env);
-      sub = `DA ${fmt(a.densityAltitudeFt, 0)} ft · ${fmt(showTemp(env.tempF), 0)}${tempLabel()} · ${holdOptic(gun) ? `hold ${holdUnit()}` : tu} · wind ${S().windUnit}`;
+      sub = `DA ${fmt(a.densityAltitudeFt, 0)} ft · ${fmt(showTemp(env.tempF), 0)}${tempLabel()} · ${holdOptic(gun) ? `hold ${holdUnit()}` : bdcOptic(gun) ? `BDC hold ${rtu}` : tu} · wind ${S().windUnit}`;
     }
   } catch (e) {
     return `<p class="bad card">${esc(e.message)}</p>`;
@@ -609,6 +621,12 @@ function timerTargetSolution() {
     return `<p class="timer-dial">${fmt(mToRange(s.rangeM, ru()), 0)} ${ru()}: hold <b>${cardElev(s.gun, s.row.elevRad, s.d, s.rangeM)}</b>, wind <b>${
       Math.abs(s.rightLen) < 0.05 ? '0' : `${s.rightLen > 0 ? 'R' : 'L'} ${fmtHold(Math.abs(s.rightLen))}`
     }</b> ${holdUnit()}</p>`;
+  if (s.bdc) {
+    const m = bdcShort(bdcOf(s.gun), s.bdcHold);
+    return `<p class="timer-dial">${fmt(mToRange(s.rangeM, ru()), 0)} ${ru()}: hold <b>${cardElev(s.gun, s.row.elevRad, s.d, s.rangeM)}</b> ${s.rtu}${m ? ` (${esc(m)})` : ''}, wind <b>${
+      Math.abs(s.windHold) < 0.05 ? '0' : `${dirLabel(s.row.windRad + s.lead, 'R', 'L')} ${fmt(Math.abs(s.windHold), s.rd)}`
+    }</b> ${s.rtu}</p>`;
+  }
   return `<p class="timer-dial">${fmt(mToRange(s.rangeM, ru()), 0)} ${ru()}: dial <b>${s.row.elevRad >= 0 ? 'U' : 'D'} ${fmt(Math.abs(s.elev), s.d)}</b>, wind <b>${Math.abs(s.windHold) < 0.05 ? '0' : `${dirLabel(s.row.windRad + s.lead, 'R', 'L')} ${fmt(Math.abs(s.windHold), s.rd)}`}</b> ${s.rtu}</p>`;
 }
 
@@ -805,7 +823,7 @@ export function stageCards() {
   } catch (e) {
     return `<p class="bad card">${esc(e.message)}</p>`;
   }
-  const head = ['Tgt', ru(), '∠', holdOptic(gun) ? `Hold ${holdUnit()}` : 'Elev', 'Wind', ...(extra ? [`+${windLabel(extra)}`] : [])];
+  const head = ['Tgt', ru(), '∠', holdOptic(gun) || bdcOptic(gun) ? elevHead(gun) : 'Elev', 'Wind', ...(extra ? [`+${windLabel(extra)}`] : [])];
   const env = envFromConditions();
   const a = airProperties(env);
   const windTxt = state.shot.windZonesOn

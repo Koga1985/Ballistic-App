@@ -157,8 +157,33 @@ const say = (n, d) => {
  * The words to speak for a solution: range first (so a mishearing is
  * caught), then elevation with clicks, then wind.
  */
-export function spokenSolution({ range, rangeUnit, units, elev, elevClicks, wind, windClicks, windMph, windClock, holdOnly, overHold, overUnits, lenHold }) {
+export function spokenSolution({
+  range,
+  rangeUnit,
+  units,
+  elev,
+  elevClicks,
+  wind,
+  windClicks,
+  windMph,
+  windClock,
+  holdOnly,
+  overHold,
+  overUnits,
+  lenHold,
+  bdc,
+}) {
   const d = 1;
+  if (bdc) {
+    // A BDC reticle: hold on the marks, no clicks.
+    const uw = bdc.units === 'MIL' ? 'mils' : 'M O A';
+    const p = [`${Math.round(range)} ${rangeUnit === 'm' ? 'meters' : 'yards'}`];
+    if (windMph !== undefined) p.push(windMph ? `Wind ${say(windMph, 0)} from ${windClock} o'clock` : 'no wind');
+    p.push(Math.abs(bdc.up) < 0.05 ? 'Hold center' : `Hold ${say(bdc.up, d)} ${uw} ${bdc.up > 0 ? 'high' : 'low'}`);
+    if (bdc.phrase && Math.abs(bdc.up) >= 0.05) p.push(bdc.phrase.replace(/\.$/, ''));
+    p.push(Math.abs(bdc.wind) < 0.05 ? 'No wind hold' : `Hold ${bdc.wind > 0 ? 'right' : 'left'} ${say(bdc.wind, d)} ${uw}`);
+    return `${p.join('. ')}.`;
+  }
   if (lenHold) {
     // A red dot or digital scope: holds as a length at the target.
     const word = lenHold.unit === 'cm' ? 'centimeters' : 'inches';
