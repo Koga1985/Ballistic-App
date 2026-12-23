@@ -29,7 +29,17 @@ screen like an app, works offline, and keeps everything on the phone.
 - **Map ranging:** your GPS position and a tap on the target give the
   line-of-sight range, true direction and up/down angle (terrain heights
   from Open-Meteo's 90 m model). Use it for the shot or save it as a
-  target. Topo or street maps; areas you have viewed work offline.
+  target. Topo or street maps, plus USGS satellite, satellite + topo and
+  USGS topo for the US (public domain). **Range rings** around you, with
+  your load's ethical range ring for hunters (needs a minimum velocity or
+  energy on the load). **Offline maps:** save the area on screen (USGS maps
+  only; OpenStreetMap's rules don't allow it), up to 3000 tiles down to
+  full detail, and it shows with no signal.
+- **Hunt log:** each hunt with species, what happened (kill, hit not
+  recovered, miss, seen), where the animal was and where you shot from
+  (GPS, or the map's target and position), range, rifle and load, and notes.
+  Shown on the map; exported as GPX for other map apps. Locations stay on
+  the phone and in backups, never in a shared rifle.
 - **Load development:** ladder and seating-depth tests per rifle: speeds
   (paste or chronograph file) and group size per step, a velocity chart,
   the flattest stretch (likely node), lowest SD and smallest group.

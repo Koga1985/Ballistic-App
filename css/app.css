@@ -1921,3 +1921,39 @@ form[data-gun-action='ar'] .not-ar {
 .power-row .chips {
   margin: 0;
 }
+
+.ring-label {
+  /* Leaflet positions the marker with its own transform: offset the text inside. */
+  color: #fff;
+  font-size: 11px;
+  font-weight: 700;
+  text-shadow:
+    0 0 3px #000,
+    0 0 3px #000;
+  white-space: nowrap;
+}
+.ring-label span {
+  display: inline-block;
+  transform: translate(-50%, -50%);
+}
+.ring-label.ethical span {
+  /* Right of the distance numbers, which sit on the same line north of you. */
+  color: #f0a020;
+  transform: translate(22px, -50%);
+}
+.offline-maps {
+  margin: 0.75rem 0;
+}
+.offline-maps .row input {
+  flex: 1;
+  min-width: 10rem;
+}
+
+.hunt-kill {
+  color: #ef4444;
+  font-weight: 700;
+}
+.hunt-lost {
+  color: #f97316;
+  font-weight: 700;
+}

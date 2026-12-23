@@ -2,7 +2,7 @@
 // Map tiles you have looked at are kept too (up to MAX_TILES). Weather and
 // terrain-height requests always go to the network.
 // Bump VERSION whenever a file below changes, so phones pick up the update.
-const VERSION = 'v36';
+const VERSION = 'v37';
 const CACHE = `ballistic-app-${VERSION}`;
 const FILES = [
   './',
@@ -44,6 +44,7 @@ const FILES = [
   './js/ui-cards.js',
   './js/ui-rifles.js',
   './js/ui-map.js',
+  './js/ui-hunts.js',
   './js/ui-settings.js',
   './vendor/qrcode.js',
   './vendor/leaflet/leaflet.js',
@@ -66,13 +67,15 @@ self.addEventListener('activate', (e) => {
   e.waitUntil(
     caches
       .keys()
-      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== TILE_CACHE).map((k) => caches.delete(k))))
+      .then((keys) => Promise.all(keys.filter((k) => k !== CACHE && k !== TILE_CACHE && k !== OFFLINE_MAPS).map((k) => caches.delete(k))))
       .then(() => self.clients.claim()),
   );
 });
 
 const TILE_CACHE = 'ballistic-app-tiles';
-const TILE_HOSTS = /(^|\.)tile\.openstreetmap\.org$|(^|\.)tile\.opentopomap\.org$/;
+// Areas saved for offline use (USGS maps only): never trimmed.
+const OFFLINE_MAPS = 'ballistic-app-offline-maps';
+const TILE_HOSTS = /(^|\.)tile\.openstreetmap\.org$|(^|\.)tile\.opentopomap\.org$|^basemap\.nationalmap\.gov$/;
 const MAX_TILES = 4000;
 
 async function trimTiles(cache) {
@@ -83,6 +86,8 @@ async function trimTiles(cache) {
 // Tiles: cache first; ask for a CORS response so it can be stored without
 // the huge quota charge of an opaque one.
 async function tile(request) {
+  const saved = await (await caches.open(OFFLINE_MAPS)).match(request.url);
+  if (saved) return saved;
   const cache = await caches.open(TILE_CACHE);
   const hit = await cache.match(request.url);
   if (hit) return hit;

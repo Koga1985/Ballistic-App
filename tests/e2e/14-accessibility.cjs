@@ -70,6 +70,8 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
     'fieldtest',
     `addloads/${g.id}`,
     'checkup',
+    'hunts',
+    'hunt/new',
     'compare',
     'safety',
     'privacy',

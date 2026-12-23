@@ -62,12 +62,15 @@ export function emptyState() {
     selection: { gunId: null, loadId: null },
     targets: [],
     recipes: [], // handload recipes: see newRecipe()
+    hunts: [], // hunt log: see newHunt()
     targetStage: '',
     fieldTest: {}, // field-test checklist marks: { key: { status, note, at } }
     checkupOk: {}, // rifle checkup items marked fine: { key: true }
     compare: {}, // compare-loads picks: { a: 'gunId|loadId', b }
     timerRuns: [], // stage timer: { id, at, date, stage, gunId, par, total, shots: [{ targetId, target, rangeM, hit, t }] }
-    map: { view: null, me: null, target: null, layer: 'topo', tapSets: 'target' }, // map ranging
+    // map ranging. rings: range rings around you; hunts: hunt log on the map;
+    // saved: areas saved for offline use { id, name, layer, bounds: [s, w, n, e], zMin, zMax, tiles, at }
+    map: { view: null, me: null, target: null, layer: 'topo', tapSets: 'target', rings: true, hunts: true, saved: [] },
     // importantAt/What: the last change that would hurt to lose (DOPE saved,
     // a load trued, velocity from the chronograph): remind to back up at once.
     // safetyAck: when the safety note was read (the welcome card's answer).
@@ -221,6 +224,8 @@ export function normalize(data) {
   out.recipes = (Array.isArray(data.recipes) ? data.recipes : [])
     .filter((r) => r && typeof r === 'object')
     .map((r) => ({ ...newRecipe(), ...r, id: r.id || newId() }));
+  out.hunts = (Array.isArray(data.hunts) ? data.hunts : []).filter((h) => h && typeof h === 'object').map((h) => ({ ...newHunt(), ...h, id: h.id || newId() }));
+  out.map.saved = Array.isArray(out.map.saved) ? out.map.saved.filter((a) => a && Array.isArray(a.bounds)) : [];
   out.timerRuns = (Array.isArray(data.timerRuns) ? data.timerRuns : []).filter((r) => r && Array.isArray(r.shots));
   out.targets = (Array.isArray(data.targets) ? data.targets : [])
     .filter((t) => t && Number(t.rangeM) > 0)
@@ -485,6 +490,50 @@ export function chronoByLot(load) {
 }
 
 /** A label like "140 gr Hornady ELD-M". */
+export const HUNT_OUTCOMES = { kill: 'Kill', lost: 'Hit, not recovered', miss: 'Miss', seen: 'Seen, no shot' };
+
+/**
+ * A hunt log entry. kill: where the animal was (or was hit / seen);
+ * shotFrom: where the shot was taken. Both { lat, lon } or null.
+ */
+export function newHunt() {
+  return {
+    id: newId(),
+    date: new Date().toISOString().slice(0, 10),
+    time: '',
+    species: '',
+    animal: '', // e.g. "4x4 buck, 180 lb"
+    outcome: 'kill',
+    kill: null,
+    shotFrom: null,
+    rangeM: '',
+    gunId: '',
+    loadId: '',
+    shots: 1,
+    recovered: '', // distance it went after the shot, free text: "40 yd, down in sight"
+    notes: '',
+    conditions: null,
+  };
+}
+
+export function huntLabel(h) {
+  return [h.species || 'Hunt', h.animal].filter(Boolean).join(' · ');
+}
+
+/** The hunt log as GPX waypoints (kill and shot-from points), for other map apps. */
+export function huntsGpx(hunts) {
+  const x = (s) => String(s ?? '').replace(/[<>&'"]/g, (c) => ({ '<': '&lt;', '>': '&gt;', '&': '&amp;', "'": '&apos;', '"': '&quot;' })[c]);
+  const pts = [];
+  for (const h of hunts) {
+    const what = `${huntLabel(h)} (${HUNT_OUTCOMES[h.outcome] || h.outcome})`;
+    const desc = [h.date, h.rangeM ? `${Math.round(Number(h.rangeM) / 0.9144)} yd` : '', h.notes].filter(Boolean).join(' · ');
+    if (h.kill)
+      pts.push(`<wpt lat="${h.kill.lat}" lon="${h.kill.lon}"><name>${x(what)}</name><desc>${x(desc)}</desc><time>${x(h.date)}T12:00:00Z</time></wpt>`);
+    if (h.shotFrom) pts.push(`<wpt lat="${h.shotFrom.lat}" lon="${h.shotFrom.lon}"><name>${x(`Shot from: ${what}`)}</name><desc>${x(desc)}</desc></wpt>`);
+  }
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<gpx version="1.1" creator="Ballistic App" xmlns="http://www.topografix.com/GPX/1/1">\n${pts.join('\n')}\n</gpx>\n`;
+}
+
 /** A handload recipe: the reloader's own notes. Lengths in inches. */
 export function newRecipe() {
   return {
@@ -622,6 +671,8 @@ export function mergeInto(current, incoming) {
   const added = { rifles: 0, loads: 0, dope: 0, log: 0, chrono: 0, targets: 0, shots: 0 };
   const out = structuredClone(current);
   added.targets = addMissing(out, 'targets', incoming.targets);
+  added.hunts = addMissing(out, 'hunts', incoming.hunts);
+  addMissing(out, 'recipes', incoming.recipes);
   addMissing(out, 'timerRuns', incoming.timerRuns);
   for (const g of incoming.guns) {
     const mine = out.guns.find((x) => x.id === g.id);

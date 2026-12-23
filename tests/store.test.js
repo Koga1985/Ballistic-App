@@ -169,14 +169,14 @@ test("merge adds missing rifles, loads and DOPE, and keeps the phone's versions"
   backup.guns[0].loads.push({ ...store.newLoad(), id: 'l2', dope: [{ id: 'd3' }] });
   backup.guns.push({ ...store.newGun(), id: 'g2', loads: [] });
   const { state, added } = store.mergeInto(phone, backup);
-  assert.deepEqual(added, { rifles: 1, loads: 1, dope: 2, log: 0, chrono: 0, targets: 0, shots: 0 });
+  assert.deepEqual(added, { rifles: 1, loads: 1, dope: 2, log: 0, chrono: 0, targets: 0, shots: 0, hunts: 0 });
   assert.equal(state.guns[0].name, 'Phone name');
   assert.deepEqual(
     state.guns[0].loads[0].dope.map((d) => d.id),
     ['d1', 'd2'],
   );
   assert.equal(phone.guns.length, 1, 'the original is untouched');
-  assert.deepEqual(store.mergeInto(state, backup).added, { rifles: 0, loads: 0, dope: 0, log: 0, chrono: 0, targets: 0, shots: 0 });
+  assert.deepEqual(store.mergeInto(state, backup).added, { rifles: 0, loads: 0, dope: 0, log: 0, chrono: 0, targets: 0, shots: 0, hunts: 0 });
 });
 
 test('a backup round-trips through export and import', () => {
@@ -274,4 +274,25 @@ test('a rifle records its action: bolt gun or AR', () => {
   assert.equal(s.guns[1].action, '', 'rifles saved before the field existed are "not set"');
   assert.equal(store.ACTIONS.bolt, 'Bolt action');
   assert.equal(store.ACTIONS.ar, 'AR-style');
+});
+
+test('hunt log: kept, merged from a backup, and exported as GPX', () => {
+  const s = store.normalize({ guns: [], hunts: [{ species: 'Mule deer', kill: { lat: 44.1, lon: -110.2 } }, 'junk'] });
+  assert.equal(s.hunts.length, 1);
+  assert.equal(s.hunts[0].outcome, 'kill');
+  assert.ok(s.hunts[0].id);
+  assert.deepEqual(s.map.saved, []);
+  assert.equal(s.map.rings, true);
+  const backup = store.normalize({
+    guns: [],
+    hunts: [{ id: 'h2', species: 'Elk', outcome: 'lost', kill: { lat: 1, lon: 2 }, shotFrom: { lat: 1.001, lon: 2 }, rangeM: 274.32, notes: 'blood <trail>' }],
+  });
+  const { state, added } = store.mergeInto(s, backup);
+  assert.equal(added.hunts, 1);
+  assert.equal(state.hunts.length, 2);
+  const gpx = store.huntsGpx(state.hunts);
+  assert.match(gpx, /<wpt lat="44.1" lon="-110.2"><name>Mule deer \(Kill\)<\/name>/);
+  assert.match(gpx, /<name>Shot from: Elk \(Hit, not recovered\)<\/name>/);
+  assert.match(gpx, /300 yd · blood &lt;trail&gt;/);
+  assert.equal((gpx.match(/<wpt /g) || []).length, 3);
 });

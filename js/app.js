@@ -127,7 +127,9 @@ import {
   viewShareGun,
   fillReticle,
 } from './ui-rifles.js';
-import { drawMap, initMap, locateMe, setMapMode, viewMap } from './ui-map.js';
+import { drawMap, initMap, locateMe, setMapMode, viewMap, saveArea, deleteArea, showArea, setLayer } from './ui-map.js';
+import { viewHunts, viewHuntForm, readHuntForm, huntMapRange } from './ui-hunts.js';
+import { conditionsSnapshot as huntConditions } from './ui-rifles.js';
 import { viewCheckup } from './ui-checkup.js';
 import { viewCompare, comparePicks } from './ui-compare.js';
 import { viewProgress, chartTip } from './ui-progress.js';
@@ -263,6 +265,15 @@ function route() {
       break;
     case 'map':
       html = viewMap();
+      tab = 'shoot';
+      break;
+    case 'hunts':
+      ui.huntDraft = null;
+      html = viewHunts();
+      tab = 'shoot';
+      break;
+    case 'hunt':
+      html = viewHuntForm(a || 'new');
       tab = 'shoot';
       break;
     case 'sharegun':
@@ -613,6 +624,16 @@ app.addEventListener('change', async (e) => {
     persist();
     return;
   }
+  if (el.dataset.action === 'map-layer') {
+    setLayer(el.value);
+    return;
+  }
+  if (el.dataset.action === 'map-toggle') {
+    state.map[el.dataset.key] = el.checked;
+    persist();
+    drawMap();
+    return;
+  }
   if (el.dataset.action === 'hold-elev') {
     state.shot.holdElev = el.checked;
     persist();
@@ -819,6 +840,79 @@ app.addEventListener('click', async (e) => {
       break;
     case 'map-gps':
       await locateMe(true);
+      break;
+    case 'map-hunt': {
+      if (!ui.mapCalc) break;
+      ui.huntDraft = null;
+      ui.huntSeed = { kill: { ...state.map.target }, shotFrom: state.map.me ? { ...state.map.me } : null, rangeM: Math.round(ui.mapCalc.rangeM * 10) / 10 };
+      location.hash = '#hunt/new';
+      break;
+    }
+    case 'offline-save': {
+      const name = (document.querySelector('[data-offline-name]')?.value || '').trim();
+      btn.disabled = true;
+      const r = await saveArea(name);
+      btn.disabled = false;
+      if (r) {
+        const prog = document.getElementById('offline-progress')?.textContent;
+        rerender();
+        const p2 = document.getElementById('offline-progress');
+        if (p2 && prog) p2.textContent = prog;
+      }
+      break;
+    }
+    case 'offline-delete': {
+      const area = (state.map.saved || []).find((x) => x.id === btn.dataset.id);
+      if (!area || !confirm(`Delete the offline map "${area.name}"?`)) break;
+      await deleteArea(btn.dataset.id);
+      ui.offlineOpen = true;
+      rerender();
+      toast('Offline map deleted.');
+      break;
+    }
+    case 'offline-show':
+      showArea(btn.dataset.id);
+      break;
+    case 'hunt-gps': {
+      const form = btn.closest('form');
+      readHuntForm(form);
+      try {
+        const p = await getPosition();
+        ui.huntDraft[btn.dataset.key] = { lat: Number(p.latitude.toFixed(6)), lon: Number(p.longitude.toFixed(6)) };
+        rerender();
+        toast(btn.dataset.key === 'kill' ? 'Animal location set.' : 'Shooting position set.');
+      } catch (err) {
+        toast(err.message, true);
+      }
+      break;
+    }
+    case 'hunt-from-map': {
+      readHuntForm(btn.closest('form'));
+      if (state.map.target) ui.huntDraft.kill = { ...state.map.target };
+      if (state.map.me) ui.huntDraft.shotFrom = { ...state.map.me };
+      rerender();
+      break;
+    }
+    case 'hunt-delete': {
+      const h = (state.hunts || []).find((x) => x.id === btn.dataset.id);
+      if (!h || !undoPoint(`${store.huntLabel(h)} deleted from the hunt log.`)) break;
+      state.hunts = state.hunts.filter((x) => x !== h);
+      ui.huntDraft = null;
+      persist();
+      location.hash = '#hunts';
+      break;
+    }
+    case 'hunt-map': {
+      const h = (state.hunts || []).find((x) => x.id === btn.dataset.id);
+      if (!h?.kill) break;
+      state.map.view = { lat: h.kill.lat, lon: h.kill.lon, zoom: 16 };
+      state.map.hunts = true;
+      persist();
+      location.hash = '#map';
+      break;
+    }
+    case 'hunts-gpx':
+      download(`Hunt log ${new Date().toISOString().slice(0, 10)}.gpx`, store.huntsGpx(state.hunts || []), 'application/gpx+xml');
       break;
     case 'map-use': {
       if (!ui.mapCalc) break;
@@ -1699,8 +1793,8 @@ app.addEventListener('click', async (e) => {
       ui.pendingImport = null;
       persist();
       toast(
-        added.rifles + added.loads + added.dope + added.log + added.chrono + added.targets + added.shots
-          ? `Added ${store.countsText(null, added)}${added.targets ? ` and ${added.targets} saved target${added.targets === 1 ? '' : 's'}` : ''}.`
+        added.rifles + added.loads + added.dope + added.log + added.chrono + added.targets + added.shots + (added.hunts || 0)
+          ? `Added ${store.countsText(null, added)}${added.targets ? ` and ${added.targets} saved target${added.targets === 1 ? '' : 's'}` : ''}${added.hunts ? ` and ${added.hunts} hunt log entr${added.hunts === 1 ? 'y' : 'ies'}` : ''}.`
           : 'Nothing new in that backup: the phone already has all of it.',
       );
       rerender();
@@ -1978,6 +2072,21 @@ app.addEventListener('submit', (e) => {
     persist();
     toast('Session saved.');
     rerender();
+  } else if (kind === 'hunt') {
+    const h = readHuntForm(form);
+    if (!h) return;
+    if (!(Number(h.rangeM) > 0) && huntMapRange(h)) h.rangeM = Math.round(huntMapRange(h) * 10) / 10;
+    const isNew = form.dataset.id === 'new';
+    const entry = { ...h, id: isNew ? store.newId() : h.id, shots: Number(h.shots) || '' };
+    if (isNew && entry.date === new Date().toISOString().slice(0, 10)) entry.conditions = huntConditions();
+    state.hunts = state.hunts || [];
+    if (isNew) state.hunts.push(entry);
+    else state.hunts = state.hunts.map((x) => (x.id === entry.id ? entry : x));
+    ui.huntDraft = null;
+    if (entry.outcome === 'kill' || entry.outcome === 'lost') store.markImportant(state, `You logged a hunt (${store.huntLabel(entry)})`);
+    persist();
+    location.hash = '#hunts';
+    toast(`${store.huntLabel(entry)} saved to the hunt log.`);
   } else if (kind === 'dope') {
     const { gun, load } = selected();
     const fd = new FormData(form);

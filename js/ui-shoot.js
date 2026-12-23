@@ -675,6 +675,7 @@ export function viewShoot() {
       <button class="btn small" data-action="quick-view" data-on="1">Trigger view</button>
       ${talkButtons()}
       ${forType('prs') ? '<a class="btn small" href="#timer">Stage timer</a>' : ''}
+      ${S().shooterType === 'hunter' ? '<a class="btn small" href="#hunts">Hunt log</a>' : ''}
     </div>
     <div class="card">
       <label class="full">Rifle · load ${profileSelect()}</label>
@@ -734,7 +735,7 @@ export function viewShoot() {
     ${forType('prs', 'range') ? `<div class="card" id="shotlog">${shotLogHtml()}</div>${targetsCard()}` : ''}
     <details class="card fold more" data-remember="more" ${openAttr('more', false)}>
       <summary><h2>More tools</h2><span class="muted small">${esc(moreSummary())}</span></summary>
-      <div class="row"><a class="btn small" href="#map">Map ranging</a><a class="btn small" href="#timer">Stage timer</a><a class="btn small" href="#card">Range card</a></div>
+      <div class="row"><a class="btn small" href="#map">Map ranging</a><a class="btn small" href="#hunts">Hunt log</a><a class="btn small" href="#timer">Stage timer</a><a class="btn small" href="#card">Range card</a></div>
       ${later}
       ${wezCard()}
       ${spotCard()}
