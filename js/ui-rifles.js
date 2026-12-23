@@ -815,7 +815,7 @@ export function viewDevList(gunId) {
   const gun = store.findGun(state, gunId);
   if (!gun) return '<div class="card">Rifle not found.</div>';
   const tests = [...gun.loadDev].sort((a, b) => String(b.date).localeCompare(String(a.date)));
-  const today = new Date().toISOString().slice(0, 10);
+  const today = store.localDate();
   return `<div class="card">
       <div class="row space"><h2>Load development</h2><a class="btn small" href="#rifle/${gun.id}">← ${esc(store.gunLabel(gun))}</a></div>
       <p class="muted">${esc(store.gunLabel(gun))}. A test is one ladder: the same load with one thing changed in steps, such as the powder charge or the seating depth.</p>
@@ -1040,7 +1040,7 @@ export function viewLog(gunId) {
   const since = store.roundsSinceClean(gun);
   const life = num(gun.barrelLife);
   const pct = life > 0 ? Math.min(100, (total / life) * 100) : null;
-  const today = new Date().toISOString().slice(0, 10);
+  const today = store.localDate();
   const entries = [...gun.log].sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const label = Object.fromEntries(LOG_TYPES);
   return `
@@ -1098,7 +1098,7 @@ export function viewAmmo(gunId, loadId) {
   if (!load) return '<div class="card">Load not found.</div>';
   const a = load.ammo;
   const byLot = store.chronoByLot(load);
-  const today = new Date().toISOString().slice(0, 10);
+  const today = store.localDate();
   const lots = [...a.lots].sort((x, y) => String(y.date).localeCompare(String(x.date)));
   return `
     <div class="card">
@@ -1158,7 +1158,7 @@ export function viewChrono(gunId, loadId) {
   const load = gun?.loads.find((l) => l.id === loadId);
   if (!load) return '<div class="card">Load not found.</div>';
   state.selection = { gunId, loadId };
-  const today = new Date().toISOString().slice(0, 10);
+  const today = store.localDate();
   const sessions = [...load.chrono].sort((a, b) => String(b.date).localeCompare(String(a.date)));
   const ts = tempSensitivity(load.chrono);
   const t = num(state.conditions.tempF);
@@ -1279,7 +1279,7 @@ export function viewDope(gunId, loadId) {
         </div></li>`;
     })
     .join('');
-  const today = new Date().toISOString().slice(0, 10);
+  const today = store.localDate();
   return `${backupBanner()}
     <div class="card">
       <label class="full">Rifle · load ${profileSelect()}</label>
@@ -1436,7 +1436,7 @@ export function applyFit() {
   if (!confirm(`Change ${store.loadLabel(load)}: ${text}?`)) return;
   store.snapshot(state, `Before truing ${store.loadLabel(load)} from ${r.ids.length} entries`);
   const group = store.newId();
-  const date = new Date().toISOString().slice(0, 10);
+  const date = store.localDate();
   const prevSource = load.mvSource || '';
   for (const [kind, from, to] of parts) {
     load[TRUING_KIND[kind][1]] = to;

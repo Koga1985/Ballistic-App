@@ -692,7 +692,7 @@ export function timerStop() {
       {
         id: store.newId(),
         at: run.at,
-        date: new Date().toISOString().slice(0, 10),
+        date: store.localDate(),
         stage: state.targetStage || '',
         gunId: state.selection.gunId,
         par: run.par || '',

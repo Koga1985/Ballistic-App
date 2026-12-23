@@ -319,11 +319,11 @@ function writeMain(storage, text) {
 
 /** Recorded shots older than a year (by date), across all rifles. */
 export function oldShots(state, now = new Date()) {
-  const cut = new Date(now.getTime() - 365 * DAY_MS).toISOString().slice(0, 10);
+  const cut = localDate(new Date(now.getTime() - 365 * DAY_MS));
   return state.guns.reduce((n, g) => n + (g.shots || []).filter((x) => String(x.date) < cut).length, 0);
 }
 export function removeOldShots(state, now = new Date()) {
-  const cut = new Date(now.getTime() - 365 * DAY_MS).toISOString().slice(0, 10);
+  const cut = localDate(new Date(now.getTime() - 365 * DAY_MS));
   for (const g of state.guns) g.shots = (g.shots || []).filter((x) => !(String(x.date) < cut));
 }
 export function clearSnapshots(storage = globalThis.localStorage) {
@@ -499,7 +499,7 @@ export const HUNT_OUTCOMES = { kill: 'Kill', lost: 'Hit, not recovered', miss: '
 export function newHunt() {
   return {
     id: newId(),
-    date: new Date().toISOString().slice(0, 10),
+    date: localDate(),
     time: '',
     species: '',
     animal: '', // e.g. "4x4 buck, 180 lb"
@@ -777,7 +777,8 @@ export function roundsSinceClean(gun) {
 
 // ---------- range-session log ----------
 
-const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+/** A date as YYYY-MM-DD on the phone's own clock (not UTC, which runs ahead in the US evening). */
+export const localDate = (d = new Date()) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
 
 /** Is the next shot with this rifle a cold-bore shot? (Nothing fired today yet.) */
 export function nextShotCold(gun, now = new Date()) {

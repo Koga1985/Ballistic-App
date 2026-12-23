@@ -919,7 +919,7 @@ app.addEventListener('click', async (e) => {
       break;
     }
     case 'hunts-gpx':
-      download(`Hunt log ${new Date().toISOString().slice(0, 10)}.gpx`, store.huntsGpx(state.hunts || []), 'application/gpx+xml');
+      download(`Hunt log ${store.localDate()}.gpx`, store.huntsGpx(state.hunts || []), 'application/gpx+xml');
       break;
     case 'map-use': {
       if (!ui.mapCalc) break;
@@ -1786,7 +1786,7 @@ app.addEventListener('click', async (e) => {
       await shareBackup();
       break;
     case 'all-dope-csv':
-      download(`All DOPE ${new Date().toISOString().slice(0, 10)}.csv`, store.dopeCsv(null, null, ru(), state.guns), 'text/csv');
+      download(`All DOPE ${store.localDate()}.csv`, store.dopeCsv(null, null, ru(), state.guns), 'text/csv');
       break;
     case 'import-cancel':
       ui.pendingImport = null;
@@ -1970,7 +1970,7 @@ app.addEventListener('submit', (e) => {
     const left = load && rounds > 0 ? store.useAmmo(load, rounds) : null;
     gun.log.push({
       id: store.newId(),
-      date: fd.get('date') || new Date().toISOString().slice(0, 10),
+      date: fd.get('date') || store.localDate(),
       type: fd.get('type'),
       rounds: rounds > 0 ? rounds : 0,
       text,
@@ -1985,7 +1985,7 @@ app.addEventListener('submit', (e) => {
     const t = {
       id: store.newId(),
       name: String(fd.get('name') || '').trim() || 'Test',
-      date: fd.get('date') || new Date().toISOString().slice(0, 10),
+      date: fd.get('date') || store.localDate(),
       variable: fd.get('variable'),
       unit: String(fd.get('unit') || '').trim(),
       distanceYd: Number(UNITS.dist.read(num(fd.get('distanceYd')) || 100).toFixed(2)),
@@ -2042,7 +2042,7 @@ app.addEventListener('submit', (e) => {
       load.ammo.lots.push({
         id: store.newId(),
         lot: String(fd.get('lot') || '').trim(),
-        date: fd.get('date') || new Date().toISOString().slice(0, 10),
+        date: fd.get('date') || store.localDate(),
         count,
         notes: String(fd.get('notes') || '').trim(),
       });
@@ -2064,7 +2064,7 @@ app.addEventListener('submit', (e) => {
     const t = Number.isFinite(tIn) ? Number(readTemp(tIn).toFixed(1)) : NaN;
     load.chrono.push({
       id: store.newId(),
-      date: fd.get('date') || new Date().toISOString().slice(0, 10),
+      date: fd.get('date') || store.localDate(),
       n: st.n,
       avg: Number(st.avg.toFixed(1)),
       sd: Number(st.sd.toFixed(1)),
@@ -2085,7 +2085,7 @@ app.addEventListener('submit', (e) => {
     if (!(Number(h.rangeM) > 0) && huntMapRange(h)) h.rangeM = Math.round(huntMapRange(h) * 10) / 10;
     const isNew = form.dataset.id === 'new';
     const entry = { ...h, id: isNew ? store.newId() : h.id, shots: Number(h.shots) || '' };
-    if (isNew && entry.date === new Date().toISOString().slice(0, 10)) entry.conditions = huntConditions();
+    if (isNew && entry.date === store.localDate()) entry.conditions = huntConditions();
     state.hunts = state.hunts || [];
     if (isNew) state.hunts.push(entry);
     else state.hunts = state.hunts.map((x) => (x.id === entry.id ? entry : x));
@@ -2127,7 +2127,7 @@ app.addEventListener('submit', (e) => {
     }
     load.dope.push({
       id: store.newId(),
-      date: fd.get('date') || new Date().toISOString().slice(0, 10),
+      date: fd.get('date') || store.localDate(),
       rangeM,
       elev: elevSaved,
       ...(heldLen !== null ? { heldLen, heldUnit: holdUnit() } : {}),
@@ -2261,7 +2261,7 @@ function trueFromDope(dopeId, kind) {
     ...(load.truing || []),
     {
       id: store.newId(),
-      date: new Date().toISOString().slice(0, 10),
+      date: store.localDate(),
       kind,
       from,
       to,

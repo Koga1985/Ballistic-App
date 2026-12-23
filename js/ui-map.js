@@ -364,7 +364,7 @@ function offlineHtml() {
               (
                 a,
               ) => `<li><div><b>${esc(a.name)}</b><div class="muted small">${esc(LAYERS[a.layer]?.name || a.layer)} · ${a.tiles} tiles, about ${mb(a)} MB · ${esc(
-                (a.at || '').slice(0, 10),
+                a.at ? store.localDate(new Date(a.at)) : '',
               )}</div></div>
         <div class="row tight"><button class="btn small" data-action="offline-show" data-id="${a.id}">Show</button><button class="btn small danger" data-action="offline-delete" data-id="${a.id}">Delete</button></div></li>`,
             )

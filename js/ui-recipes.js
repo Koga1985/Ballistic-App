@@ -111,7 +111,7 @@ export function viewRecipeForm(id) {
       ${field('SD (fps)', 'sd', r.sd, NUM)}
       ${field('ES (fps)', 'es', r.es, NUM)}
       ${field('Group (MOA)', 'group', r.group, NUM)}
-      <label>Date<input name="date" type="date" value="${esc(r.date || new Date().toISOString().slice(0, 10))}"></label>
+      <label>Date<input name="date" type="date" value="${esc(r.date || store.localDate())}"></label>
     </div>
     <label class="full">Notes<textarea name="notes" rows="3" placeholder="Seating depth / jump, crimp, annealing, temperature, pressure signs…">${esc(r.notes || '')}</textarea></label>
     <div class="row">
