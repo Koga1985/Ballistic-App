@@ -19,10 +19,17 @@ test('every bullet has sane published numbers', () => {
 
 test('factory loads point at library bullets and plausible velocities', () => {
   for (const f of FACTORY) {
-    // Flat-base FMJ practice ammo (350 Legend 124 gr) is as low as 0.13.
-    assert.ok(f.bullet.kind === 'bullet' && f.bullet.g1 > 0.12, `${f.line} G1`);
-    if (f.subsonic) assert.ok(f.muzzleVelocity > 900 && f.muzzleVelocity < 1125);
-    else assert.ok(f.muzzleVelocity > 1800 && f.muzzleVelocity < 3300, `${f.line} ${f.muzzleVelocity}`);
+    const small = ['22 LR', '17 HMR', '10mm Auto'].includes(f.cartridge);
+    // Flat-base FMJ practice ammo (350 Legend 124 gr) is as low as 0.13;
+    // rimfire and pistol bullets go down to about 0.08.
+    assert.ok(f.bullet.kind === 'bullet' && f.bullet.g1 > (small ? 0.08 : 0.12) && f.bullet.g1 < 0.8, `${f.line} G1`);
+    if (f.subsonic) assert.ok(f.muzzleVelocity > (small ? 700 : 900) && f.muzzleVelocity < 1125, `${f.line} ${f.muzzleVelocity}`);
+    else if (small) assert.ok(f.muzzleVelocity < 2700, `${f.line} ${f.muzzleVelocity}`);
+    else assert.ok(f.muzzleVelocity > 1800 && f.muzzleVelocity < 3400, `${f.line} ${f.muzzleVelocity}`);
+    if (f.bullet.g7 !== null) {
+      const ratio = f.bullet.g1 / f.bullet.g7;
+      assert.ok(ratio > 1.85 && ratio < 2.15, `${f.line} G1/G7 ratio ${ratio}`);
+    }
     if (f.cartridge === '300 Blackout') assert.equal(f.bullet.diameter, 0.308);
     if (f.cartridge === '350 Legend') assert.equal(f.bullet.diameter, 0.357);
   }
@@ -56,7 +63,7 @@ test('search matches every word, ignores "gr", and finds factory ammo', () => {
   assert.ok(r.length >= 2);
   assert.ok(r.every((x) => (x.bullet || x).weight === 147));
   assert.ok(searchLibrary('308 175 gold').some((x) => x.kind === 'factory' && x.muzzleVelocity === 2600));
-  assert.ok(searchLibrary('berger 30').every((x) => (x.bullet || x).maker === 'Berger'));
+  assert.ok(searchLibrary('berger 30').every((x) => /Berger/.test(`${(x.bullet || x).maker} ${(x.bullet || x).name}`)));
   assert.deepEqual(searchLibrary('   '), []);
   assert.deepEqual(searchLibrary('nonexistent bullet'), []);
 });
@@ -69,7 +76,7 @@ test('filled-in load is solvable, using G7 when published and G1 otherwise', () 
   assert.equal(f.muzzleVelocity, 2710);
   const res = solve(gun, f, { tempF: 59, pressureInHg: 29.92, humidity: 0 }, {}, [914.4]);
   assert.ok(res.rows[0].elevRad > 0);
-  const smk = loadFieldsFrom(searchLibrary('sierra 168')[0]);
+  const smk = loadFieldsFrom(searchLibrary('sierra 168 hpbt')[0]);
   assert.equal(smk.dragModel, 'G1');
   assert.equal(smk.bc, 0.462);
 });
@@ -87,6 +94,26 @@ test('every requested cartridge has factory loads, found by the names people use
     '6.5 creedmoor': '6.5 Creedmoor',
     '6.5 cm': '6.5 Creedmoor',
     creedmoore: '6.5 Creedmoor',
+    '22 lr': '22 LR',
+    '22lr': '22 LR',
+    '17 hmr': '17 HMR',
+    '10mm': '10mm Auto',
+    '223 wylde': '223 Rem',
+    '22 arc': '22 ARC',
+    '338 arc': '338 ARC',
+    '7.62x39': '7.62x39',
+    '224 valkyrie': '224 Valkyrie',
+    '6.5 grendal': '6.5 Grendel',
+    '6.8 spc': '6.8 SPC',
+    '400 legend': '400 Legend',
+    '450 bushmaster': '450 Bushmaster',
+    '458 socom': '458 SOCOM',
+    '8.6 blk': '8.6 Blackout',
+    '243 win': '243 Win',
+    '22 creedmore': '22 Creedmoor',
+    '270 win': '270 Win',
+    '30-06': '30-06',
+    '30 06': '30-06',
   };
   for (const [q, cart] of Object.entries(want)) {
     const r = searchLibrary(q).filter((x) => x.kind === 'factory');
@@ -99,6 +126,7 @@ test('every requested cartridge has factory loads, found by the names people use
   assert.ok(subs.length >= 2 && subs.every((x) => x.subsonic && x.muzzleVelocity <= 1050));
   assert.ok(searchLibrary('300 blk supersonic').every((x) => !x.subsonic));
   assert.ok(searchLibrary('5.56 62').some((x) => x.line.includes('XM855')));
+  assert.ok(!searchLibrary('223').some((x) => x.cartridge === '22 LR'), 'plain 223 is not 22 LR');
   // Factory-only bullets are not offered as component bullets.
   assert.ok(!BULLETS.some((b) => b.name.includes('XM193')));
 });

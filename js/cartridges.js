@@ -8,6 +8,16 @@
 // [name, bullet diameter (in), fps per inch of barrel, pattern on the
 //  rifle's caliber text (lowercase, spaces and dots removed)]
 const TABLE = [
+  ['22 LR', 0.223, 0, /22lr|22longrifle/],
+  ['17 HMR', 0.172, 0, /17hmr/],
+  ['10mm Auto', 0.4, 0, /10mm/],
+  ['22 ARC', 0.224, 25, /22arc/],
+  ['338 ARC', 0.338, 20, /338arc/],
+  ['7.62x39', 0.31, 20, /762x39/],
+  ['6.8 SPC', 0.277, 25, /68(mm)?(rem)?spc/],
+  ['400 Legend', 0.4, 20, /400leg/],
+  ['458 SOCOM', 0.458, 20, /458soc/],
+  ['8.6 Blackout', 0.338, 20, /86(mm)?(blk|blackout)/],
   ['5.56 NATO', 0.224, 30, /556|5\.?56x45|223rem|^223$|^\.?223(wylde)?$|223wylde/],
   ['224 Valkyrie', 0.224, 30, /224valk/],
   ['22-250', 0.224, 30, /22-?250/],

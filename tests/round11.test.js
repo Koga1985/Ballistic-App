@@ -1,7 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { cartridgeFor, diameterMismatch, estimateMv, mvUnconfirmed, defaultCardRange, sameCartridge } from '../js/cartridges.js';
-import { factoryFor, loadFieldsFrom } from '../js/bullets.js';
+import { FACTORY, factoryFor, loadFieldsFrom } from '../js/bullets.js';
 import { zeroCrossings } from '../js/hunting.js';
 
 test('rifle caliber text maps to a cartridge', () => {
@@ -18,6 +18,26 @@ test('rifle caliber text maps to a cartridge', () => {
     '6mm ARC': '6mm ARC',
     '300 Win Mag': '300 Win Mag',
     '6.5 PRC': '6.5 PRC',
+    '22 LR': '22 LR',
+    '.22 Long Rifle': '22 LR',
+    '17 HMR': '17 HMR',
+    '10mm Auto': '10mm Auto',
+    '22 ARC': '22 ARC',
+    '338 ARC': '338 ARC',
+    '7.62x39': '7.62x39',
+    '6.8 SPC': '6.8 SPC',
+    '6.8mm Rem SPC': '6.8 SPC',
+    '400 Legend': '400 Legend',
+    '458 SOCOM': '458 SOCOM',
+    '8.6 BLK': '8.6 Blackout',
+    '8.6 Blackout': '8.6 Blackout',
+    '224 Valkyrie': '224 Valkyrie',
+    '6.5 Grendel': '6.5 Grendel',
+    '22 Creedmoor': '22 Creedmoor',
+    '243 Win': '243 Win',
+    '270 Win': '270 Win',
+    '30-06 Springfield': '30-06',
+    '450 Bushmaster': '450 Bushmaster',
   };
   for (const [text, name] of Object.entries(cases)) assert.equal(cartridgeFor(text)?.name, name, text);
   assert.equal(cartridgeFor('my rifle'), null);
@@ -26,7 +46,7 @@ test('rifle caliber text maps to a cartridge', () => {
 });
 
 test("every factory cartridge in the library is recognised, with the library's bullet diameter", () => {
-  for (const name of ['308 Win', '5.56 NATO', '223 Rem', '300 Blackout', '6mm ARC', '6.5 Creedmoor', '350 Legend']) {
+  for (const name of new Set(FACTORY.map((f) => f.cartridge))) {
     if (name === '223 Rem') continue; // listed under 5.56 NATO
     const list = factoryFor(name);
     assert.ok(list.length, `${name} has factory loads`);
