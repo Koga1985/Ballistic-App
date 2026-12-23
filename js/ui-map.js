@@ -64,6 +64,8 @@ export function viewMap() {
         <label class="check small"><input type="checkbox" data-action="map-toggle" data-key="hunts" ${m.hunts !== false ? 'checked' : ''}> Hunt log</label>
       </div>
       <div class="row"><button class="btn" data-action="map-gps">Put me at my GPS position</button><a class="btn small" href="#hunts">Hunt log</a></div>
+      <label class="check"><input type="checkbox" data-action="map-follow" ${ui.mapFollowId != null ? 'checked' : ''}> Follow me: keep my position, rings and range up to date as I walk</label>
+      <p class="hint small" id="follow-status" aria-live="polite">${followStatus()}</p>
       ${ethicalHint()}
       <div id="map-out">${mapOutHtml()}</div>
       ${offlineHtml()}
@@ -175,6 +177,9 @@ async function updateMapCalc() {
   ui.mapCalc = { horizontalM: db.distanceM, bearingDeg: db.bearingDeg, rangeM: db.distanceM, angleDeg: null, riseM: null, pending: true };
   out();
   const key = (p) => `${p.lat.toFixed(5)},${p.lon.toFixed(5)}`;
+  // While following, a height looked up within 30 m of here is used again,
+  // so walking doesn't ask the terrain service every few steps.
+  if (!elevCache.has(key(me)) && ui.meElev && distanceBearing(ui.meElev.p, me).distanceM < 30) elevCache.set(key(me), ui.meElev.h);
   try {
     const need = [me, target].filter((p) => !elevCache.has(key(p)));
     if (need.length) {
@@ -182,6 +187,7 @@ async function updateMapCalc() {
       need.forEach((p, i) => elevCache.set(key(p), hs[i]));
     }
     // Still the same points?
+    if (Number.isFinite(elevCache.get(key(me)))) ui.meElev = { p: me, h: elevCache.get(key(me)) };
     if (state.map.me !== me || state.map.target !== target) return;
     const sl = slant(db.distanceM, elevCache.get(key(me)), elevCache.get(key(target)));
     ui.mapCalc = { ...ui.mapCalc, ...sl, pending: false };
@@ -344,12 +350,13 @@ export function savePlan(layerKey, bounds, zoom) {
 
 function offlineHtml() {
   const saved = state.map.saved || [];
-  const mb = (a) => ((a.tiles * (LAYERS[a.layer]?.kbPerTile || 25)) / 1024).toFixed(a.tiles > 400 ? 0 : 1);
+  const mb = (a) => (areaBytes(a) / 1024 / 1024).toFixed(a.tiles > 400 ? 0 : 1);
   return `<details class="offline-maps" ${ui.offlineOpen ? 'open' : ''}>
     <summary><b>Offline maps</b> <span class="muted small">${saved.length ? `${saved.length} saved` : 'none saved'}</span></summary>
     <p class="hint">Saves the area on screen, so the map shows with no signal. Works with the USGS maps (Satellite, Satellite + topo, USGS topo), which cover the US; OpenStreetMap's rules don't allow saving its maps. Zoom to the area you'll hunt first: the closer in, the more detail is saved.</p>
     <div class="row"><input data-offline-name placeholder="Name, e.g. North unit" aria-label="Name for this area"><button class="btn" data-action="offline-save">Save this area</button></div>
     <p id="offline-progress" class="small" role="status"></p>
+    ${saved.length && ui.storagePersisted === false ? `<p class="warn-text small">${esc(UNPROTECTED)}</p>` : ''}
     ${
       saved.length
         ? `<ul class="snap-list">${saved
@@ -384,15 +391,20 @@ export async function saveArea(name) {
   const prog = () => document.getElementById('offline-progress');
   let done = 0;
   let ok = 0;
+  let bytes = 0;
   let i = 0;
   const worker = async () => {
     while (i < urls.length) {
       const u = urls[i++];
       try {
-        if (await cache.match(u)) ok++;
-        else {
+        const have = await cache.match(u);
+        if (have) {
+          ok++;
+          bytes += (await have.blob()).size;
+        } else {
           const res = await fetch(u, { mode: 'cors', credentials: 'omit' });
           if (res.ok) {
+            bytes += (await res.clone().blob()).size;
             await cache.put(u, res);
             ok++;
           }
@@ -419,6 +431,7 @@ export async function saveArea(name) {
       zMin: plan.zMin,
       zMax: plan.zMax,
       tiles: ok,
+      bytes,
       at: new Date().toISOString(),
     },
   ];
@@ -474,4 +487,90 @@ function ethicalHint() {
   const { gun, load } = selected();
   if (!load || Number(load.minVelocity) > 0 || Number(load.minEnergy) > 0) return '';
   return `<p class="hint small">Set a minimum velocity or energy on <a href="#load/${gun.id}/${load.id}">this load</a> to see your ethical range ring.</p>`;
+}
+
+// ---------- follow me ----------
+
+function followStatus() {
+  if (ui.mapFollowId == null) return '';
+  const f = ui.mapFollowFix;
+  if (!f) return ui.mapFollowLost ? 'No GPS signal yet, still trying…' : 'Waiting for GPS…';
+  if (ui.mapFollowLost) return 'GPS signal lost, still trying: your position shows where it last had a fix.';
+  return `Following: GPS within about ${Math.round(f.accuracy)} m${f.accuracy > 30 ? ' (weak: rings and range may jump)' : ''}. Stops when you leave the map.`;
+}
+
+function showFollowStatus() {
+  const el = document.getElementById('follow-status');
+  if (el) el.textContent = followStatus();
+}
+
+/** Watch the GPS while the map is open; moves of under 5 m are ignored. */
+export function startFollow() {
+  if (ui.mapFollowId != null) return;
+  if (!('geolocation' in navigator)) {
+    toast('This browser has no location access.', true);
+    return;
+  }
+  ui.mapFollowFix = null;
+  ui.mapFollowId = navigator.geolocation.watchPosition(
+    (pos) => {
+      const c = pos.coords;
+      const p = { lat: c.latitude, lon: c.longitude };
+      const first = !ui.mapFollowFix;
+      ui.mapFollowFix = { accuracy: c.accuracy || 0 };
+      ui.mapFollowLost = false;
+      showFollowStatus();
+      const old = state.map.me;
+      if (!first && old && distanceBearing(old, p).distanceM < 5) return;
+      state.map.me = p;
+      // Saved now and then, not on every step.
+      if (first || Date.now() - (ui.mapFollowSaved || 0) > 30000) {
+        ui.mapFollowSaved = Date.now();
+        state.conditions.latitude = Number(p.lat.toFixed(4));
+        state.conditions.longitude = Number(p.lon.toFixed(4));
+        persist();
+      }
+      if (!ui.leafletMap) return;
+      if (first) ui.leafletMap.setView([p.lat, p.lon], Math.max(ui.leafletMap.getZoom(), 15));
+      else if (!ui.leafletMap.getBounds().pad(-0.15).contains([p.lat, p.lon])) ui.leafletMap.panTo([p.lat, p.lon]);
+      drawMap();
+    },
+    (err) => {
+      // Under trees or in a canyon the GPS drops out now and then: keep
+      // watching. Only a refused permission turns Follow me off.
+      if (err.code !== 1) {
+        ui.mapFollowLost = true;
+        showFollowStatus();
+        return;
+      }
+      stopFollow();
+      const box = document.querySelector('[data-action=map-follow]');
+      if (box) box.checked = false;
+      toast('Location permission was denied.', true);
+    },
+    { enableHighAccuracy: true, maximumAge: 5000, timeout: 30000 },
+  );
+  showFollowStatus();
+}
+
+export function stopFollow() {
+  if (ui.mapFollowId == null) return;
+  navigator.geolocation?.clearWatch(ui.mapFollowId);
+  ui.mapFollowId = null;
+  ui.mapFollowFix = null;
+  if (state.map.me) persist();
+  showFollowStatus();
+}
+
+export const UNPROTECTED =
+  "Chrome hasn't protected this app's storage, so it may clear saved maps (and your data) when the phone runs low on space. Install the app to the home screen, which usually protects it, and keep a backup.";
+
+/** Bytes an area holds: measured when saved, else estimated. */
+export function areaBytes(a) {
+  return a.bytes > 0 ? a.bytes : a.tiles * (LAYERS[a.layer]?.kbPerTile || 25) * 1024;
+}
+
+/** Offline maps' total size (shared tiles counted once per area). */
+export function offlineBytes() {
+  return (state.map.saved || []).reduce((n, a) => n + areaBytes(a), 0);
 }

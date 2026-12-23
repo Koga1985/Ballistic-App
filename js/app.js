@@ -127,7 +127,7 @@ import {
   viewShareGun,
   fillReticle,
 } from './ui-rifles.js';
-import { drawMap, initMap, locateMe, setMapMode, viewMap, saveArea, deleteArea, showArea, setLayer } from './ui-map.js';
+import { drawMap, initMap, locateMe, setMapMode, viewMap, saveArea, deleteArea, showArea, setLayer, startFollow, stopFollow } from './ui-map.js';
 import { viewHunts, viewHuntForm, readHuntForm, huntMapRange } from './ui-hunts.js';
 import { conditionsSnapshot as huntConditions } from './ui-rifles.js';
 import { viewCheckup } from './ui-checkup.js';
@@ -314,9 +314,11 @@ function route() {
   updateWakeLock();
   document.body.classList.toggle('printing-minicard', name === 'minicard' || name === 'stagecard');
   route.last = name;
+  if (name !== 'map') stopFollow(); // GPS off when you leave the map, to save battery
   app.innerHTML = html;
   if (name === 'sharegun') renderShareCode(a);
   if (name === 'map') initMap();
+  if (name === 'settings') showStorageEstimate();
   if (name === 'shareapp') renderAppCode();
   if (tab === 'shoot') tourFocus();
   document.body.classList.toggle('touring', !!app.querySelector('.tour'));
@@ -626,6 +628,11 @@ app.addEventListener('change', async (e) => {
   }
   if (el.dataset.action === 'map-layer') {
     setLayer(el.value);
+    return;
+  }
+  if (el.dataset.action === 'map-follow') {
+    if (el.checked) startFollow();
+    else stopFollow();
     return;
   }
   if (el.dataset.action === 'map-toggle') {
@@ -2331,6 +2338,19 @@ export function download(name, text, type) {
 // Scopes saved before reticles were added: fill in the ones the library
 // sells with a single reticle (the rifle page says so).
 if (autoFillReticles(state).length) persist();
+
+/** The phone's own figure for everything the app stores, maps included. */
+async function showStorageEstimate() {
+  try {
+    const e = await navigator.storage?.estimate?.();
+    const el = document.getElementById('storage-estimate');
+    if (!e || !el || !e.quota) return;
+    const mb = (b) => `${(b / 1024 / 1024).toFixed(b < 10 * 1024 * 1024 ? 1 : 0)} MB`;
+    el.innerHTML = `<br>In all, the app uses ${mb(e.usage)} of the ${mb(e.quota)} Chrome allows it on this phone.`;
+  } catch {
+    /* not available */
+  }
+}
 
 window.addEventListener('hashchange', () => {
   window.scrollTo(0, 0);

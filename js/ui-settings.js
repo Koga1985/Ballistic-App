@@ -1,4 +1,5 @@
 // Settings, backup and restore, and built-in help.
+import { offlineBytes, UNPROTECTED } from './ui-map.js';
 import * as store from './store.js';
 import { TERMS, TRUING_GUIDE } from './help.js';
 import { S, esc, persist, state, toast, ui, SHOOTER_TYPES } from './ui-core.js';
@@ -297,7 +298,14 @@ const mb = (b) => `${(b / 1024 / 1024).toFixed(b < 100 * 1024 ? 2 : 1)} MB`;
 function storageLine() {
   const u = store.storageUsed();
   const text = `Storage used: ${mb(u.total)} of about ${mb(store.STORAGE_LIMIT)} (${Math.round(u.share * 100)}%): your data ${mb(u.data)}, restore points ${mb(u.restore)}.`;
-  return u.share > 0.8 || ui.saveFailed ? `<b class="warn-text">${esc(text)}</b>` : esc(text);
+  const saved = state.map?.saved || [];
+  const maps = saved.length
+    ? `<br>Offline maps: ${saved.length} area${saved.length === 1 ? '' : 's'}, about ${mb(offlineBytes())}, kept separately (they don't count toward the 5 MB).${
+        ui.storagePersisted === false ? `<br><b class="warn-text">${esc(UNPROTECTED)}</b>` : ''
+      }`
+    : '';
+  const est = '<span id="storage-estimate"></span>';
+  return (u.share > 0.8 || ui.saveFailed ? `<b class="warn-text">${esc(text)}</b>` : esc(text)) + maps + est;
 }
 
 /** Ways to make room, once storage is past half full (or a save failed). */

@@ -17,14 +17,29 @@ jobs:
     # Clicks through the app in a phone-sized Chromium: setup, rifles, DOPE,
     # backup and restore, offline, Talk, timer, cards, scope library ...
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 30
+    env:
+      PLAYWRIGHT_VERSION: 1.63.0
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
           node-version: 22
-      - run: npm install --no-save playwright@1.63.0
-      - run: npx playwright install --with-deps chromium
+      - run: npm install --no-save playwright@${{ env.PLAYWRIGHT_VERSION }}
+      # Keep the downloaded browser between runs: fetching it (and the system
+      # packages) from scratch has taken up to 19 minutes on GitHub's side.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-${{ env.PLAYWRIGHT_VERSION }}
+      - run: npx playwright install chromium
+      # GitHub's Ubuntu image usually has the libraries the browser needs, so
+      # the slow system-package install only runs if it can't start.
+      - name: Check the browser starts, else install its system packages
+        run: |
+          if ! node -e "require('playwright').chromium.launch().then((b) => b.close())"; then
+            npx playwright install-deps chromium
+          fi
       - run: npm run e2e
       - if: failure()
         uses: actions/upload-artifact@v4

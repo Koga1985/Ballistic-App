@@ -34,7 +34,11 @@ screen like an app, works offline, and keeps everything on the phone.
   your load's ethical range ring for hunters (needs a minimum velocity or
   energy on the load). **Offline maps:** save the area on screen (USGS maps
   only; OpenStreetMap's rules don't allow it), up to 3000 tiles down to
-  full detail, and it shows with no signal.
+  full detail, and it shows with no signal. Settings → Backup shows their
+  size, and warns if Chrome hasn't protected the app's storage. **Follow
+  me** keeps your position, the rings and the range to the target up to
+  date as you walk; it keeps trying through GPS dropouts and stops when you
+  leave the map.
 - **Hunt log:** each hunt with species, what happened (kill, hit not
   recovered, miss, seen), where the animal was and where you shot from
   (GPS, or the map's target and position), range, rifle and load, and notes.
