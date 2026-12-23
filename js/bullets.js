@@ -279,6 +279,7 @@ const RAW_FACTORY_INLINE = [
   [F, 'Fusion (F22ARCFS3)', '22 ARC', 'Fusion SP', 0.224, 90, 2700, 0.424, null, 0],
   // 338 ARC (16 in)
   [H, 'BLACK (82271)', '338 ARC', 'HP Match', 0.338, 175, 2075, 0.385, null, 16],
+  [H, 'Subsonic (82272)', '338 ARC', 'Sub-X', 0.338, 307, 1050, 0.375, null, 16],
   // 6mm ARC
   [F, 'American Eagle (AE6ARC1)', '6mm ARC', 'TMJ', 0.243, 110, 2550, 0.44, null, 0],
   [F, 'Gold Medal Berger (GM6ARCBT1)', '6mm ARC', 'Berger BT Target', 0.243, 108, 2650, 0.522, 0.268, 0],
@@ -286,6 +287,7 @@ const RAW_FACTORY_INLINE = [
   [H, 'BLACK (80784)', '7.62x39', 'SST', 0.31, 123, 2350, 0.295, null, 20],
   [F, 'American Eagle (A76239A)', '7.62x39', 'FMJ', 0.31, 124, 2350, 0.298, null, 0],
   [F, 'Power-Shok (76239B)', '7.62x39', 'soft point', 0.31, 123, 2350, 0.274, null, 0],
+  [F, 'Fusion (F76239FS1)', '7.62x39', 'Fusion SP', 0.31, 123, 2350, 0.297, null, 0],
   // 224 Valkyrie
   [F, 'Gold Medal (GM224VLK1)', '224 Valkyrie', 'Sierra MatchKing', 0.224, 90, 2700, 0.563, null],
   [F, 'Gold Medal Berger (GM224VLKBH2)', '224 Valkyrie', 'Berger BT Target', 0.224, 80.5, 2925, 0.441, null],
@@ -294,6 +296,9 @@ const RAW_FACTORY_INLINE = [
   [F, 'Nosler Ballistic Tip (P224VLKBT1)', '224 Valkyrie', 'Nosler Ballistic Tip', 0.224, 60, 3300, 0.27, null],
   // 6.5 Grendel
   [H, 'BLACK (81528)', '6.5 Grendel', 'ELD Match', 0.264, 123, 2580, 0.506, 0.255],
+  [H, 'V-Match', '6.5 Grendel', 'ELD-VT', 0.264, 100, 2730, 0.448, 0.226],
+  [F, 'American Eagle (AE65GDL1)', '6.5 Grendel', 'OTM', 0.264, 120, 2610, 0.421, null, 0],
+  [F, 'Fusion MSR (F65GDLMSR1)', '6.5 Grendel', 'Fusion SP', 0.264, 120, 2600, 0.34, null, 0],
   // 6.8 SPC
   [H, 'Custom (8347)', '6.8 SPC', 'SST', 0.277, 120, 2460, 0.4, null, 0],
   [F, 'Fusion MSR (F68MSR1)', '6.8 SPC', 'Fusion SP', 0.277, 115, 2470, 0.378, null, 0],
@@ -314,6 +319,11 @@ const RAW_FACTORY_INLINE = [
   ['Underwood', 'XTP', '458 SOCOM', 'XTP JHP', 0.458, 300, 1900, 0.197, null, 0],
   // 8.6 Blackout (16 in)
   ['Barnes', 'VOR-TX', '8.6 Blackout', 'TAC-TX BT', 0.338, 200, 2200, 0.415, 0.211, 16],
+  // 8.6 Blackout subsonic: the BCs are the ammo makers' own claims, and they
+  // differ a lot between makers. True the BC from your DOPE past 200 yd.
+  ['Gorilla', 'Subsonic', '8.6 Blackout', 'Sierra MatchKing subsonic', 0.338, 300, 1030, 0.75, null, 16],
+  ['Fort Scott', 'Subsonic', '8.6 Blackout', 'TUI subsonic', 0.338, 285, 1056, 0.7, null, 12],
+  ['Steinel', 'Subsonic', '8.6 Blackout', 'SCHP subsonic', 0.338, 350, 1000, 0.53, null, 16],
   // 308 Win
   [F, 'Terminal Ascent (P308TA1)', '308 Win', 'Terminal Ascent', 0.308, 175, 2600, 0.52, 0.258],
   [F, 'Fusion (F308FS3)', '308 Win', 'Fusion SP', 0.308, 180, 2600, 0.503, null],
@@ -346,6 +356,7 @@ const RAW_FACTORY_INLINE = [
   // 22 Creedmoor
   [F, 'American Eagle (AE22CRD1)', '22 Creedmoor', 'TMJ', 0.224, 75, 3300, 0.4, null],
   [F, 'Fusion (F22CRDFS2)', '22 Creedmoor', 'Fusion SP', 0.224, 75, 3300, 0.298, null],
+  [H, 'Match (83411)', '22 Creedmoor', 'ELD Match', 0.224, 80, 3285, 0.485, 0.244],
   // 270 Win
   [F, 'Power-Shok (270A)', '270 Win', 'soft point', 0.277, 130, 3060, 0.372, null],
   [F, 'Barnes TSX (P270L)', '270 Win', 'Barnes TSX', 0.277, 130, 3060, 0.374, null],

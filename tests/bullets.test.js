@@ -139,3 +139,12 @@ test('a subsonic 300 Blackout load solves and stays subsonic', () => {
   assert.ok(res.rows[1].velocityFps < 950 && res.rows[1].velocityFps > 850);
   assert.ok(res.rows[1].elevRad > res.rows[0].elevRad);
 });
+
+test('the filled gaps: more weights in 338 ARC, 6.5 Grendel, 8.6 Blackout and 22 Creedmoor', () => {
+  const weights = (cart) => new Set(FACTORY.filter((f) => f.cartridge === cart).map((f) => f.bullet.weight));
+  assert.ok(weights('338 ARC').has(307));
+  assert.ok(['100', '120', '123'].every((w) => weights('6.5 Grendel').has(Number(w))));
+  assert.ok(FACTORY.filter((f) => f.cartridge === '8.6 Blackout' && f.subsonic).length >= 3);
+  assert.ok(weights('22 Creedmoor').has(80));
+  assert.ok(searchLibrary('338 arc subsonic').some((x) => x.bullet?.weight === 307));
+});

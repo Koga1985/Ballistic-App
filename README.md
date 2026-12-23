@@ -59,14 +59,15 @@ screen like an app, works offline, and keeps everything on the phone.
   itself after 12 hours.
 - **Bullet library (offline):** search ("6.5 147", "308 175 gold medal")
   and tap to fill in the bullet, weight, diameter and BC, plus the box
-  velocity for factory ammo. About 140 factory loads in 24 calibers, with
+  velocity for factory ammo. About 150 factory loads in 24 calibers, with
   one-tap shortcuts: 22 LR, 17 HMR, 10mm, 5.56/.223 (and 223 Wylde),
   300 BLK (supersonic and subsonic), 22 ARC, 338 ARC, 6mm ARC, 7.62x39,
   224 Valkyrie, 6.5 Grendel, 6.8 SPC, 350 Legend, 400 Legend,
   450 Bushmaster, 458 SOCOM, .308, 6.5 Creedmoor, .243, 22 Creedmoor,
   8.6 BLK, .270 and 30-06. Hornady, Berger, Sierra and Barnes bullets and
   factory loads from Hornady, Federal, CCI, Winchester, Barnes, Sierra,
-  SIG Sauer, Underwood, Browning, Magtech and Sellier & Bellot, from the
+  SIG Sauer, Underwood, Gorilla, Fort Scott, Steinel, Browning, Magtech and
+  Sellier & Bellot, from the
   makers' published figures. Search by the item number on the box (81489,
   SB308G, P308TA1...). Where a maker doesn't state its test barrel the
   card says so. Rimfire and 10mm velocities vary a lot by gun (10mm box
