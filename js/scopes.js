@@ -33,6 +33,38 @@ const SRC = {
   arken: 'https://www.midwestgunworks.com/page/mgwi/prod/ep5-5251vpr',
   paPlx: 'https://www.primaryarms.com/REFURB-PA-PLX8-1-8X24F-GRIF-MIL',
   paPlxc: 'https://www.primaryarms.com/primary-arms-compact-plxc-1-8x24-ffp-rifle-scope-illuminated-acss-griffin-mil-m8-reticle-fde',
+  vxSe16: 'https://vortexoptics.com/vortex-strike-eagle-1-6x24-ar-bdc3.html',
+  vxRazor16: 'https://vortexoptics.com/razor-hd-gen-2-e-1-6x24-riflescope.html',
+  leuM4: 'https://www.leupold.com/mark-4hd-1-4-5x24-m1c3-sfp-hpr-1-riflescope',
+  leuM5x: 'https://www.leupold.com/mark-5hd-7-35x56-m1c3-ffp-pr2-moa-riflescope',
+  leuVxf: 'https://www.leupold.com/vx-freedom-3-9x40-cds-duplex-riflescope',
+  nfNx832: 'https://www.nightforceoptics.com/riflescopes/nx8/nx8-4-32x50-f1',
+  nfNx832f2: 'https://www.nightforceoptics.com/riflescopes/nx8/nx8-4-32x50-f2',
+  nfNxs: 'https://www.nightforceoptics.com/content/files/downloads/0120_NF_NXS_Family_Sales_Sheet.pdf',
+  nfShv: 'https://www.nightforceoptics.com/content/files/downloads/0323_NF_SHV_MILXT-Sales-Sheet_July_FINAL.pdf',
+  nfAtacr4: 'https://www.nightforceoptics.com/riflescopes/atacr/atacr-4-20x50-f1',
+  paSlx16: 'https://www.primaryarms.com/core/media/media.nl?id=18070975&c=3901023&h=2Y0pitb4ctHY3XVUPd9YfJqCmdAZJo6XvQjyq5iUocsljmn-',
+  paSlx318: 'https://www.primaryarms.com/primary-arms-slx-3-18x50-ffp-gen-2-rifle-scope-acss-apollo-308-6-5-grendel',
+  burXtr: 'https://www.burrisoptics.com/riflescopes/xtr-iii-55-30x56mm',
+  kahles: 'https://www.kahles.at/en-us/products/riflescopes/k525i',
+  sbPm2: 'https://www.eurooptic.com/schmidt-bender-5-25x56-pm-ii-riflescope',
+  // red dots
+  aimM5: 'https://www.aimpoint.us/product/aimpoint-compm5/',
+  eoExps3: 'https://www.eotechinc.com/products/eotech-hws-exps3',
+  eoXps2: 'https://www.eotechinc.com/products/eotech-hws-xps2',
+  eo512: 'https://eotechinc.com/eotech-hws-512',
+  hs510c: 'https://www.holosun.com/products/hs510c',
+  hsClassic: 'https://www.us.holosun.com/uploads/20210604/32b808d527d075b70403296bb36bb9de.pdf',
+  hsAems: 'https://www.holosun.com/products/aems-evo-dual',
+  tjMro: 'https://www.trijicon.com/uploads/product-uploads/product-downloads/PML4066-1_Rev(2)_MRO_Spec_Sheet_WEB.pdf',
+  tjRmr: 'https://www.trijicon.com/uploads/product-uploads/product-downloads/PML4014-2_Rev(9)_RMR_Spec_Sheet_FINAL-web.pdf',
+  tjSro: 'https://www.trijicon.com/products/details/sro1-c-2500001',
+  sigR5: 'https://www.sigsauer.com/media/sigsauer/resources/OPERATORS_MANUAL_ROMEO5_GEN_II_7405035-01_REV00_WEB_FILE.pdf',
+  sigR4t: 'https://www.sigsauer.com/media/sigsauer/resources/7402901-01_R00.pdf',
+  sigR8t: 'https://www.sigsauer.com/media/sigsauer/resources/7401163_R03.pdf',
+  vxSf2: 'https://vortexoptics.com/strikefire-ii-red-dot-red-green.html',
+  vxSparcAr: 'https://vortexoptics.com/vortex-2019-sparc-ar-red-dot.html',
+  vxSparc2: 'https://vortexoptics.com/vortex-sparc-2-red-dot.html',
 };
 
 // [maker, model, magnification, tube mm, focal plane, turret units, click, total elevation, source, note]
@@ -70,25 +102,83 @@ const RAW = [
   ['Arken', 'EP5', '5-25x56', 34, 'FFP', 'MOA', 0.25, 110, SRC.arken],
   ['Primary Arms', 'PLx', '1-8x24 FFP', 34, 'FFP', 'MIL', 0.1, 29, SRC.paPlx],
   ['Primary Arms', 'PLxC (compact)', '1-8x24 FFP', 30, 'FFP', 'MIL', 0.1, 29.1, SRC.paPlxc],
+  ['Vortex', 'Strike Eagle', '1-6x24', 30, 'SFP', 'MOA', 0.5, 140, SRC.vxSe16, 'AR-BDC3 reticle, calibrated at 6x.'],
+  ['Vortex', 'Razor HD Gen II-E', '1-6x24', 30, 'SFP', 'MOA', 0.5, 150, SRC.vxRazor16, 'Reticle calibrated at 6x.'],
+  ['Leupold', 'Mark 4HD', '1-4.5x24', 30, 'SFP', 'MOA', 0.25, 165, SRC.leuM4, 'Reticle calibrated at 4.5x.'],
+  ['Leupold', 'Mark 5HD', '7-35x56', 35, 'FFP', 'MOA', 0.25, null, SRC.leuM5x, "Leupold's page gives 100 MOA and 35 MIL, which disagree."],
+  ['Leupold', 'VX-Freedom', '3-9x40', 25.4, 'SFP', 'MOA', 0.25, 60, SRC.leuVxf, 'Duplex reticle: holds are only exact at the power the manual names.'],
+  ['Nightforce', 'NX8 F1', '4-32x50', 30, 'FFP', 'MIL', 0.1, 26, SRC.nfNx832],
+  ['Nightforce', 'NX8 F1', '4-32x50', 30, 'FFP', 'MOA', 0.25, 90, SRC.nfNx832],
+  ['Nightforce', 'NX8 F2', '4-32x50', 30, 'SFP', 'MIL', 0.1, 26, SRC.nfNx832f2, "Check the manual for the reticle's calibrated power."],
+  ['Nightforce', 'NX8 F2', '4-32x50', 30, 'SFP', 'MOA', 0.25, 90, SRC.nfNx832f2, "Check the manual for the reticle's calibrated power."],
+  ['Nightforce', 'NXS', '5.5-22x56', 30, 'SFP', 'MOA', 0.25, 100, SRC.nfNxs, "Check the manual for the reticle's calibrated power."],
+  ['Nightforce', 'SHV', '4-14x56', 30, 'SFP', 'MOA', 0.25, null, SRC.nfShv, 'Nightforce lists 90 or 100 MOA of elevation in different places.'],
+  ['Nightforce', 'ATACR F1', '4-20x50', 34, 'FFP', 'MIL', 0.1, 38, SRC.nfAtacr4],
+  ['Nightforce', 'ATACR F1', '4-20x50', 34, 'FFP', 'MOA', 0.25, 130, SRC.nfAtacr4],
+  ['Primary Arms', 'SLx', '1-6x24 SFP', 30, 'SFP', 'MIL', 0.1, null, SRC.paSlx16, 'Over 120 MOA of travel per the manual. Reticle calibrated at 6x.'],
+  ['Primary Arms', 'SLx Gen II', '3-18x50 FFP', 30, 'FFP', 'MIL', 0.1, 29.1, SRC.paSlx318, 'Listed as 100 MOA of elevation.'],
+  ['Burris', 'XTR III', '5.5-30x56', 34, 'FFP', 'MIL', 0.1, 26, SRC.burXtr, 'Discontinued.'],
+  ['Burris', 'XTR III', '5.5-30x56', 34, 'FFP', 'MOA', 0.25, 90, SRC.burXtr, 'Discontinued.'],
+  ['Kahles', 'K525i', '5-25x56', 34, 'FFP', 'MIL', 0.1, 29, SRC.kahles, 'One retailer lists 32 MIL.'],
+  ['Schmidt & Bender', 'PM II', '5-25x56', 34, 'FFP', 'MIL', 0.1, 26, SRC.sbPm2],
 ];
 
-export const SCOPES = RAW.map(([maker, model, mag, tubeMm, focalPlane, units, click, elev, source, note], i) => {
-  const top = Number(String(mag).match(/-(\d+(?:\.\d+)?)x/)?.[1]);
-  return {
-    id: `s${i}`,
+// Red dots and holographic sights: 1x, no magnification, so the dot and any
+// rings read true. [maker, model, reticle, turret units, click, total
+// elevation travel | null, source, note]
+const RAW_DOTS = [
+  ['Aimpoint', 'CompM5', '2 MOA dot', 'MIL', 0.1, null, SRC.aimM5, 'One click is 10 mm at 100 m (0.1 MIL).'],
+  ['EOTech', 'EXPS3', '68 MOA ring, 1 MOA dot', 'MOA', 0.5, null, SRC.eoExps3],
+  ['EOTech', 'XPS2', '68 MOA ring, 1 MOA dot', 'MOA', 0.5, null, SRC.eoXps2],
+  ['EOTech', '512', '68 MOA ring, 1 MOA dot', 'MOA', 0.5, null, SRC.eo512],
+  ['Holosun', 'HS510C', '2 MOA dot, 65 MOA circle', 'MOA', 0.5, 100, SRC.hs510c],
+  ['Holosun', 'HS503R', '', 'MOA', 0.5, 100, SRC.hsClassic],
+  ['Holosun', 'HS403B', '', 'MOA', 0.5, 100, SRC.hsClassic],
+  ['Holosun', 'AEMS', '', 'MOA', 0.5, 100, SRC.hsAems],
+  ['Trijicon', 'MRO', '2 MOA dot', 'MOA', 0.5, 70, SRC.tjMro],
+  ['Trijicon', 'RMR', '', 'MOA', 1, 150, SRC.tjRmr],
+  ['Trijicon', 'SRO', '', 'MOA', 1, null, SRC.tjSro, 'Trijicon lists 120 or 150 MOA of travel in different places.'],
+  ['Sig Sauer', 'Romeo5 Gen II', '', 'MOA', 0.5, 100, SRC.sigR5, 'The first Romeo5 lists at least 80 MOA.'],
+  ['Sig Sauer', 'Romeo4T', '', 'MOA', 0.5, 100, SRC.sigR4t],
+  ['Sig Sauer', 'Romeo8T', '', 'MOA', 0.5, 140, SRC.sigR8t],
+  ['Vortex', 'StrikeFire II', '4 MOA dot', 'MOA', 0.5, 100, SRC.vxSf2],
+  ['Vortex', 'SPARC AR', '', 'MOA', 1, 90, SRC.vxSparcAr],
+  ['Vortex', 'SPARC II', '', 'MOA', 1, 90, SRC.vxSparc2],
+];
+
+export const SCOPES = [
+  ...RAW.map(([maker, model, mag, tubeMm, focalPlane, units, click, elev, source, note]) => {
+    const top = Number(String(mag).match(/-(\d+(?:\.\d+)?)x/)?.[1]);
+    return {
+      kind: 'scope',
+      maker,
+      model,
+      mag,
+      tubeMm,
+      focalPlane,
+      units,
+      click,
+      elev,
+      source,
+      note: note || '',
+      calibratedMag: focalPlane === 'SFP' && top ? top : '',
+    };
+  }),
+  ...RAW_DOTS.map(([maker, model, reticle, units, click, elev, source, note]) => ({
+    kind: 'dot',
     maker,
     model,
-    mag,
-    tubeMm,
-    focalPlane,
+    mag: '1x',
+    tubeMm: null,
+    focalPlane: 'FFP',
     units,
     click,
     elev,
     source,
-    note: note || '',
-    calibratedMag: focalPlane === 'SFP' && top ? top : '',
-  };
-});
+    note: [reticle, note].filter(Boolean).join('. '),
+    calibratedMag: '',
+  })),
+].map((s, i) => ({ id: `s${i}`, ...s }));
 
 export function scopeLabel(s) {
   return `${s.maker} ${s.model} ${s.mag} ${s.units}`;
@@ -103,12 +193,14 @@ const norm = (t) =>
     .trim();
 
 /** Every word of the query must appear (as the start of a word) in the entry. */
-export function searchScopes(query, limit = 20) {
+export function searchScopes(query, limit = 30) {
   const words = norm(query).split(' ').filter(Boolean);
   if (!words.length) return [];
   return SCOPES.filter((s) => {
-    const alias = `${s.maker === 'Zero Compromise' ? 'zco' : ''} ${/^1-/.test(s.mag) ? 'lpvo' : ''}`;
-    const hay = ` ${norm(`${s.maker} ${s.model} ${s.mag.replace(/x/g, ' x ')} ${s.mag} ${s.units} ${s.focalPlane} ${s.tubeMm}mm ${alias}`)} `;
+    const alias = `${s.maker === 'Zero Compromise' ? 'zco' : ''} ${s.maker === 'Schmidt & Bender' ? 's&b sb' : ''} ${/^1-/.test(s.mag) ? 'lpvo' : ''} ${
+      s.kind === 'dot' ? 'red dot reddot reflex holographic' : `scope ${s.focalPlane} ${s.tubeMm}mm`
+    }`;
+    const hay = ` ${norm(`${s.maker} ${s.model} ${s.mag.replace(/x/g, ' x ')} ${s.mag} ${s.units} ${alias}`)} `;
     return words.every((w) => hay.includes(` ${w}`) || hay.includes(w.replace(/x$/, '')));
   }).slice(0, limit);
 }
@@ -116,14 +208,15 @@ export function searchScopes(query, limit = 20) {
 /** The optic fields a library entry fills in. */
 export function opticFrom(s) {
   return {
-    name: `${s.maker} ${s.model} ${s.mag}`,
+    name: s.kind === 'dot' ? `${s.maker} ${s.model}` : `${s.maker} ${s.model} ${s.mag}`,
     turretUnits: s.units,
     clickValue: s.click,
-    reticleUnits: s.units,
+    // A dot's size and rings are in MOA whatever the turret moves in.
+    reticleUnits: s.kind === 'dot' ? 'MOA' : s.units,
     focalPlane: s.focalPlane,
     calibratedMag: s.calibratedMag,
     maxElevation: s.elev ?? '',
-    tubeMm: s.tubeMm,
+    tubeMm: s.tubeMm ?? '',
   };
 }
 

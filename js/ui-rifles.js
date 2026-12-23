@@ -401,15 +401,23 @@ export function loadFromFactory(entry, gun) {
 
 export function scopeResultsHtml(query) {
   ui.scopeResults = searchScopes(query);
-  if (!String(query).trim()) return '<p class="hint">Fills in the turrets, click value, focal plane, elevation travel and tube size. Works offline.</p>';
+  if (!String(query).trim())
+    return '<p class="hint">Scopes, LPVOs and red dots. Fills in the turrets, click value, focal plane, elevation travel and tube size. Works offline. Try "lpvo" or "red dot".</p>';
   if (!ui.scopeResults.length)
     return '<p class="hint">Not in the library. Type the name in Scope and tap <b>Look up specs</b>, then copy the numbers from the spec sheet.</p>';
   return `<ul class="lib-list">${ui.scopeResults
     .map(
       (s, i) => `<li><button type="button" data-action="scope-pick" data-idx="${i}">
-        <span class="lib-kind">${s.units}</span>
-        <b>${esc(`${s.maker} ${s.model} ${s.mag}`)}</b>
-        <small>${s.focalPlane} · ${s.click} ${s.units}/click · ${s.elev ? `${s.elev} ${s.units} elevation` : 'elevation travel not confirmed'} · ${s.tubeMm} mm tube</small>
+        <span class="lib-kind">${s.kind === 'dot' ? 'Dot' : s.units}</span>
+        <b>${esc(`${s.maker} ${s.model} ${s.kind === 'dot' ? '' : s.mag}`)}</b>
+        <small>${[
+          s.kind === 'dot' ? 'red dot, 1x' : s.focalPlane,
+          `${s.click} ${s.units}/click`,
+          s.elev ? `${s.elev} ${s.units} elevation` : 'elevation travel not confirmed',
+          s.kind === 'dot' ? esc(s.note) : `${s.tubeMm} mm tube`,
+        ]
+          .filter(Boolean)
+          .join(' · ')}</small>
       </button></li>`,
     )
     .join('')}</ul>`;

@@ -7,9 +7,11 @@ test('every scope entry is complete and sensible', () => {
     const label = scopeLabel(s);
     assert.ok(['MIL', 'MOA'].includes(s.units), label);
     assert.ok(['FFP', 'SFP'].includes(s.focalPlane), label);
-    assert.ok([25.4, 30, 34, 35, 36].includes(s.tubeMm), label);
+    assert.ok(['scope', 'dot'].includes(s.kind), label);
+    if (s.kind === 'dot') assert.ok(s.tubeMm === null && s.mag === '1x', label);
+    else assert.ok([25.4, 30, 34, 35, 36].includes(s.tubeMm), label);
     if (s.units === 'MIL') assert.ok([0.05, 0.1, 0.2].includes(s.click), label);
-    else assert.ok([0.125, 0.25, 0.5].includes(s.click), label);
+    else assert.ok([0.125, 0.25, 0.5, ...(s.kind === 'dot' ? [1] : [])].includes(s.click), label);
     if (s.elev !== null) {
       assert.ok(s.elev > 10 && s.elev < (s.units === 'MIL' ? 50 : 170), `${label} elevation ${s.elev}`);
     }
@@ -57,4 +59,21 @@ test('spec lookup link is a web search for the name', () => {
   const u = new URL(specSearchUrl('Sig Sauer Tango-DMR 3-18x44'));
   assert.equal(u.hostname, 'www.google.com');
   assert.match(u.searchParams.get('q'), /^Sig Sauer Tango-DMR 3-18x44 riflescope specifications/);
+});
+
+test('red dots are in the library, with MOA holds and no tube or magnification', () => {
+  const dots = searchScopes('red dot');
+  assert.ok(dots.length >= 15 && dots.every((s) => s.kind === 'dot'));
+  for (const q of ['aimpoint', 'eotech exps3', 'holosun 510c', 'trijicon mro', 'romeo5', 'sparc'])
+    assert.ok(
+      searchScopes(q).some((s) => s.kind === 'dot'),
+      q,
+    );
+  const mro = opticFrom(searchScopes('trijicon mro')[0]);
+  assert.equal(mro.name, 'Trijicon MRO');
+  assert.equal(mro.clickValue, 0.5);
+  assert.equal(mro.maxElevation, 70);
+  assert.equal(mro.tubeMm, '');
+  assert.equal(opticFrom(searchScopes('compm5')[0]).reticleUnits, 'MOA');
+  assert.ok(!searchScopes('lpvo').some((s) => s.kind === 'dot'));
 });
