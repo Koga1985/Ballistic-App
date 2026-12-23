@@ -50,6 +50,23 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
     await page.waitForTimeout(150);
   }
 
+  // ---- power picker (1-6x, calibrated 6x); other ranges fit on one row
+  const ch = await page.evaluate(async () => {
+    const { powerChoices } = await import('./js/ui-core.js');
+    const g = (name, cal) => ({ optic: { name, focalPlane: 'SFP', calibratedMag: cal, kind: 'scope' } });
+    return [
+      powerChoices(g('Sig Sauer Tango-MSR 1-10x28', 10)),
+      powerChoices(g('Vortex Strike Eagle 1-8x24', 8)),
+      powerChoices(g('X 3-18x44', 18)),
+      powerChoices(g('X 5-25x56', 25)),
+      powerChoices(g('X 4-16x44', 10)),
+    ].map((l) => l.join(','));
+  });
+  expect(
+    errors,
+    ch[0] === '1,2,4,6,8,10' && ch[1] === '1,2,4,6,8' && ch[2] === '3,6,9,12,15,18' && ch[3] === '5,10,15,20,25' && ch[4] === '4,8,10,12,16',
+    `power choices ${ch}`,
+  );
   // ---- power picker (1-6x, calibrated 6x)
   const chips = await page.$$eval('#quick-sol [data-action=power-set]', (b) => b.map((x) => x.textContent.trim()));
   expect(errors, chips.join(',') === '1×,2×,3×,4×,5×,6× ✓', `power chips ${chips}`);

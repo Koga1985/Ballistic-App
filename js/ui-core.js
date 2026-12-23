@@ -409,10 +409,20 @@ export function powerChoices(gun) {
   if (!m) return [cal];
   const lo = Number(m[1]);
   const hi = Number(m[2]);
-  const step = hi - lo <= 8 ? 1 : hi - lo <= 16 ? 2 : 5;
-  const set = new Set([lo, hi, cal]);
-  for (let p = Math.ceil(lo / step) * step; p < hi; p += step) if (p > lo) set.add(p);
-  return [...set].filter((p) => p >= lo && p <= hi).sort((a, b) => a - b);
+  // At most about six buttons, so they fit on one row of a phone.
+  const build = (step) => {
+    const set = new Set([lo, hi, cal]);
+    // Skip a step that lands right next to the lowest or highest power.
+    for (let p = Math.ceil(lo / step) * step; p < hi; p += step) if (p - lo >= step / 2 && hi - p >= step / 2) set.add(p);
+    return [...set].filter((p) => p >= lo && p <= hi).sort((a, b) => a - b);
+  };
+  // Prefer a step that ends on the top power (5, 10, 15, 20, 25 on a 5-25).
+  const steps = [1, 2, 3, 4, 5, 10];
+  for (const step of [...steps.filter((x) => hi % x === 0), ...steps]) {
+    const list = build(step);
+    if (list.length <= 6) return list;
+  }
+  return build(10);
 }
 /** "at 4×" when the holds are converted for a power other than the calibrated one. */
 export function powerNote(gun) {
