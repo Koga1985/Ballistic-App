@@ -94,6 +94,14 @@ export const TERMS = {
     title: 'Turret tracking',
     text: 'Many scopes move a bit more or less than the turret says. Shoot a tall target: dial a large amount (say 10 MIL) at 100 yd and measure how far the group moved. The calculator on the rifle screen works out the percentage, and the app scales every click by it.',
   },
+  redDotHolds: {
+    title: 'Holding with a red dot',
+    text: 'You don\'t dial a red dot during a string, so the app gives every hold as inches (cm in metric) at the target: "hold 6 in high, 2 in right" means aim that far above and right of where you want to hit. On a 2 MOA dot, the dot covers about 2 in at 100 yd and 4 in at 200 yd, so the app also says holds in dot widths when that\'s handy. With a ring (EOTech 68 MOA, Holosun 65 MOA), putting the bottom of the ring on the target holds about half the ring high: 34 MOA, roughly 34 in at 100 yd. Zero first (50 or 100 yd is common), and enter your dot and ring size on the rifle page so the picture is to scale.',
+  },
+  digitalScope: {
+    title: 'Digital and night vision scopes',
+    text: "Digital day/night scopes such as the DNT ZULUS HD have no turrets: you zero them in the menu by freezing the picture and moving the reticle onto the bullet hole. So the app treats them like a red dot and gives holds as inches (cm) at the target, using the reticle you see on the screen. Some have their own built-in calculator; use one or the other, not both stacked. Their reticles stay the same size on screen as you zoom, so hash marks don't keep a fixed MOA or MIL value: hold by the inches the app gives you.",
+  },
 };
 
 export const TRUING_GUIDE = `

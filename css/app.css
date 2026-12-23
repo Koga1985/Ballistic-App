@@ -1867,3 +1867,11 @@ form:not([data-optic]) .hold-only,
 form[data-optic='digital'] .dot-only {
   display: none;
 }
+.recipe-link {
+  display: block;
+  color: var(--text);
+  text-decoration: none;
+}
+.recipe-link b {
+  color: var(--accent);
+}

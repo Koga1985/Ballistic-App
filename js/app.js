@@ -49,7 +49,10 @@ import {
   undoPoint,
   viewSetup,
   windLabel,
+  holdOptic,
+  holdUnit,
 } from './ui-core.js';
+import { viewRecipes, viewRecipeForm, loadFromRecipe } from './ui-recipes.js';
 import {
   flagMph,
   fmtIn,
@@ -194,6 +197,14 @@ function route() {
       break;
     case 'checkup':
       html = viewCheckup();
+      tab = 'guns';
+      break;
+    case 'recipes':
+      html = viewRecipes();
+      tab = 'guns';
+      break;
+    case 'recipe':
+      html = viewRecipeForm(a || 'new');
       tab = 'guns';
       break;
     case 'compare':
@@ -1202,6 +1213,32 @@ app.addEventListener('click', async (e) => {
       persist();
       rerender();
       break;
+    case 'recipe-copy': {
+      const r = (state.recipes || []).find((x) => x.id === btn.dataset.id);
+      if (!r) break;
+      ui.recipeDraft = { ...r, id: undefined, name: r.name ? `${r.name} (copy)` : '', velocity: '', sd: '', es: '', group: '', status: 'testing', date: '' };
+      delete ui.recipeDraft.id;
+      location.hash = '#recipe/new';
+      toast('Copied. Change what you are testing, then Save.');
+      break;
+    }
+    case 'recipe-delete': {
+      const r = (state.recipes || []).find((x) => x.id === btn.dataset.id);
+      if (!r || !undoPoint(`Recipe ${store.recipeLabel(r)} deleted.`)) break;
+      state.recipes = state.recipes.filter((x) => x !== r);
+      for (const g of state.guns) for (const l of g.loads) if (l.recipeId === r.id) l.recipeId = '';
+      location.hash = '#recipes';
+      break;
+    }
+    case 'recipe-load': {
+      const r = (state.recipes || []).find((x) => x.id === btn.dataset.id);
+      const gun = store.findGun(state, document.querySelector('[data-recipe-gun]')?.value);
+      if (!r || !gun) break;
+      ui.loadDraft = loadFromRecipe(r, gun);
+      location.hash = `#load/${gun.id}/new`;
+      toast('Filled in from the recipe. Pick the bullet in the library above for its BC, then Save.');
+      break;
+    }
     case 'quick-view':
       S().quickView = btn.dataset.on === '1';
       persist();
@@ -1339,8 +1376,10 @@ app.addEventListener('click', async (e) => {
       const up = num(box.querySelector('[data-cold="up"]').value);
       const right = num(box.querySelector('[data-cold="right"]').value);
       if (!Number.isFinite(up) && !Number.isFinite(right)) return toast('Enter how far it landed from your aim (0 if centered).', true);
-      shot.offUpRad = toRad(units, (Number.isFinite(up) ? up : 0) * sign('up', 'high'));
-      shot.offRightRad = toRad(units, (Number.isFinite(right) ? right : 0) * sign('right', 'right'));
+      // Inches (cm) on the target from a red dot shooter: an angle at the shot's range.
+      const ang = (v) => (units === 'in' ? Math.atan2(readLen(v) * 0.0254, num(shot.rangeM) || 91.44) : toRad(units, v));
+      shot.offUpRad = ang((Number.isFinite(up) ? up : 0) * sign('up', 'high'));
+      shot.offRightRad = ang((Number.isFinite(right) ? right : 0) * sign('right', 'right'));
       persist();
       const off = store.coldBoreOffset(gun);
       toast(
@@ -1758,6 +1797,22 @@ app.addEventListener('submit', (e) => {
     const m = diameterMismatch(gun, load);
     toast(m ? `Load saved. ${mismatchText(m)}` : 'Load saved.', !!m);
     location.hash = !state.meta.setupDone && state.guns.length === 1 && gun.loads.length === 1 ? '#setup' : `#rifle/${gun.id}`;
+  } else if (kind === 'recipe') {
+    const id = form.dataset.id;
+    state.recipes = state.recipes || [];
+    const r = id === 'new' ? store.newRecipe() : state.recipes.find((x) => x.id === id);
+    if (!r) return;
+    readForm(form, r);
+    if (!String(r.cartridge).trim()) {
+      toast('Enter the cartridge.', true);
+      return;
+    }
+    if (id === 'new') state.recipes.push(r);
+    ui.recipeDraft = null;
+    store.markImportant(state, `You saved the recipe ${store.recipeLabel(r)}`);
+    persist();
+    toast('Recipe saved.');
+    location.hash = '#recipes';
   } else if (kind === 'log') {
     const gun = store.findGun(state, form.dataset.gun);
     const fd = new FormData(form);
@@ -1891,6 +1946,10 @@ app.addEventListener('submit', (e) => {
     }
     const rangeM = rangeToM(range, ru());
     const tu = gun.optic.turretUnits;
+    // A red dot or digital scope: the hold used, in inches (cm) at the target,
+    // saved as the same angle in the turret's units so truing still works.
+    const heldLen = holdOptic(gun) ? elev : null;
+    const elevSaved = heldLen !== null ? Number(dialElev(gun, Math.atan2(readLen(heldLen) * 0.0254, rangeM)).toFixed(2)) : elev;
     let calcElev = '';
     try {
       const row = computeAt([rangeM], gun, load, { ...state.shot, windMph: 0, windZonesOn: false }).rows[0];
@@ -1902,7 +1961,8 @@ app.addEventListener('submit', (e) => {
       id: store.newId(),
       date: fd.get('date') || new Date().toISOString().slice(0, 10),
       rangeM,
-      elev,
+      elev: elevSaved,
+      ...(heldLen !== null ? { heldLen, heldUnit: holdUnit() } : {}),
       wind: String(fd.get('wind') || '').trim(),
       units: tu,
       calcElev,

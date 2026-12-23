@@ -61,6 +61,7 @@ export function emptyState() {
     guns: [],
     selection: { gunId: null, loadId: null },
     targets: [],
+    recipes: [], // handload recipes: see newRecipe()
     targetStage: '',
     fieldTest: {}, // field-test checklist marks: { key: { status, note, at } }
     checkupOk: {}, // rifle checkup items marked fine: { key: true }
@@ -130,6 +131,7 @@ export function newLoad() {
     boxVelocity: '', // the factory box velocity, when picked from the library
     boxBarrelIn: '', // the maker's test barrel for it, inches
     card: null, // this load's range card span { from, to, step }, or null for the default
+    recipeId: '', // the handload recipe it was loaded from, '' = factory or not recorded
     zeroWith: '', // id of the load the scope is zeroed with, '' = its own zero
     zeroWithUpIn: '', // measured impact on that zero at 100 yd, inches (+ = high)
     zeroWithRightIn: '',
@@ -209,6 +211,9 @@ export function normalize(data) {
     });
     return gun;
   });
+  out.recipes = (Array.isArray(data.recipes) ? data.recipes : [])
+    .filter((r) => r && typeof r === 'object')
+    .map((r) => ({ ...newRecipe(), ...r, id: r.id || newId() }));
   out.timerRuns = (Array.isArray(data.timerRuns) ? data.timerRuns : []).filter((r) => r && Array.isArray(r.shots));
   out.targets = (Array.isArray(data.targets) ? data.targets : [])
     .filter((t) => t && Number(t.rangeM) > 0)
@@ -473,6 +478,41 @@ export function chronoByLot(load) {
 }
 
 /** A label like "140 gr Hornady ELD-M". */
+/** A handload recipe: the reloader's own notes. Lengths in inches. */
+export function newRecipe() {
+  return {
+    id: newId(),
+    name: '',
+    cartridge: '',
+    bullet: '',
+    weight: '',
+    powder: '',
+    charge: '',
+    primer: '',
+    brass: '',
+    firings: '',
+    trim: '',
+    coal: '',
+    cbto: '',
+    gunId: '',
+    status: 'testing', // 'testing' | 'proven' | 'retired'
+    velocity: '',
+    sd: '',
+    es: '',
+    group: '',
+    date: '',
+    notes: '',
+  };
+}
+
+export function recipeLabel(r) {
+  return (
+    r.name ||
+    [r.weight ? `${r.weight} gr` : '', r.bullet, r.charge !== '' && r.powder ? `over ${r.charge} gr ${r.powder}` : r.powder].filter(Boolean).join(' ') ||
+    'Unnamed recipe'
+  );
+}
+
 export function loadLabel(load) {
   const parts = [];
   if (load.weight) parts.push(`${load.weight} gr`);

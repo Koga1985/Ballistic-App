@@ -237,7 +237,14 @@ the Rifles tab). After setup the Shoot tab opens in **Trigger view**.
    the target instead of turret clicks: "hold 6 in high, 2 in right". For a
    red dot the app also draws your dot and ring with the aim point, and says
    the hold in dot terms where it can ("put the bottom of the ring on the
-   target"). The library fills in the dot and ring size. For a scope that isn't listed, type its name and tap
+   target"). The library fills in the dot and ring size. Spotting
+   corrections, DOPE you enter by hand ("hold used: 8 in high") and where
+   missed or cold-bore shots landed work in inches too.
+   **Handload recipes** (Rifles tab): bullet, powder, charge, primer, brass,
+   trim length, COAL and CBTO, with the velocity, SD, ES and group each one
+   gave. Copy a recipe to start the next test, and make a load from it in a
+   rifle: the load stays linked to its recipe. The app never suggests or
+   checks a charge; start from a current load manual. For a scope that isn't listed, type its name and tap
    **Look up specs**: it opens a web search for the spec sheet. The
    **Sight height helper** works it out from two measurements and the tube
    size. Sight height is from the center of the bore

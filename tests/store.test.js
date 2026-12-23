@@ -247,3 +247,17 @@ test('old app-wide range card settings are dropped when loading', () => {
   assert.equal(s.settings.card, undefined);
   assert.deepEqual(s.settings.minicard, { size: 'wrist', layout: 'today', copies: 1 });
 });
+
+test('handload recipes survive a reload and get ids; loads can point at one', () => {
+  const s = store.normalize({ recipes: [{ name: '140 ELD-M over H4350', cartridge: '6.5 Creedmoor', charge: 41.5, powder: 'H4350' }, null, 'junk'] });
+  assert.equal(s.recipes.length, 1);
+  assert.ok(s.recipes[0].id);
+  assert.equal(s.recipes[0].status, 'testing');
+  assert.equal(store.recipeLabel(s.recipes[0]), '140 ELD-M over H4350');
+  assert.equal(
+    store.recipeLabel({ ...store.newRecipe(), weight: 77, bullet: 'Sierra TMK', charge: 24, powder: 'Varget' }),
+    '77 gr Sierra TMK over 24 gr Varget',
+  );
+  assert.deepEqual(store.normalize({}).recipes, []);
+  assert.equal(store.newLoad().recipeId, '');
+});

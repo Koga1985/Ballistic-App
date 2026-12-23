@@ -1040,7 +1040,11 @@ function coldOffsetForm(gun, todays) {
       <div class="grid three">
         <label>Up/down<input inputmode="decimal" data-cold="up" placeholder="0.2"></label>
         <label>&nbsp;${sel('updir', 'high', 'low')}</label>
-        <label>Units${sel('units', rtu, rtu === 'MIL' ? 'MOA' : 'MIL')}</label>
+        <label>Units${
+          holdOptic(gun)
+            ? `<select data-cold="units" aria-label="Units"><option value="in">${metric() ? 'cm' : 'inches'}</option><option>MOA</option></select>`
+            : sel('units', rtu, rtu === 'MIL' ? 'MOA' : 'MIL')
+        }</label>
         <label>Left/right<input inputmode="decimal" data-cold="right" placeholder="0.1"></label>
         <label>&nbsp;${sel('rightdir', 'right', 'left')}</label>
         <label>&nbsp;<button class="btn primary" data-action="cold-offset" data-shot="${c.id}">Save</button></label>
@@ -1095,7 +1099,7 @@ export function viewShots(gunId, { details = false } = {}) {
             .slice(0, 20)
             .map(
               (x) =>
-                `<li><div><b class="${x.hit ? 'hit-text' : 'warn-text'}">${x.hit ? 'Hit' : 'Miss'}</b> · ${fmt(mToRange(x.rangeM, ru()), 0)} ${ru()}${x.elev !== undefined && x.elev !== '' ? ` · dialed ${esc(x.elev)} ${esc(x.units || '')}` : ''}<div class="muted small">${esc(x.date)}${x.target ? ` · ${esc(x.target)}` : ''} · ${esc(loadName(x.loadId))}${Number.isFinite(x.offUpRad) ? ` · landed ${offText(gun, x.offUpRad + (Number(x.coldUpRad) || 0), x.offRightRad + (Number(x.coldRightRad) || 0))}` : ''}</div></div>${Number.isFinite(x.offUpRad) ? `<button class="btn small" data-action="cold-clear" data-gun="${gun.id}" data-shot="${x.id}" aria-label="Remove where this shot landed">✕</button>` : ''}</li>`,
+                `<li><div><b class="${x.hit ? 'hit-text' : 'warn-text'}">${x.hit ? 'Hit' : 'Miss'}</b> · ${fmt(mToRange(x.rangeM, ru()), 0)} ${ru()}${x.elev !== undefined && x.elev !== '' ? ` · dialed ${esc(x.elev)} ${esc(x.units || '')}` : ''}<div class="muted small">${esc(x.date)}${x.target ? ` · ${esc(x.target)}` : ''} · ${esc(loadName(x.loadId))}${Number.isFinite(x.offUpRad) ? ` · landed ${offText(gun, x.offUpRad + (Number(x.coldUpRad) || 0), x.offRightRad + (Number(x.coldRightRad) || 0), x.rangeM)}` : ''}</div></div>${Number.isFinite(x.offUpRad) ? `<button class="btn small" data-action="cold-clear" data-gun="${gun.id}" data-shot="${x.id}" aria-label="Remove where this shot landed">✕</button>` : ''}</li>`,
             )
             .join('')}</ul></div>`
         : ''
@@ -1119,7 +1123,13 @@ export function viewShots(gunId, { details = false } = {}) {
     }</div>`;
 }
 
-function offText(gun, upRad, rightRad) {
+function offText(gun, upRad, rightRad, rangeM) {
+  if (holdOptic(gun)) {
+    // A red dot or digital scope: as a length at the shot's range (or 100 yd/m).
+    const r = rangeM > 0 ? rangeM : metric() ? 100 : 91.44;
+    const lu = holdUnit();
+    return `${fmtHold(Math.abs(holdLen(upRad, r)))} ${lu} ${upRad >= 0 ? 'high' : 'low'}, ${fmtHold(Math.abs(holdLen(rightRad, r)))} ${lu} ${rightRad >= 0 ? 'right' : 'left'}${rangeM > 0 ? '' : ` at 100 ${metric() ? 'm' : 'yd'}`}`;
+  }
   const rtu = gun.optic.reticleUnits || gun.optic.turretUnits;
   const d = rtu === 'MIL' ? 2 : 1;
   return `${fmt(Math.abs(radTo(rtu, upRad)), d)} ${upRad >= 0 ? 'high' : 'low'}, ${fmt(Math.abs(radTo(rtu, rightRad)), d)} ${rightRad >= 0 ? 'right' : 'left'} ${rtu}`;
@@ -1137,7 +1147,7 @@ function coldSummary(gun) {
 function spotCard() {
   const { gun } = selected();
   const rtu = gun.optic.reticleUnits || gun.optic.turretUnits;
-  if (!spot.units) spot.units = rtu;
+  if (!spot.units) spot.units = holdOptic(gun) ? 'in' : rtu;
   const seg = (key, a, b, la, lb) => `<div class="seg">
       <button class="${spot[key] === a ? 'on' : ''}" data-action="spot-dir" data-key="${key}" data-val="${a}">${la}</button>
       <button class="${spot[key] === b ? 'on' : ''}" data-action="spot-dir" data-key="${key}" data-val="${b}">${lb}</button>
@@ -1215,12 +1225,27 @@ export function spotOutHtml() {
   const elevMoveClicks = Math.round((dialElev(gun, c.elevRad) - dialElev(gun, c.row.elevRad)) / click);
   const w = radTo(rtu, c.windRad);
   const wf = c.windFix;
-  return `<div class="sol">
+  const hold = holdOptic(gun);
+  const rangeM = num(state.shot.rangeM);
+  const lu = holdUnit();
+  const upNow = holdLen(c.row.elevRad, rangeM);
+  const upNew = holdLen(c.elevRad, rangeM);
+  const holdBlocks = `<div class="sol">
+      <div class="big"><div class="lbl">New hold</div><div class="val">${fmtHold(Math.abs(upNew))} <small>${lu} ${upNew >= 0 ? 'high' : 'low'}</small></div>
+        <div class="sub">was ${fmtHold(Math.abs(upNow))} ${lu} ${upNow >= 0 ? 'high' : 'low'}</div></div>
+      <div class="big"><div class="lbl">New wind hold</div><div class="val">${dirLabel(c.windRad, 'R', 'L')} ${fmtHold(Math.abs(holdLen(c.windRad, rangeM)))} <small>${lu}</small></div>
+        <div class="sub">was ${dirLabel(c.row.windRad, 'R', 'L')} ${fmtHold(Math.abs(holdLen(c.row.windRad, rangeM)))} ${lu}</div></div>
+    </div>`;
+  return `${
+    hold
+      ? holdBlocks
+      : `<div class="sol">
       <div class="big"><div class="lbl">New elevation</div><div class="val">${c.elevRad >= 0 ? 'U' : 'D'} ${fmt(Math.abs(e), d)} <small>${tu}</small></div>
         <div class="sub">${elevMoveClicks ? `${Math.abs(elevMoveClicks)} clicks ${elevMoveClicks > 0 ? 'more up' : 'down'} from now` : 'no change'}</div></div>
       <div class="big"><div class="lbl">New wind hold</div><div class="val">${dirLabel(c.windRad, 'R', 'L')} ${fmt(Math.abs(w), rd)} <small>${rtu}</small></div>
         <div class="sub">was ${dirLabel(c.row.windRad, 'R', 'L')} ${fmt(Math.abs(radTo(rtu, c.row.windRad)), rd)}</div></div>
-    </div>
+    </div>`
+  }
     ${
       wf
         ? `<p class="hint">That wind hold matches about <b>${windLabel(wf.mph)} ${S().windUnit} from ${degToClock(wf.fromDeg)} o'clock</b>. If the wind is steady, use it for the next targets.</p>`

@@ -37,10 +37,15 @@ import {
   ufield,
   ui,
   welcomeCard,
+  holdOptic,
+  holdUnit,
+  holdLen,
+  fmtHold,
 } from './ui-core.js';
 import { backupBanner, fmtIn, safeAir } from './ui-shoot.js';
 import { tip, welcomeNote } from './ui-settings.js';
 import { openItems } from './ui-checkup.js';
+import { recipePicker } from './ui-recipes.js';
 import { rerender } from './app.js';
 
 // ---------- guns ----------
@@ -79,7 +84,8 @@ export function viewGuns() {
     ${sample ? `<div class="card banner"><div><b>Sample data</b><div class="muted small">A made-up rifle to try the app with.</div></div><button class="btn small" data-action="sample-remove">Remove it</button></div>` : ''}
     ${state.guns.length ? checkupLink() : ''}
     ${list || welcomeCard()}
-    ${state.guns.length ? '<a class="btn primary wide" href="#gun/new">Add a rifle</a>' : ''}`;
+    ${state.guns.length ? '<a class="btn primary wide" href="#gun/new">Add a rifle</a>' : ''}
+    ${state.guns.length ? `<a class="btn wide" href="#recipes">Handload recipes${state.recipes?.length ? ` (${state.recipes.length})` : ''}</a>` : ''}`;
 }
 
 function checkupLink() {
@@ -134,6 +140,7 @@ export function viewRifle(id) {
       <div class="nav-list">
         <a href="#log/${g.id}"><b>Log</b><span>${store.roundCount(g)} rounds${life > 0 ? ` · ${fmt((store.roundCount(g) / life) * 100, 0)}% of barrel life` : ''}</span></a>
         <a href="#progress/${g.id}"><b>Getting better</b><span>${(g.shots || []).length} shots recorded</span></a>
+        <a href="#recipes"><b>Handload recipes</b><span>${(state.recipes || []).filter((r) => r.gunId === g.id || (cartridgeFor(r.cartridge) && sameCartridge(cartridgeFor(r.cartridge), g.caliber))).length} for this caliber</span></a>
         <a href="#dev/${g.id}"><b>Load development</b><span>${g.loadDev.length} test${g.loadDev.length === 1 ? '' : 's'}</span></a>
         <a href="#gun/${g.id}"><b>Scopes and setups</b><span>${1 + (g.altScopes?.length || 0)} scope${g.altScopes?.length ? 's' : ''} · ${g.zeroShifts.length} setup${g.zeroShifts.length === 1 ? '' : 's'}</span></a>
         <a href="#sharegun/${g.id}"><b>Share</b><span>QR code, link or file</span></a>
@@ -178,7 +185,7 @@ export function viewGunForm(id) {
       <div id="scope-results">${scopeResultsHtml('')}</div>
     </div>
     <div class="grid">
-      ${select('Optic type', 'optic.kind', ['dot', 'digital'].includes(o.kind) ? o.kind : 'scope', [
+      ${select(`Optic type ${tip('redDotHolds')}${tip('digitalScope')}`, 'optic.kind', ['dot', 'digital'].includes(o.kind) ? o.kind : 'scope', [
         ['scope', 'Scope / LPVO'],
         ['dot', 'Red dot (1x)'],
         ['digital', 'Digital / night vision'],
@@ -312,7 +319,8 @@ export function viewLoadForm(gunId, loadId) {
   if (!gun) return '<div class="card">Rifle not found.</div>';
   const existing = loadId !== 'new' ? gun.loads.find((l) => l.id === loadId) : null;
   if (loadId !== 'new' && !existing) return '<div class="card">Load not found.</div>';
-  const l = existing || store.newLoad();
+  const l = existing || { ...store.newLoad(), ...(ui.loadDraft || {}) };
+  if (!existing) ui.loadDraft = null;
   const cart = cartridgeFor(gun.caliber);
   const mismatch = existing ? diameterMismatch(gun, l) : null;
   return `<div class="card">
@@ -330,6 +338,7 @@ export function viewLoadForm(gunId, loadId) {
       ${field('Bullet', 'bullet', l.bullet, 'placeholder="140 gr ELD-M"')}
       ${field('Weight (gr)', 'weight', l.weight, `${NUM} required`)}
       ${field('Diameter (in)', 'diameter', l.diameter, NUM, '.264 for 6.5 mm, .308 for .30 cal')}
+      ${recipePicker(gun, l)}
 
       ${select(`Drag model ${tip('dragModel')}`, 'dragModel', l.dragModel, [
         ['G7', 'G7 (boat-tail, long range)'],
@@ -1186,7 +1195,11 @@ export function viewDope(gunId, loadId) {
       return `<li class="dope-entry">
         <div class="dope-main">
           <span class="dope-range">${fmt(mToRange(d.rangeM, ru()), 0)} ${ru()}</span>
-          <span><b>${esc(d.elev)}</b> ${esc(d.units)}${d.wind ? ` · wind ${esc(d.wind)}` : ''}</span>
+          <span><b>${esc(d.elev)}</b> ${esc(d.units)}${
+            holdOptic(gun)
+              ? ` <span class="muted">(hold ${fmtHold(Math.abs(holdLen(toRad(d.units, num(d.elev) * trackingOf(gun)), d.rangeM)))} ${holdUnit()} ${num(d.elev) >= 0 ? 'high' : 'low'})</span>`
+              : ''
+          }${d.wind ? ` · wind ${esc(d.wind)}` : ''}</span>
         </div>
         ${store.dopeFromOtherScope(gun, d) ? `<div class="small warn-text">Shot with ${esc(d.scope)}, not the scope on now: not used for truing or the Shoot tab.</div>` : ''}
         ${store.dopeSetup(d) ? `<div class="small muted">Setup: ${esc(store.dopeSetup(d))}${Number(d.setup?.mvFps) ? ` (${d.setup.mvFps > 0 ? '+' : ''}${d.setup.mvFps} fps)` : ''}</div>` : ''}
@@ -1205,13 +1218,17 @@ export function viewDope(gunId, loadId) {
   return `${backupBanner()}
     <div class="card">
       <label class="full">Rifle · load ${profileSelect()}</label>
-      <p class="muted">DOPE is saved for this rifle and this load only. Record what you actually dialed to hit, with the day's conditions.</p>
+      <p class="muted">DOPE is saved for this rifle and this load only. Record what you actually ${holdOptic(gun) ? 'held' : 'dialed'} to hit, with the day's conditions.</p>
     </div>
     <form class="card" data-form="dope">
       <h2>Add DOPE</h2>
       <div class="grid">
         <label>Range (${ru()})<input name="range" inputmode="decimal" required value="${esc(p.range ?? '')}"></label>
-        <label>Elevation dialed (${tu})<input name="elev" inputmode="decimal" required value="${esc(p.elev ?? '')}"></label>
+        ${
+          holdOptic(gun)
+            ? `<label>Hold used (${holdUnit()}, − if low) ${tip('redDotHolds')}<input name="elev" inputmode="decimal" required value="${esc(p.heldLen ?? '')}" placeholder="e.g. 8 for 8 ${holdUnit()} high"></label>`
+            : `<label>Elevation dialed (${tu})<input name="elev" inputmode="decimal" required value="${esc(p.elev ?? '')}"></label>`
+        }
         <label>Windage used<input name="wind" value="${esc(p.wind ?? '')}" placeholder="e.g. L 0.4"></label>
         <label>Date<input name="date" type="date" value="${esc(p.date ?? today)}"></label>
       </div>
