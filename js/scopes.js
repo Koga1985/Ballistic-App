@@ -11,6 +11,7 @@ const SRC = {
   sigDmr: 'https://www.sigsauer.com/tango-dmr-3-18x44mm.html',
   sigT4: 'https://www.sigsauer.com/media/sigsauer/resources/19SIG2958-TANGO4-7400252-01-R02-HR.pdf',
   sigMsr: 'https://www.sigsauer.com/tango-msr-compact-1-6x24mm.html',
+  sigMsr10: 'https://www.opticsplanet.com/sig-sauer-tango-1-10x28-rifle-scope-34mm-tube-second-focal-plane.html',
   nfAtacr7: 'https://www.primaryarms.com/nightforce-atacr-f1-7-35x56mm-ffp-rifle-scope-mil-r-reticle',
   nfAtacr5: 'https://cdn.shopify.com/s/files/1/0604/4313/files/Nightforce_ATACR_5-25x56_Information_Sheet.pdf',
   nfNx8: 'https://www.silencershop.com/nightforce-nx8-2-5-20x50mm-f1-mil-xt-reticle.html',
@@ -76,6 +77,18 @@ const RAW = [
   ['Sig Sauer', 'Tango-DMR', '3-18x44', 34, 'FFP', 'MOA', 0.25, 152, SRC.sigDmr],
   ['Sig Sauer', 'Tango4', '6-24x50', 30, 'FFP', 'MIL', 0.1, 17, SRC.sigT4],
   ['Sig Sauer', 'Tango-MSR', '1-6x24', 30, 'SFP', 'MOA', 0.5, null, SRC.sigMsr, 'BDC reticle, calibrated at 6x. Sig lists over 80 MOA of travel.'],
+  [
+    'Sig Sauer',
+    'Tango-MSR',
+    '1-10x28',
+    34,
+    'SFP',
+    'MOA',
+    0.5,
+    100,
+    SRC.sigMsr10,
+    'MSR BDC10 reticle, calibrated at 10x. 100 MOA of travel (retailer listings). One retailer lists a first focal plane version: check yours.',
+  ],
   ['Nightforce', 'ATACR F1', '7-35x56', 34, 'FFP', 'MIL', 0.1, 29, SRC.nfAtacr7, 'Some listings give 27 MIL for some versions.'],
   ['Nightforce', 'ATACR F1', '5-25x56', 34, 'FFP', 'MIL', 0.1, 35, SRC.nfAtacr5],
   ['Nightforce', 'ATACR F1', '5-25x56', 34, 'FFP', 'MOA', 0.25, 120, SRC.nfAtacr5],
@@ -187,6 +200,8 @@ const RETICLES = {
   ],
   // Sig gives the dot and semicircle; the holdover marks are in the manual.
   'Sig Sauer|Tango-MSR|1-6x24|MOA': [['MSR BDC6', 'bdc', { dot: 1, ring: 10.85, arc: 'lower' }]],
+  // Its sizes and marks aren't published online: enter them from the manual.
+  'Sig Sauer|Tango-MSR|1-10x28|MOA': [['MSR BDC10', 'bdc']],
   'Nightforce|ATACR F1|7-35x56|MIL': [
     ['MIL-XT', 'tree'],
     ['MIL-C', 'hash'],

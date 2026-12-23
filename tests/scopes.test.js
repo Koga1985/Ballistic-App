@@ -186,3 +186,20 @@ test('a BDC hold can be typed as a number or a mark', async () => {
   assert.ok(Number.isNaN(bdcParseHold(b, 'banana')));
   assert.ok(Number.isNaN(bdcParseHold(b, '')));
 });
+
+test('Sig Tango-MSR 1-10x28 is in the library', () => {
+  const e = searchScopes('tango msr 1-10')[0];
+  const o = opticFrom(e);
+  assert.equal(o.name, 'Sig Sauer Tango-MSR 1-10x28');
+  assert.equal(o.tubeMm, 34);
+  assert.equal(o.focalPlane, 'SFP');
+  assert.equal(o.calibratedMag, 10);
+  assert.equal(o.turretUnits, 'MOA');
+  assert.equal(o.clickValue, 0.5);
+  assert.equal(o.maxElevation, 100);
+  assert.equal(o.reticle, 'MSR BDC10');
+  assert.equal(o.reticleStyle, 'bdc');
+  assert.equal(o.bdcMarks, '', 'not published online: from the manual');
+  // The 1-6 is still found on its own.
+  assert.equal(opticFrom(searchScopes('tango msr 1-6')[0]).reticle, 'MSR BDC6');
+});
