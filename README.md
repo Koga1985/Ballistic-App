@@ -250,7 +250,11 @@ the Rifles tab). After setup the Shoot tab opens in **Trigger view**.
    manual's subtension chart where the maker doesn't publish them online. With a BDC
    the big number, range cards and Talk give the hold and the mark ("Hold
    6.9 MOA · shoe–#1"), not clicks. Scopes saved earlier get their reticle
-   filled in when the library sells that scope with only one. Spotting
+   filled in when the library sells that scope with only one. BDC DOPE can be
+   typed as a mark ("shoe", "#2"), and the Shoot tab and range card list the
+   distance each mark matches today. **Second focal plane power:** pick the
+   power you're on (1×–6× on a 1-6x) and every reticle hold, BDC mark and
+   wind hold is converted for it; dialing is unchanged. Spotting
    corrections, DOPE you enter by hand ("hold used: 8 in high") and where
    missed or cold-bore shots landed work in inches too.
    **Handload recipes** (Rifles tab): bullet, powder, charge, primer, brass,

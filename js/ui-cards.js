@@ -20,6 +20,8 @@ import {
   bdcOptic,
   bdcOf,
   elevHead,
+  retHold,
+  powerNote,
   holdUnit,
   holdLen,
   fmtHold,
@@ -49,7 +51,7 @@ import {
   ui,
   windLabel,
 } from './ui-core.js';
-import { dialNow, safeAir } from './ui-shoot.js';
+import { dialNow, safeAir, markRangesHtml } from './ui-shoot.js';
 import { rerender } from './app.js';
 
 // ---------- range card ----------
@@ -299,7 +301,7 @@ export function cardTable(gun = selected().gun, load = selected().load, { hint =
   const body = res.rows
     .map((r, i) => {
       const e = dialElev(gun, r.elevRad);
-      const w = radTo(rtu, r.windRad);
+      const w = retHold(gun, r.windRad);
       const dope = store.dopeNear(load, r.rangeM, 2, gun);
       const other = dope ? null : store.dopeNear(load, r.rangeM, 2, gun, { anySetup: true });
       const beyond = limitYd !== null && r.rangeM / 0.9144 > limitYd + 0.5;
@@ -307,7 +309,7 @@ export function cardTable(gun = selected().gun, load = selected().load, { hint =
       return `<tr class="${cls}">
         <td>${fmt(mToRange(r.rangeM, ru()), 0)}</td>
         <td><b>${cardElev(gun, r.elevRad, d, r.rangeM)}</b></td>
-        ${hold ? '' : bdc ? (marks ? `<td>${esc(bdcShort(bdcOf(gun), radTo(rtu, r.elevRad)))}</td>` : '') : `<td>${Math.round((travelSplit(gun, r.elevRad)?.dial ?? e) / click)}</td>`}
+        ${hold ? '' : bdc ? (marks ? `<td>${esc(bdcShort(bdcOf(gun), retHold(gun, r.elevRad)))}</td>` : '') : `<td>${Math.round((travelSplit(gun, r.elevRad)?.dial ?? e) / click)}</td>`}
         <td>${windMph ? `${dirLabel(r.windRad, 'R', 'L')} ${hold ? fmtHold(Math.abs(holdLen(r.windRad, r.rangeM))) : fmt(Math.abs(w), rd)}` : '–'}</td>
         ${(fv[i] || []).map((b) => `<td>${windCell(gun, b.rad, r.rangeM, rd)}</td>`).join('')}
         <td>${fmt(r.velocityFps, 0)}</td>
@@ -317,7 +319,8 @@ export function cardTable(gun = selected().gun, load = selected().load, { hint =
       </tr>`;
     })
     .join('');
-  return `<p class="setup-line${activeShift(gun) ? ' on' : ''}">${esc(setupText(gun))}</p>
+  return `<p class="setup-line${activeShift(gun) ? ' on' : ''}">${esc(setupText(gun))}${powerNote(gun) ? ` · reticle holds ${esc(powerNote(gun))}` : ''}</p>
+    ${bdc ? markRangesHtml(gun, load) : ''}
     <div class="table-wrap"><table class="card-table">
     <thead><tr><th>${ru()}</th>${hold ? `<th>Hold ${holdUnit()}</th>` : bdc ? `<th>Hold ${rtu}</th>${marks ? '<th>Hold on</th>' : ''}` : `<th>Elev ${tu}</th><th>Clicks</th>`}<th>Wind now${windMph ? ` @${fmt(showWind(windMph), 0)}` : ''}</th>${bracketSpeedsMph()
       .map((m) => `<th>${windLabel(m)} ${S().windUnit}</th>`)
@@ -333,7 +336,7 @@ function cardHint(gun) {
   const rtu = o.reticleUnits || tu;
   if (bdcOptic(gun))
     return `<p class="hint">BDC reticle: hold elevation in the reticle, dial only to zero. "Hold ${rtu}" is how far above the target to hold (↑), at ${
-      o.focalPlane === 'SFP' ? `${o.calibratedMag || 'the calibrated'}× (second focal plane)` : 'any power'
+      o.focalPlane === 'SFP' ? `${o.powerNow || o.calibratedMag || 'the calibrated'}× (second focal plane)` : 'any power'
     }. "Hold on" names the mark: dot = bottom of the center dot, shoe = bottom of the horseshoe, #2 = holdover mark 2, #2–3 = between marks 2 and 3, #4+ = past mark 4. Wind columns: ${rtu} hold for a full-value wind at each speed. Shaded rows: transonic (orange) and subsonic (red).</p>`;
   if (holdOptic(gun))
     return `<p class="hint">Holds are ${holdUnit() === 'cm' ? 'centimeters' : 'inches'} at the target for your ${o.kind === 'dot' ? 'red dot' : 'scope (no turrets to dial)'}: ↑ hold high, ↓ hold low. Wind columns: hold for a full-value (3 or 9 o'clock) wind at each speed, without spin drift; "Wind now" uses the Shoot tab's wind and includes spin drift. Shaded rows: transonic (orange) and subsonic (red). DOPE column: your saved elevation at that range (in ${tu}), shot with the setup picked now.</p>`;
@@ -808,7 +811,7 @@ export function stageCards() {
       if (Number.isFinite(num(t.azimuthDeg))) shot.azimuthDeg = num(t.azimuthDeg);
       const r = computeAt([t.rangeM], gun, load, shot).rows[0];
       if (!r) return [t.name, fmt(mToRange(t.rangeM, ru()), 0), '', '–', '–', '–'];
-      const w = radTo(rtu, r.windRad);
+      const w = retHold(gun, r.windRad);
       return [
         t.name,
         fmt(mToRange(t.rangeM, ru()), 0),

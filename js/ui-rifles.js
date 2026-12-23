@@ -38,6 +38,10 @@ import {
   ui,
   welcomeCard,
   holdOptic,
+  bdcOptic,
+  bdcOf,
+  retScale,
+  powerNote,
   holdUnit,
   holdLen,
   fmtHold,
@@ -1257,7 +1261,9 @@ export function viewDope(gunId, loadId) {
           <span><b>${esc(d.elev)}</b> ${esc(d.units)}${
             holdOptic(gun)
               ? ` <span class="muted">(hold ${fmtHold(Math.abs(holdLen(toRad(d.units, num(d.elev) * trackingOf(gun)), d.rangeM)))} ${holdUnit()} ${num(d.elev) >= 0 ? 'high' : 'low'})</span>`
-              : ''
+              : d.heldBdc !== undefined
+                ? ` <span class="muted">(held ${esc(d.heldBdc)}${d.heldPower ? ` at ${esc(d.heldPower)}×` : ''})</span>`
+                : ''
           }${d.wind ? ` · wind ${esc(d.wind)}` : ''}</span>
         </div>
         ${store.dopeFromOtherScope(gun, d) ? `<div class="small warn-text">Shot with ${esc(d.scope)}, not the scope on now: not used for truing or the Shoot tab.</div>` : ''}
@@ -1277,7 +1283,7 @@ export function viewDope(gunId, loadId) {
   return `${backupBanner()}
     <div class="card">
       <label class="full">Rifle · load ${profileSelect()}</label>
-      <p class="muted">DOPE is saved for this rifle and this load only. Record what you actually ${holdOptic(gun) ? 'held' : 'dialed'} to hit, with the day's conditions.</p>
+      <p class="muted">DOPE is saved for this rifle and this load only. Record what you actually ${holdOptic(gun) || bdcOptic(gun) ? 'held' : 'dialed'} to hit, with the day's conditions.</p>
     </div>
     <form class="card" data-form="dope">
       <h2>Add DOPE</h2>
@@ -1286,7 +1292,9 @@ export function viewDope(gunId, loadId) {
         ${
           holdOptic(gun)
             ? `<label>Hold used (${holdUnit()}, − if low) ${tip('redDotHolds')}<input name="elev" inputmode="decimal" required value="${esc(p.heldLen ?? '')}" placeholder="e.g. 8 for 8 ${holdUnit()} high"></label>`
-            : `<label>Elevation dialed (${tu})<input name="elev" inputmode="decimal" required value="${esc(p.elev ?? '')}"></label>`
+            : bdcOptic(gun)
+              ? `<label>Hold used (${esc(o.reticleUnits || tu)}, or a mark) ${tip('reticleStyle')}<input name="elev" required value="${esc(p.heldBdc ?? p.elev ?? '')}" placeholder="e.g. 6.9, shoe, #2" autocomplete="off"><small class="muted">BDC: what you held${powerNote(gun) ? ` ${esc(powerNote(gun))}` : ''}. A number in ${esc(o.reticleUnits || tu)} (− if under), or a mark: dot, shoe, #1, #2…</small></label>`
+              : `<label>Elevation dialed (${tu})<input name="elev" inputmode="decimal" required value="${esc(p.elev ?? '')}"></label>`
         }
         <label>Windage used<input name="wind" value="${esc(p.wind ?? '')}" placeholder="e.g. L 0.4"></label>
         <label>Date<input name="date" type="date" value="${esc(p.date ?? today)}"></label>

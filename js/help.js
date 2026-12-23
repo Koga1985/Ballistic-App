@@ -94,6 +94,10 @@ export const TERMS = {
     title: 'Turret tracking',
     text: 'Many scopes move a bit more or less than the turret says. Shoot a tall target: dial a large amount (say 10 MIL) at 100 yd and measure how far the group moved. The calculator on the rifle screen works out the percentage, and the app scales every click by it.',
   },
+  sfpPower: {
+    title: 'Power on a second focal plane scope',
+    text: "On a second focal plane scope (most LPVOs and many hunting scopes) the reticle stays the same size while the target grows, so its marks are only true at one power, the calibrated one (often the top power). At lower power each mark covers more: at 4x on a scope calibrated at 6x, every mark covers 1.5 times as much. Pick the power you're on and the app converts every reticle hold, BDC mark and wind hold for it. Turret dialing isn't affected. Easiest is to shoot at the calibrated power whenever you hold.",
+  },
   gunAction: {
     title: 'Bolt gun or AR',
     text: "Which kind of rifle it is. An AR's scope sits much higher above the bore (usually 2.5–2.8 in on a riser mount, against about 1.5–2.2 in on a bolt gun), which changes every hold inside about 200 yd; the checkup warns when an AR's sight height looks like a bolt gun's. The sight height helper measures at the bolt on a bolt gun and at the barrel on an AR, where the bolt is hidden in the upper. ARs are often zeroed at 50 yd, which crosses again near 200 yd: the range card shows both crossings.",

@@ -1910,3 +1910,14 @@ form:not([data-gun-action='ar']) .ar-only,
 form[data-gun-action='ar'] .not-ar {
   display: none;
 }
+
+.power-row {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  flex-wrap: wrap;
+  margin-bottom: 0.5rem;
+}
+.power-row .chips {
+  margin: 0;
+}

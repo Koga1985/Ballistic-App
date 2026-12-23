@@ -171,3 +171,18 @@ test('BDC card marks are short, and saved scopes get their reticle', async () =>
   assert.equal(libraryReticlesFor(dmr).length, 2);
   assert.equal(mine.reticle, 'My own', 'a reticle you typed is kept');
 });
+
+test('a BDC hold can be typed as a number or a mark', async () => {
+  const { bdcParseHold } = await import('../js/reticle.js');
+  const b = { dot: 1, ring: 10.85, marks: '9, 13.5, 18.5' };
+  assert.equal(bdcParseHold(b, '6.9'), 6.9);
+  assert.equal(bdcParseHold(b, '-1'), -1);
+  assert.equal(bdcParseHold(b, 'center'), 0);
+  assert.equal(bdcParseHold(b, 'dot'), 0.5);
+  assert.equal(bdcParseHold(b, 'Shoe'), 5.425);
+  assert.equal(bdcParseHold(b, '#2'), 13.5);
+  assert.equal(bdcParseHold(b, 'mark 3'), 18.5);
+  assert.ok(Number.isNaN(bdcParseHold(b, '#7')));
+  assert.ok(Number.isNaN(bdcParseHold(b, 'banana')));
+  assert.ok(Number.isNaN(bdcParseHold(b, '')));
+});

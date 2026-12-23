@@ -1,4 +1,5 @@
 import * as store from './store.js';
+import { bdcParseHold, bdcShort } from './reticle.js';
 import { trueMuzzleVelocity, trueBallisticCoefficient, trackingPercent } from './solver.js';
 import { gunFileJson } from './share.js';
 import { parseChrono, guessUnit, stats as chronoStats, tempSensitivity } from './chrono.js';
@@ -50,6 +51,10 @@ import {
   viewSetup,
   windLabel,
   holdOptic,
+  bdcOptic,
+  bdcOf,
+  retHold,
+  retScale,
   holdUnit,
 } from './ui-core.js';
 import { viewRecipes, viewRecipeForm, loadFromRecipe } from './ui-recipes.js';
@@ -1094,7 +1099,7 @@ app.addEventListener('click', async (e) => {
         const w = radTo(tu, row.windRad);
         ui.pendingDope = {
           range: fmtIn(mToRange(rangeM, ru()), 0),
-          elev: fmtIn(dialElev(gun, row.elevRad), d),
+          elev: bdcOptic(gun) ? fmtIn(retHold(gun, row.elevRad), 1) : fmtIn(dialElev(gun, row.elevRad), d),
           wind: Math.abs(w) > 0.0001 ? `${dirLabel(row.windRad, 'R', 'L')} ${fmtIn(Math.abs(w), d)}` : '',
         };
         location.hash = `#dope/${gun.id}/${load.id}`;
@@ -1283,17 +1288,32 @@ app.addEventListener('click', async (e) => {
       });
       break;
     }
+    case 'power-set': {
+      const { gun } = selected();
+      if (!gun) break;
+      const p = Number(btn.dataset.power);
+      gun.optic.powerNow = p === Number(gun.optic.calibratedMag) ? '' : p;
+      persist();
+      refreshDerived();
+      toast(gun.optic.powerNow ? `Reticle holds converted for ${p}×.` : `Back to ${p}× (calibrated).`);
+      break;
+    }
     case 'shot-record': {
       const { gun, load } = selected();
       const rangeM = num(sh.rangeM);
       if (!gun || !load || !(rangeM > 0)) return toast('Enter a range first.', true);
       let elev = '';
+      let held = null;
       let cb = null;
       try {
         const res = computeShot([rangeM], gun, load);
         const row = res.rows[0];
         cb = res.coldBore || null;
         if (row) elev = Number(dialElev(gun, row.elevRad).toFixed(2));
+        if (row && bdcOptic(gun)) {
+          const h = retHold(gun, row.elevRad);
+          held = { held: Number(h.toFixed(1)), heldUnits: gun.optic.reticleUnits || gun.optic.turretUnits, mark: bdcShort(bdcOf(gun), h) };
+        }
       } catch {
         /* still record the hit or miss */
       }
@@ -1306,6 +1326,7 @@ app.addEventListener('click', async (e) => {
         hit: btn.dataset.hit === '1',
         elev,
         units: gun.optic.turretUnits,
+        ...(held || {}),
         setup: activeShift(gun)?.name || '',
         ...(cb ? { coldUpRad: cb.upRad, coldRightRad: cb.rightRad } : {}),
       });
@@ -1594,7 +1615,7 @@ app.addEventListener('click', async (e) => {
       const w = radTo(tu, c.windRad);
       ui.pendingDope = {
         range: fmtIn(mToRange(num(sh.rangeM), ru()), 0),
-        elev: fmtIn(dialElev(gun, c.elevRad), d),
+        elev: bdcOptic(gun) ? fmtIn(retHold(gun, c.elevRad), 1) : fmtIn(dialElev(gun, c.elevRad), d),
         wind: Math.abs(w) > 0.0001 ? `${dirLabel(c.windRad, 'R', 'L')} ${fmtIn(Math.abs(w), d)}` : '',
         notes: 'Corrected from a spotted miss',
       };
@@ -1961,9 +1982,12 @@ app.addEventListener('submit', (e) => {
     const { gun, load } = selected();
     const fd = new FormData(form);
     const range = num(fd.get('range'));
-    const elev = num(fd.get('elev'));
+    const bdcGun = bdcOptic(gun);
+    const typed = String(fd.get('elev') || '').trim();
+    // A BDC: the hold as a reticle reading, typed as a number or a mark name.
+    const elev = bdcGun ? bdcParseHold(bdcOf(gun), typed) : num(typed);
     if (!(range > 0) || !Number.isFinite(elev)) {
-      toast('Range and elevation are needed.', true);
+      toast(bdcGun ? 'Enter the range and what you held: a number, or a mark (dot, shoe, #1, #2…).' : 'Range and elevation are needed.', true);
       return;
     }
     const rangeM = rangeToM(range, ru());
@@ -1971,7 +1995,13 @@ app.addEventListener('submit', (e) => {
     // A red dot or digital scope: the hold used, in inches (cm) at the target,
     // saved as the same angle in the turret's units so truing still works.
     const heldLen = holdOptic(gun) ? elev : null;
-    const elevSaved = heldLen !== null ? Number(dialElev(gun, Math.atan2(readLen(heldLen) * 0.0254, rangeM)).toFixed(2)) : elev;
+    const rtuNow = gun.optic.reticleUnits || tu;
+    const elevSaved =
+      heldLen !== null
+        ? Number(dialElev(gun, Math.atan2(readLen(heldLen) * 0.0254, rangeM)).toFixed(2))
+        : bdcGun
+          ? Number(dialElev(gun, toRad(rtuNow, elev / retScale(gun))).toFixed(2))
+          : elev;
     let calcElev = '';
     try {
       const row = computeAt([rangeM], gun, load, { ...state.shot, windMph: 0, windZonesOn: false }).rows[0];
@@ -1985,6 +2015,9 @@ app.addEventListener('submit', (e) => {
       rangeM,
       elev: elevSaved,
       ...(heldLen !== null ? { heldLen, heldUnit: holdUnit() } : {}),
+      ...(bdcGun
+        ? { heldBdc: Number.isFinite(Number(typed)) ? `${typed} ${rtuNow}` : typed, ...(retScale(gun) !== 1 ? { heldPower: gun.optic.powerNow } : {}) }
+        : {}),
       wind: String(fd.get('wind') || '').trim(),
       units: tu,
       calcElev,

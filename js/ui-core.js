@@ -378,7 +378,7 @@ export function travelSplit(gun, rad) {
   const tu = o.turretUnits;
   const rtu = o.reticleUnits || tu;
   const restRad = toRad(tu, (e - max) * trackingOf(gun));
-  return { dial: max, hold: radTo(rtu, restRad), tu, rtu };
+  return { dial: max, hold: radTo(rtu, restRad) * retScale(gun), tu, rtu };
 }
 
 /** A red dot or a digital scope: no turret to dial in a string, so holds are shown as a length at the target. */
@@ -386,6 +386,39 @@ export const holdOptic = (gun) => gun?.optic?.kind === 'dot' || gun?.optic?.kind
 /** A scope with a BDC reticle: elevation is held on the marks, not dialed. */
 export const bdcOptic = (gun) => !holdOptic(gun) && gun?.optic?.reticleStyle === 'bdc';
 export const bdcOf = (gun) => ({ dot: gun.optic.bdcDot, ring: gun.optic.bdcRing, arc: gun.optic.bdcArc, marks: gun.optic.bdcMarks });
+/**
+ * Second focal plane: the reticle's marks cover more at less than the
+ * calibrated power. Multiply a true angle (in reticle units) by this to
+ * get the reticle reading to hold at the power in use (1 when it doesn't apply).
+ */
+export function retScale(gun) {
+  const o = gun?.optic;
+  if (!o || holdOptic(gun) || o.focalPlane !== 'SFP') return 1;
+  const cal = Number(o.calibratedMag);
+  const now = Number(o.powerNow);
+  return cal > 0 && now > 0 && now !== cal ? now / cal : 1;
+}
+/** A hold as the reticle reads at the power in use. */
+export const retHold = (gun, rad) => radTo(gun.optic.reticleUnits || gun.optic.turretUnits, rad) * retScale(gun);
+/** The powers to offer for a second focal plane scope: from its name (e.g. "1-6x24") and the calibrated power. */
+export function powerChoices(gun) {
+  const o = gun?.optic;
+  if (!o || holdOptic(gun) || o.focalPlane !== 'SFP' || !(Number(o.calibratedMag) > 0)) return [];
+  const m = String(o.name || '').match(/(\d+(?:\.\d+)?)\s*-\s*(\d+(?:\.\d+)?)\s*x/i);
+  const cal = Number(o.calibratedMag);
+  if (!m) return [cal];
+  const lo = Number(m[1]);
+  const hi = Number(m[2]);
+  const step = hi - lo <= 8 ? 1 : hi - lo <= 16 ? 2 : 5;
+  const set = new Set([lo, hi, cal]);
+  for (let p = Math.ceil(lo / step) * step; p < hi; p += step) if (p > lo) set.add(p);
+  return [...set].filter((p) => p >= lo && p <= hi).sort((a, b) => a - b);
+}
+/** "at 4×" when the holds are converted for a power other than the calibrated one. */
+export function powerNote(gun) {
+  return retScale(gun) !== 1 ? `at ${gun.optic.powerNow}×` : '';
+}
+
 /** Column heading for elevation on a card: what you do with the number. */
 export const elevHead = (gun) =>
   holdOptic(gun) ? `Hold ${holdUnit()}` : bdcOptic(gun) ? `Hold ${gun.optic.reticleUnits || gun.optic.turretUnits}` : `Elev ${gun.optic.turretUnits}`;
@@ -400,7 +433,7 @@ export function holdLen(rad, rangeM) {
 export const fmtHold = (v) => fmt(v, Math.abs(v) >= 10 ? 0 : 1);
 /** A wind cell (signed): reticle units, or a length at the target for a hold optic. */
 export function windCell(gun, rad, rangeM, rd) {
-  return holdOptic(gun) ? fmtHold(holdLen(rad, rangeM)) : fmt(radTo(gun.optic.reticleUnits || gun.optic.turretUnits, rad), rd);
+  return holdOptic(gun) ? fmtHold(holdLen(rad, rangeM)) : fmt(retHold(gun, rad), rd);
 }
 
 /**
@@ -431,8 +464,8 @@ export function dotPhrase(optic, upMoa) {
 /** Elevation for a card cell: "12.3", or "45.0+2.3" (dial the top, then hold the rest); "↑6.2" (a hold) for a red dot. */
 export function cardElev(gun, rad, d, rangeM) {
   if (holdOptic(gun) && rangeM > 0) return `${rad >= 0 ? '↑' : '↓'}${fmtHold(Math.abs(holdLen(rad, rangeM)))}`;
-  if (bdcOptic(gun) && Math.abs(radTo(gun.optic.reticleUnits || gun.optic.turretUnits, rad)) < 0.05) return '0';
-  if (bdcOptic(gun)) return `${rad >= 0 ? '↑' : '↓'}${fmt(Math.abs(radTo(gun.optic.reticleUnits || gun.optic.turretUnits, rad)), 1)}`;
+  if (bdcOptic(gun) && Math.abs(retHold(gun, rad)) < 0.05) return '0';
+  if (bdcOptic(gun)) return `${rad >= 0 ? '↑' : '↓'}${fmt(Math.abs(retHold(gun, rad)), 1)}`;
   const sp = travelSplit(gun, rad);
   return sp ? `${fmt(sp.dial, d)}+${fmt(sp.hold, sp.rtu === 'MIL' ? 1 : 2)}` : fmt(dialElev(gun, rad), d);
 }

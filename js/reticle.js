@@ -232,3 +232,20 @@ export function bdcShort(bdc, elev) {
   const b = nm(above);
   return a.startsWith('#') && b.startsWith('#') ? `${a}–${b.slice(1)}` : `${a}–${b}`;
 }
+
+/** A BDC hold typed as a number ("6.9", "-1") or a mark ("shoe", "#2", "mark 2", "dot", "center"): reticle reading, or NaN. */
+export function bdcParseHold(bdc, text) {
+  const t = String(text ?? '')
+    .trim()
+    .toLowerCase();
+  if (t === '') return NaN;
+  const n = Number(t);
+  if (Number.isFinite(n)) return n;
+  if (/^(center|centre|ctr|crosshair)$/.test(t)) return 0;
+  const pts = bdcPoints(bdc);
+  if (/dot/.test(t)) return pts.find((p) => p.name.includes('dot'))?.v ?? NaN;
+  if (/shoe|horse|circle|ring/.test(t)) return pts.find((p) => p.name.includes('horseshoe'))?.v ?? NaN;
+  const m = t.match(/^(?:#|mark\s*|m)(\d+)$/);
+  if (m) return pts.find((p) => p.name === `holdover mark ${m[1]}`)?.v ?? NaN;
+  return NaN;
+}
