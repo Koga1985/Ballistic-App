@@ -1,5 +1,46 @@
-// A plain grid reticle (generic MIL or MOA hash marks, not any maker's
-// design) with the hold marked: where to put the target in the scope.
+// Simplified reticles with the hold marked: where to put the target in the
+// scope. Drawn by style (plain hash marks, a "Christmas tree" of hold rows
+// and wind dots, a BDC with its holdover marks, or a duplex), at the
+// reticle's own MIL or MOA spacing. Not an exact copy of any maker's design.
+
+/** BDC reference points below the center, in reticle units, nearest first. */
+export function bdcPoints(bdc = {}) {
+  const pts = [];
+  const dot = Number(bdc.dot) > 0 ? Number(bdc.dot) : 0;
+  const ring = Number(bdc.ring) > 0 ? Number(bdc.ring) : 0;
+  if (dot) pts.push({ v: dot / 2, name: 'bottom of the center dot' });
+  if (ring) pts.push({ v: ring / 2, name: 'bottom of the horseshoe' });
+  parseMarks(bdc.marks).forEach((v, i) => pts.push({ v, name: `holdover mark ${i + 1}` }));
+  return pts.sort((a, b) => a.v - b.v);
+}
+
+/** "2.4, 5.6 9.5" -> [2.4, 5.6, 9.5] (positive, ascending). */
+export function parseMarks(text) {
+  return String(text ?? '')
+    .split(/[\s,;]+/)
+    .map(Number)
+    .filter((v) => v > 0)
+    .sort((a, b) => a - b);
+}
+
+/**
+ * Where to hold on a BDC, in words: elev is the hold in reticle units
+ * (+ = aim higher, so the target sits below the center).
+ */
+export function bdcPhrase(bdc, elev) {
+  const pts = bdcPoints(bdc);
+  if (!pts.length) return '';
+  const tol = Math.max(0.25, Math.abs(elev) * 0.06);
+  if (elev < tol && elev > -tol) return 'Center on the target.';
+  if (elev < 0) return `Hold ${Math.abs(elev).toFixed(1)} under the center (above the target): there are no marks above center.`;
+  const near = pts.find((p) => Math.abs(p.v - elev) <= tol);
+  if (near) return `Put the target on the ${near.name}.`;
+  const below = pts.filter((p) => p.v < elev).pop();
+  const above = pts.find((p) => p.v > elev);
+  if (!above) return `Past the ${below.name} (${below.v}): hold ${(elev - below.v).toFixed(1)} lower than it.`;
+  if (!below) return `Put the target between the center and the ${above.name}, ${Math.round((elev / above.v) * 100)}% of the way down.`;
+  return `Put the target between the ${below.name} and the ${above.name}, ${Math.round(((elev - below.v) / (above.v - below.v)) * 100)}% of the way down.`;
+}
 
 /**
  * @param o.units   'MIL' | 'MOA' (reticle units)
@@ -7,7 +48,9 @@
  * @param o.wind    windage (and lead) correction to HOLD (+ = aim right)
  * @returns SVG markup
  */
-export function reticleSvg({ units, elev, wind }) {
+export function reticleSvg({ units, elev, wind, style = 'hash', bdc = null }) {
+  if (style === 'bdc') return bdcSvg({ units, elev, wind, bdc: bdc || {} });
+  if (style === 'duplex') return duplexSvg({ units, elev, wind });
   const mil = units !== 'MOA';
   const minor = mil ? 0.5 : 1;
   const major = mil ? 1 : 2;
@@ -36,7 +79,20 @@ export function reticleSvg({ units, elev, wind }) {
     out.push(`<line x1="${c - len}" y1="${py(u)}" x2="${c + len}" y2="${py(u)}" class="rt-tick"/>`);
     if (Math.abs(u / label - Math.round(u / label)) < 1e-9 && Math.abs(u) < span) {
       out.push(`<text x="${px(u)}" y="${c + 20}" class="rt-num">${Math.abs(u)}</text>`);
-      out.push(`<text x="${c + 13}" y="${py(u) + 4}" class="rt-num" text-anchor="start">${Math.abs(u)}</text>`);
+      // On a tree the rows below the center carry the numbers' place.
+      if (!(style === 'tree' && u < 0)) out.push(`<text x="${c + 13}" y="${py(u) + 4}" class="rt-num" text-anchor="start">${Math.abs(u)}</text>`);
+    }
+  }
+  if (style === 'tree') {
+    // Hold rows below the center at each major mark, with wind dots that
+    // widen with depth: a "Christmas tree".
+    for (let r = 1; r * major <= span - major * 0.3; r++) {
+      const y = py(-r * major);
+      const half = Math.min(span - major * 0.3, (r + 1) * major * 0.6);
+      out.push(`<line x1="${px(-half)}" y1="${y}" x2="${px(half)}" y2="${y}" class="rt-tick rt-tree"/>`);
+      for (let w = major; w <= half + 1e-9; w += major) {
+        out.push(`<circle cx="${px(w)}" cy="${y}" r="1.6" class="rt-dot"/>`, `<circle cx="${px(-w)}" cy="${y}" r="1.6" class="rt-dot"/>`);
+      }
     }
   }
   const hx = px(tx);
@@ -79,4 +135,81 @@ export function dotSvg({ dotMoa, ringMoa, elev, wind }) {
       ? 'Dot on the target'
       : `Put the target ${Math.abs(ty).toFixed(1)} MOA ${ty < 0 ? 'below' : 'above'} and ${Math.abs(tx).toFixed(1)} MOA ${tx < 0 ? 'left' : 'right'} of the dot`
   }">${out.join('')}</svg>`;
+}
+
+function holdMarker(hx, hy) {
+  return `<circle cx="${hx}" cy="${hy}" r="9" class="rt-hold"/><circle cx="${hx}" cy="${hy}" r="2.5" class="rt-hold-dot"/>`;
+}
+
+function aria(units, tx, ty, small) {
+  return Math.max(Math.abs(tx), Math.abs(ty)) < small
+    ? 'Hold center'
+    : `Put the target ${Math.abs(ty).toFixed(1)} ${units} ${ty < 0 ? 'below' : 'above'} and ${Math.abs(tx).toFixed(1)} ${units} ${tx < 0 ? 'left' : 'right'} of center`;
+}
+
+/** A BDC: center dot, horseshoe and holdover marks at their published (or entered) values. */
+function bdcSvg({ units, elev, wind, bdc }) {
+  const tx = -(wind || 0);
+  const ty = -(elev || 0);
+  const pts = bdcPoints(bdc);
+  const deepest = pts.length ? pts[pts.length - 1].v : 0;
+  const ring = Number(bdc.ring) > 0 ? Number(bdc.ring) : 0;
+  const span = Math.max(units === 'MOA' ? 8 : 3, (Math.max(Math.abs(tx), Math.abs(ty), deepest, ring / 2) + (units === 'MOA' ? 2 : 0.6)) * 1.15);
+  const size = 300;
+  const c = size / 2;
+  const k = (c - 12) / span;
+  const out = [`<circle cx="${c}" cy="${c}" r="${c - 2}" class="rt-ring"/>`];
+  // Thin crosshair outside the horseshoe, heavy posts at the edge.
+  const gap = Math.max(ring / 2 + (units === 'MOA' ? 1.5 : 0.4), units === 'MOA' ? 3 : 1) * k;
+  out.push(
+    `<line x1="12" y1="${c}" x2="${c - gap}" y2="${c}" class="rt-line"/>`,
+    `<line x1="${c + gap}" y1="${c}" x2="${size - 12}" y2="${c}" class="rt-line"/>`,
+  );
+  out.push(`<line x1="${c}" y1="12" x2="${c}" y2="${c - gap}" class="rt-line"/>`);
+  if (ring) {
+    const r = (ring / 2) * k;
+    const lower = bdc.arc === 'lower';
+    // A lower semicircle, or a horseshoe open at the top.
+    const a0 = lower ? 0 : -50;
+    const a1 = lower ? 180 : 230;
+    const pt = (a) => [c + r * Math.cos((a * Math.PI) / 180), c + r * Math.sin((a * Math.PI) / 180)];
+    const [x0, y0] = pt(a0);
+    const [x1, y1] = pt(a1);
+    out.push(`<path d="M ${x0} ${y0} A ${r} ${r} 0 1 1 ${x1} ${y1}" class="rt-bdc-ring"/>`);
+  }
+  const dot = Number(bdc.dot) > 0 ? Number(bdc.dot) : units === 'MOA' ? 1 : 0.3;
+  out.push(`<circle cx="${c}" cy="${c}" r="${Math.max(2, (dot / 2) * k)}" class="rt-bdc-dot"/>`);
+  parseMarks(bdc.marks).forEach((v, i) => {
+    const y = c + v * k;
+    const half = Math.min(c - 20, (6 + i * 4) * (units === 'MOA' ? 1 : 0.3) * k);
+    out.push(`<line x1="${c - half}" y1="${y}" x2="${c + half}" y2="${y}" class="rt-line"/>`);
+    out.push(`<text x="${c + half + 6}" y="${y + 4}" class="rt-num" text-anchor="start">${i + 1}</text>`);
+  });
+  const below = deepest ? c + deepest * k + 10 : c + gap;
+  if (below < size - 14) out.push(`<line x1="${c}" y1="${below}" x2="${c}" y2="${size - 12}" class="rt-line"/>`);
+  if (!parseMarks(bdc.marks).length) out.push(`<text x="${c}" y="${size - 22}" class="rt-num">holdover marks: enter them on the rifle page</text>`);
+  out.push(holdMarker(c + tx * k, c - ty * k));
+  return `<svg viewBox="0 0 ${size} ${size}" class="reticle" role="img" aria-label="${aria(units, tx, ty, dot / 2)}">${out.join('')}</svg>`;
+}
+
+/** A duplex: heavy outer posts, thin center crosshair, no marks. */
+function duplexSvg({ units, elev, wind }) {
+  const tx = -(wind || 0);
+  const ty = -(elev || 0);
+  const span = Math.max(units === 'MOA' ? 12 : 4, (Math.max(Math.abs(tx), Math.abs(ty)) + (units === 'MOA' ? 2 : 0.6)) * 1.25);
+  const size = 300;
+  const c = size / 2;
+  const k = (c - 12) / span;
+  const post = c * 0.45;
+  const out = [`<circle cx="${c}" cy="${c}" r="${c - 2}" class="rt-ring"/>`];
+  out.push(`<line x1="12" y1="${c}" x2="${size - 12}" y2="${c}" class="rt-line"/>`, `<line x1="${c}" y1="12" x2="${c}" y2="${size - 12}" class="rt-line"/>`);
+  out.push(
+    `<line x1="12" y1="${c}" x2="${c - post}" y2="${c}" class="rt-post"/>`,
+    `<line x1="${c + post}" y1="${c}" x2="${size - 12}" y2="${c}" class="rt-post"/>`,
+    `<line x1="${c}" y1="12" x2="${c}" y2="${c - post}" class="rt-post"/>`,
+    `<line x1="${c}" y1="${c + post}" x2="${c}" y2="${size - 12}" class="rt-post"/>`,
+  );
+  out.push(`<text x="${c + c * 0.5}" y="${c + c * 0.6}" class="rt-num">${Math.round(span)} ${units} to the edge</text>`);
+  out.push(holdMarker(c + tx * k, c - ty * k));
+  return `<svg viewBox="0 0 ${size} ${size}" class="reticle" role="img" aria-label="${aria(units, tx, ty, units === 'MOA' ? 0.3 : 0.1)}">${out.join('')}</svg>`;
 }

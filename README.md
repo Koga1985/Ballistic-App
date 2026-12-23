@@ -237,7 +237,13 @@ the Rifles tab). After setup the Shoot tab opens in **Trigger view**.
    the target instead of turret clicks: "hold 6 in high, 2 in right". For a
    red dot the app also draws your dot and ring with the aim point, and says
    the hold in dot terms where it can ("put the bottom of the ring on the
-   target"). The library fills in the dot and ring size. Spotting
+   target"). The library fills in the dot and ring size.
+   **Reticles:** picking a scope fills in its reticle (for example EBR-7C
+   MRAD, PR2-MIL, MIL-XT, MSR BDC6, JM-1 BDC) and its style: plain marks,
+   Christmas tree, BDC or duplex. The Shoot tab draws that style at the
+   reticle's spacing (simplified, not an exact copy) and marks the hold. For
+   a BDC it says which holdover mark to use; enter the marks from your
+   manual's subtension chart where the maker doesn't publish them online. Spotting
    corrections, DOPE you enter by hand ("hold used: 8 in high") and where
    missed or cold-bore shots landed work in inches too.
    **Handload recipes** (Rifles tab): bullet, powder, charge, primer, brass,

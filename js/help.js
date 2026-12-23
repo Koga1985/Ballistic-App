@@ -94,6 +94,10 @@ export const TERMS = {
     title: 'Turret tracking',
     text: 'Many scopes move a bit more or less than the turret says. Shoot a tall target: dial a large amount (say 10 MIL) at 100 yd and measure how far the group moved. The calculator on the rifle screen works out the percentage, and the app scales every click by it.',
   },
+  reticleStyle: {
+    title: 'Reticle and reticle style',
+    text: "The app draws your reticle by its style, at its MIL or MOA spacing, and marks where to put the target. Plain marks: hash marks on the crosshair. Christmas tree: rows of hold marks below the center with wind dots that widen as they go down (EBR-7C, MIL-XT, PR2, Tremor 3, DEV-L...): hold elevation on the rows and wind on the dots. BDC: holdover marks for a particular load (MSR BDC6, AR-BDC3, JM-1): enter the marks from your manual's subtension chart and the app says which mark to hold on. BDC marks match your load only roughly; trust the app's number over the mark's yardage label. On a second focal plane scope, all reticle holds are right only at the calibrated power. The drawing is simplified, not an exact copy of the maker's reticle.",
+  },
   redDotHolds: {
     title: 'Holding with a red dot',
     text: 'You don\'t dial a red dot during a string, so the app gives every hold as inches (cm in metric) at the target: "hold 6 in high, 2 in right" means aim that far above and right of where you want to hit. On a 2 MOA dot, the dot covers about 2 in at 100 yd and 4 in at 200 yd, so the app also says holds in dot widths when that\'s handy. With a ring (EOTech 68 MOA, Holosun 65 MOA), putting the bottom of the ring on the target holds about half the ring high: 34 MOA, roughly 34 in at 100 yd. Zero first (50 or 100 yd is common), and enter your dot and ring size on the rifle page so the picture is to scale.',

@@ -1,6 +1,6 @@
 // Rifles, scopes and loads: forms, rifle pages, load development, sharing,
 // the rifle log, ammo, chronograph sessions, DOPE and truing.
-import { searchScopes, opticFrom } from './scopes.js';
+import { searchScopes, opticFrom, RETICLE_INFO, reticleFields } from './scopes.js';
 import { searchSuppressors, suppressorMismatch } from './suppressors.js';
 import * as store from './store.js';
 import { solve, fitMvBc } from './solver.js';
@@ -163,7 +163,7 @@ export function viewGunForm(id) {
   if (id !== 'new' && !existing) return '<div class="card">Rifle not found.</div>';
   const g = existing || store.newGun();
   const o = g.optic;
-  return `<form class="card" data-form="gun" data-id="${esc(id)}" data-optic="${['dot', 'digital'].includes(o.kind) ? o.kind : 'scope'}">
+  return `<form class="card" data-form="gun" data-id="${esc(id)}" data-optic="${['dot', 'digital'].includes(o.kind) ? o.kind : 'scope'}" data-reticle="${esc(o.reticleStyle || 'hash')}">
     <h2>${existing ? 'Edit rifle' : 'New rifle'}</h2>
     <div class="grid">
       ${field('Name', 'name', g.name, 'placeholder="e.g. Tikka CTR 6.5"')}
@@ -210,6 +210,27 @@ export function viewGunForm(id) {
         ['SFP', 'Second (SFP)'],
       ])}
       ${field('SFP calibrated power', 'optic.calibratedMag', o.calibratedMag, NUM, 'Only for SFP')}
+      </div>
+      <div class="turret-only">
+      <label>Reticle ${tip('reticleStyle')}<input name="optic.reticle" value="${esc(o.reticle ?? '')}" list="reticle-names" placeholder="e.g. EBR-7C MRAD, MSR BDC6" autocomplete="off"></label>
+      <datalist id="reticle-names">${Object.values(RETICLE_INFO)
+        .map((r) => `<option value="${esc(r.name)}"></option>`)
+        .join('')}</datalist>
+      ${select('Reticle style', 'optic.reticleStyle', o.reticleStyle || 'hash', [
+        ['hash', 'Plain MIL / MOA marks'],
+        ['tree', 'Christmas tree (hold rows, wind dots)'],
+        ['bdc', 'BDC (holdover marks for a load)'],
+        ['duplex', 'Duplex (no marks)'],
+      ])}
+      </div>
+      <div class="bdc-only">
+      ${field('BDC center dot (reticle units)', 'optic.bdcDot', o.bdcDot, NUM, 'e.g. 1 for a 1 MOA dot')}
+      ${field('BDC horseshoe / circle (reticle units)', 'optic.bdcRing', o.bdcRing, NUM, 'Its full size, e.g. 10.85. Blank if none')}
+      ${select('Horseshoe shape', 'optic.bdcArc', o.bdcArc || '', [
+        ['', 'Horseshoe (open at the top)'],
+        ['lower', 'Lower half circle'],
+      ])}
+      <label class="span-all">BDC holdover marks below center<input name="optic.bdcMarks" value="${esc(o.bdcMarks ?? '')}" placeholder="e.g. 2.4, 5.6, 9.5, 14.6"><small class="muted">From your manual's subtension chart, in reticle units, at the calibrated power. The app then tells you which mark to hold on.</small></label>
       </div>
       <div class="turret-only">
       ${field('Elevation travel (turret units)', 'optic.maxElevation', o.maxElevation, NUM, 'Optional: warns when a shot needs more')}
@@ -491,6 +512,19 @@ export function canWarning(can, caliberText) {
   return suppressorMismatch(can, cartridgeFor(caliberText)?.diameter) || '';
 }
 
+/** Typing or picking a reticle the library knows fills in its style (and BDC marks). */
+export function fillReticle(form, name) {
+  const f = reticleFields(name);
+  if (!f.reticle) return false;
+  for (const [k, v] of Object.entries(f)) {
+    if (k === 'reticle') continue;
+    const el = form.elements[`optic.${k}`];
+    if (el) el.value = v;
+  }
+  form.dataset.reticle = f.reticleStyle;
+  return true;
+}
+
 export function fillScopeForm(entry) {
   const form = document.querySelector('form[data-form="gun"]');
   if (!form) return;
@@ -501,6 +535,11 @@ export function fillScopeForm(entry) {
   const notes = [`Filled in from ${entry.maker}'s published specs.`];
   if (!entry.elev) notes.push('Elevation travel is not confirmed for this scope: check the manual and enter it.');
   if (entry.note) notes.push(entry.note);
+  form.dataset.reticle = form.elements['optic.reticleStyle']?.value || 'hash';
+  if (entry.reticles?.length > 1) notes.push(`Sold with ${entry.reticles.map((r) => r.name).join(', ')}: pick yours in Reticle.`);
+  if (entry.kind === 'scope' && !entry.reticles?.length) notes.push('Type its reticle and pick the reticle style.');
+  if (entry.reticles?.[0]?.style === 'bdc' && !form.elements['optic.bdcMarks']?.value)
+    notes.push("Enter the BDC holdover marks from your manual's subtension chart so the app can tell you which mark to hold on.");
   const kindEl = form.elements['optic.kind'];
   if (kindEl) {
     kindEl.value = ['dot', 'digital'].includes(entry.kind) ? entry.kind : 'scope';

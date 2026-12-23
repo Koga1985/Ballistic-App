@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { bdcPhrase, bdcPoints, parseMarks, reticleSvg } from '../js/reticle.js';
 import { SCOPES, searchScopes, opticFrom, specSearchUrl, scopeLabel } from '../js/scopes.js';
 
 test('every scope entry is complete and sensible', () => {
@@ -47,6 +48,12 @@ test('search finds the Sig Tango-DMR and fills the optic', () => {
     kind: 'scope',
     dotMoa: '',
     ringMoa: '',
+    reticle: 'MRAD Milling 2.0',
+    reticleStyle: 'hash',
+    bdcDot: '',
+    bdcRing: '',
+    bdcArc: '',
+    bdcMarks: '',
   });
   assert.equal(searchScopes('dmr moa')[0].click, 0.25);
   assert.ok(searchScopes('zco').length >= 1);
@@ -102,4 +109,39 @@ test('red dots carry their dot and ring size; the DNT ZULUS HD is a digital scop
   assert.equal(o.name, 'DNT Optics ZULUS HD V2 3-12x');
   assert.equal(o.clickValue, '');
   assert.equal(o.maxElevation, '');
+});
+
+test('scopes carry the reticles they are sold with, and their style', () => {
+  const msr = searchScopes('tango msr')[0];
+  assert.deepEqual(msr.reticles, [{ name: 'MSR BDC6', style: 'bdc' }]);
+  const o = opticFrom(msr);
+  assert.equal(o.reticleStyle, 'bdc');
+  assert.equal(o.bdcDot, 1);
+  assert.equal(o.bdcRing, 10.85);
+  assert.equal(o.bdcMarks, '', "Sig's holdover marks are not published online: left for the manual");
+  assert.equal(opticFrom(searchScopes('strike eagle 5-25 mil')[0]).reticle, 'EBR-7C MRAD');
+  assert.equal(opticFrom(searchScopes('strike eagle 5-25 mil')[0]).reticleStyle, 'tree');
+  assert.equal(opticFrom(searchScopes('vx-freedom')[0]).reticleStyle, 'duplex');
+  // The FireDot TMR is a MIL reticle in a MOA-turret scope.
+  const m4 = opticFrom(searchScopes('mark 4hd')[0]);
+  assert.equal(m4.turretUnits, 'MOA');
+  assert.equal(m4.reticleUnits, 'MIL');
+  // A scope with no confirmed list gets a plain style to change.
+  assert.equal(opticFrom(searchScopes('kahles')[0]).reticle, '');
+  for (const s of SCOPES) for (const r of s.reticles) assert.ok(['hash', 'tree', 'bdc', 'duplex'].includes(r.style), r.name);
+});
+
+test('BDC holds name the mark to use', () => {
+  const jm1 = { dot: 0.5, marks: '2.4, 5.6, 9.5, 14.6' };
+  assert.deepEqual(parseMarks('14.6 2.4,5.6; 9.5 x'), [2.4, 5.6, 9.5, 14.6]);
+  assert.equal(bdcPoints(jm1).length, 5);
+  assert.equal(bdcPhrase(jm1, 0.1), 'Center on the target.');
+  assert.equal(bdcPhrase(jm1, 5.5), 'Put the target on the holdover mark 2.');
+  assert.equal(bdcPhrase(jm1, 7.55), 'Put the target between the holdover mark 2 and the holdover mark 3, 50% of the way down.');
+  assert.match(bdcPhrase(jm1, 18), /Past the holdover mark 4/);
+  assert.equal(bdcPhrase({ dot: 1, ring: 10.85, arc: 'lower' }, 5.4), 'Put the target on the bottom of the horseshoe.');
+  assert.equal(bdcPhrase({}, 3), '');
+  // Every style draws.
+  for (const style of ['hash', 'tree', 'bdc', 'duplex']) assert.match(reticleSvg({ units: 'MOA', elev: 4, wind: 1, style, bdc: jm1 }), /^<svg/);
+  assert.ok((reticleSvg({ units: 'MIL', elev: 2, wind: 0, style: 'tree' }).match(/rt-dot/g) || []).length > 6, 'tree has wind dots');
 });

@@ -1875,3 +1875,28 @@ form[data-optic='digital'] .dot-only {
 .recipe-link b {
   color: var(--accent);
 }
+
+.reticle .rt-dot {
+  fill: var(--text);
+}
+.reticle .rt-post {
+  stroke: var(--text);
+  stroke-width: 6;
+}
+.reticle .rt-bdc-ring {
+  fill: none;
+  stroke: var(--text);
+  stroke-width: 1.6;
+}
+
+.bdc-only {
+  display: contents;
+}
+form:not([data-reticle='bdc']) .bdc-only,
+form[data-optic='dot'] .bdc-only,
+form[data-optic='digital'] .bdc-only {
+  display: none;
+}
+.reticle .rt-bdc-dot {
+  fill: var(--text);
+}

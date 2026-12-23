@@ -96,6 +96,12 @@ export function newGun() {
       clickValue: 0.1,
       reticleUnits: 'MIL',
       focalPlane: 'FFP',
+      reticle: '', // the reticle's name, e.g. "EBR-7C MRAD"
+      reticleStyle: 'hash', // 'hash' | 'tree' | 'bdc' | 'duplex': how it is drawn
+      bdcDot: '', // BDC: center dot and horseshoe size, reticle units
+      bdcRing: '',
+      bdcArc: '', // '' = horseshoe open at the top, 'lower' = lower semicircle
+      bdcMarks: '', // BDC holdover marks below center, reticle units: "2.4, 5.6, 9.5"
       calibratedMag: '',
       maxElevation: '',
       elevationTracking: '',

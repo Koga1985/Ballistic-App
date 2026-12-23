@@ -120,6 +120,7 @@ import {
   viewLog,
   viewRifle,
   viewShareGun,
+  fillReticle,
 } from './ui-rifles.js';
 import { drawMap, initMap, locateMe, setMapMode, viewMap } from './ui-map.js';
 import { viewCheckup } from './ui-checkup.js';
@@ -510,6 +511,16 @@ app.addEventListener('change', async (e) => {
     ui.pendingDope = null;
     if (location.hash.startsWith('#dope/')) location.hash = `#dope/${gunId}/${loadId}`;
     else rerender();
+    return;
+  }
+  if (el.name === 'optic.reticleStyle') {
+    const form = el.closest('form');
+    if (form) form.dataset.reticle = el.value;
+    return;
+  }
+  if (el.name === 'optic.reticle') {
+    const form = el.closest('form');
+    if (form && fillReticle(form, el.value)) toast(`${el.value.trim()}: style filled in from the library.`);
     return;
   }
   if (el.name === 'optic.kind') {

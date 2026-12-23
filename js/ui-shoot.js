@@ -5,7 +5,7 @@ import { leadRad } from './hunting.js';
 import { muzzleVelocityFps } from './solver.js';
 import { diameterMismatch } from './cartridges.js';
 import { mvBadge, mismatchText, canWarning } from './ui-rifles.js';
-import { reticleSvg, dotSvg } from './reticle.js';
+import { reticleSvg, dotSvg, bdcPhrase } from './reticle.js';
 import { airProperties } from './atmosphere.js';
 import { sunTimes, legalLight } from './sun.js';
 import { errorBudget, hitProbability } from './wez.js';
@@ -231,6 +231,13 @@ function quickSolHtml() {
       <div><small>Wind</small><b>${Math.abs(windHold) < 0.05 ? '0' : `${dirLabel(row.windRad + lead, 'R', 'L')} ${fmt(Math.abs(windHold), rd)}`}</b><span>${rtu} hold${lead ? '' : ` · or ${windClicks} clicks`}</span></div>
     </div>
     ${split ? `<div class="over-hold">Then <b>hold over ${fmt(split.hold, rd)} ${rtu}</b> more in the reticle</div>` : ''}
+    ${
+      gun.optic.reticleStyle === 'bdc'
+        ? `<div class="over-hold">BDC: hold ${fmt(Math.abs(radTo(rtu, row.elevRad)), rd)} ${rtu} ${row.elevRad >= 0 ? 'high' : 'low'}. ${esc(
+            bdcPhrase({ dot: gun.optic.bdcDot, ring: gun.optic.bdcRing, arc: gun.optic.bdcArc, marks: gun.optic.bdcMarks }, radTo(rtu, row.elevRad)),
+          )}</div>`
+        : ''
+    }
     ${bracketsLine(row, rtu, rd)}
     <div class="quick-facts small muted">${fmt(row.velocityFps, 0)} fps · ${fmt(row.time, 2)} s · DA ${fmt(res.air.densityAltitudeFt, 0)} ft</div>
     ${warn.length ? `<div class="warn">${esc(warn.join(' · '))}</div>` : ''}`;
@@ -430,17 +437,28 @@ function solutionHtml() {
   const lead = leadRad(tMph, row.time, rangeM);
   const leadHold = radTo(rtu, lead);
   const totalWind = radTo(rtu, row.windRad + lead);
-  const holdElev = !!state.shot.holdElev;
+  const rstyle = o.reticleStyle || 'hash';
+  const bdc = { dot: o.bdcDot, ring: o.bdcRing, arc: o.bdcArc, marks: o.bdcMarks };
+  // A BDC is held, not dialed: the turret is only for the zero.
+  const holdElev = !!state.shot.holdElev || rstyle === 'bdc';
+  const bdcText = rstyle === 'bdc' ? bdcPhrase(bdc, elevHold) : '';
   const leadHtml = lead
     ? `<div class="lead"><b>Lead ${dirLabel(lead, 'R', 'L')} ${fmt(Math.abs(leadHold), rd)} ${rtu}</b> (${fmt((Math.abs(Math.tan(lead)) * rangeM) / 0.3048, 1)} ft ahead, ${fmt(Math.abs(tMph), 0)} mph target).
         Wind + lead: <b>${dirLabel(row.windRad + lead, 'R', 'L')} ${fmt(Math.abs(totalWind), rd)} ${rtu}</b> — hold it, don't dial it.</div>`
     : '';
   const reticle = `<div class="reticle-box">
-      ${reticleSvg({ units: rtu, elev: holdElev ? elevHold : split ? split.hold : 0, wind: totalWind })}
+      ${reticleSvg({ units: rtu, elev: holdElev ? elevHold : split ? split.hold : 0, wind: totalWind, style: rstyle, bdc })}
       <div class="reticle-side">
         <div class="lbl">Put the target on the circle</div>
+        ${o.reticle ? `<p class="small"><b>${esc(o.reticle)}</b> <span class="muted">(simplified)</span></p>` : ''}
+        ${bdcText ? `<p class="over-hold small">${esc(bdcText)}</p>` : ''}
+        ${rstyle === 'bdc' && !String(o.bdcMarks || '').trim() ? `<p class="small muted">Enter the BDC holdover marks on the rifle page to see them here.</p>` : ''}
         <p class="small muted">${holdElev ? 'Holding elevation and wind in the reticle.' : split ? `Dial U ${fmt(elev, d)} ${tu} (top of the turret), then hold ${fmt(split.hold, rd)} ${rtu} over, plus wind${lead ? ' and lead' : ''}.` : `Dial ${row.elevRad >= 0 ? 'U' : 'D'} ${fmt(Math.abs(elev), d)} ${tu}, then hold wind${lead ? ' and lead' : ''}.`}</p>
-        <label class="check small"><input type="checkbox" data-action="hold-elev" ${holdElev ? 'checked' : ''}> Hold elevation too (no dialing)</label>
+        ${
+          rstyle === 'bdc'
+            ? `<p class="small muted">BDC: hold elevation on the marks, dial only to zero. Hold ${fmt(Math.abs(elevHold), rd)} ${rtu} ${elevHold >= 0 ? 'high' : 'low'}.</p>`
+            : `<label class="check small"><input type="checkbox" data-action="hold-elev" ${holdElev ? 'checked' : ''}> Hold elevation too (no dialing)</label>`
+        }
       </div>
     </div>`;
 

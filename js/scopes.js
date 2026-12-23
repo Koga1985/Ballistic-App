@@ -165,6 +165,125 @@ const RAW_DIGITAL = [
   ],
 ];
 
+// Reticles each model is sold with, from the maker or retailer listings of
+// that model. style: 'hash' (plain MIL/MOA marks), 'tree' (Christmas tree:
+// hold rows and wind dots), 'bdc' (holdover marks for a load), 'duplex'.
+// A BDC's numbers are only those published: center dot and horseshoe
+// sizes, and holdover marks in reticle units below center. Key:
+// "maker|model|mag|units". A model not listed here has no confirmed list:
+// type the reticle and pick its style.
+const RETICLES = {
+  'Sig Sauer|Tango-DMR|3-18x44|MIL': [
+    ['MRAD Milling 2.0', 'hash'],
+    ['MRAD DEV-L 2.0', 'tree'],
+  ],
+  'Sig Sauer|Tango-DMR|3-18x44|MOA': [
+    ['MOA Milling 2.0', 'hash'],
+    ['MOA DEV-L 2.0', 'tree'],
+  ],
+  'Sig Sauer|Tango4|6-24x50|MIL': [
+    ['MRAD Milling', 'hash'],
+    ['MRAD DEV-L', 'tree'],
+  ],
+  // Sig gives the dot and semicircle; the holdover marks are in the manual.
+  'Sig Sauer|Tango-MSR|1-6x24|MOA': [['MSR BDC6', 'bdc', { dot: 1, ring: 10.85, arc: 'lower' }]],
+  'Nightforce|ATACR F1|7-35x56|MIL': [
+    ['MIL-XT', 'tree'],
+    ['MIL-C', 'hash'],
+  ],
+  'Nightforce|ATACR F1|5-25x56|MIL': [
+    ['MIL-XT', 'tree'],
+    ['MIL-C', 'hash'],
+    ['MIL-R', 'hash'],
+  ],
+  'Nightforce|ATACR F1|5-25x56|MOA': [['MOAR', 'hash']],
+  'Nightforce|ATACR F1|4-20x50|MIL': [
+    ['MIL-XT', 'tree'],
+    ['MIL-C', 'hash'],
+  ],
+  'Nightforce|ATACR F1|4-20x50|MOA': [['MOAR', 'hash']],
+  'Nightforce|NX8 F1|2.5-20x50|MIL': [
+    ['MIL-C', 'hash'],
+    ['MIL-XT', 'tree'],
+  ],
+  'Nightforce|NX8 F1|2.5-20x50|MOA': [['MOAR', 'hash']],
+  'Nightforce|NX8 F1|1-8x24|MIL': [
+    ['FC-DMx', 'hash'],
+    ['FC-Mil', 'hash'],
+  ],
+  'Nightforce|NXS|5.5-22x56|MOA': [['MOAR', 'hash']],
+  'Nightforce|SHV|4-14x56|MOA': [['MOAR', 'hash']],
+  'Leupold|Mark 5HD|5-25x56|MIL': [
+    ['PR2-MIL', 'tree'],
+    ['TMR', 'hash'],
+    ['Tremor 3', 'tree'],
+    ['H59', 'tree'],
+    ['CCH', 'hash'],
+  ],
+  'Leupold|Mark 5HD|5-25x56|MOA': [
+    ['PR2-MOA', 'tree'],
+    ['PR1-MOA', 'hash'],
+  ],
+  'Leupold|Mark 5HD|3.6-18x44|MIL': [
+    ['PR2-MIL', 'tree'],
+    ['Tremor 3', 'tree'],
+    ['TMR', 'hash'],
+  ],
+  'Leupold|Mark 5HD|3.6-18x44|MOA': [
+    ['PR2-MOA', 'tree'],
+    ['PR1-MOA', 'hash'],
+  ],
+  'Leupold|Mark 5HD|7-35x56|MOA': [['PR2-MOA', 'tree']],
+  'Leupold|Mark 4HD|1-4.5x24|MOA': [
+    ['FireDot TMR', 'hash', { units: 'MIL' }],
+    ['HPR-1', 'hash'],
+  ],
+  'Leupold|VX-Freedom|3-9x40|MOA': [['Duplex', 'duplex']],
+  'Vortex|Razor HD Gen III|6-36x56|MIL': [['EBR-7D MRAD', 'tree']],
+  'Vortex|Razor HD Gen III|6-36x56|MOA': [['EBR-7D MOA', 'tree']],
+  'Vortex|Razor HD Gen III|1-10x24|MIL': [['EBR-9 MRAD', 'tree']],
+  'Vortex|Strike Eagle|5-25x56|MIL': [['EBR-7C MRAD', 'tree']],
+  'Vortex|Strike Eagle|5-25x56|MOA': [['EBR-7C MOA', 'tree']],
+  'Vortex|Venom|5-25x56|MIL': [['EBR-7C MRAD', 'tree']],
+  'Vortex|Venom|5-25x56|MOA': [['EBR-7C MOA', 'tree']],
+  'Vortex|Viper PST Gen II|5-25x50|MIL': [['EBR-7C MRAD', 'tree']],
+  'Vortex|Diamondback Tactical|6-24x50|MIL': [['EBR-2C MRAD', 'tree']],
+  // A retailer gives the AR-BDC3's 1 MOA dot and 18 MOA horseshoe.
+  'Vortex|Strike Eagle|1-8x24 (SFP)|MOA': [['AR-BDC3', 'bdc', { dot: 1, ring: 18 }]],
+  'Vortex|Strike Eagle|1-6x24|MOA': [['AR-BDC3', 'bdc', { dot: 1, ring: 18 }]],
+  'Vortex|Strike Eagle|1-8x24 FFP|MOA': [['EBR-8 MOA', 'tree']],
+  // Vortex's JM-1 manual: 0.5 MOA dot, holdover marks at 2.4, 5.6, 9.5 and 14.6 MOA.
+  'Vortex|Razor HD Gen II-E|1-6x24|MOA': [['JM-1 BDC', 'bdc', { dot: 0.5, marks: '2.4, 5.6, 9.5, 14.6' }]],
+  'Trijicon|Tenmile|4.5-30x56|MIL': [['MRAD Precision Tree', 'tree']],
+  'Zero Compromise|ZC527|5-27x56|MIL': [
+    ['MPCT3', 'tree'],
+    ['MPCT2', 'tree'],
+    ['MPCT1', 'hash'],
+  ],
+  'Primary Arms|PLx|1-8x24 FFP|MIL': [['ACSS Griffin MIL M8', 'tree']],
+  'Primary Arms|PLxC (compact)|1-8x24 FFP|MIL': [['ACSS Griffin MIL M8', 'tree']],
+};
+
+/** Every reticle the library knows, by name: { style, bdc, units }. */
+export const RETICLE_INFO = Object.fromEntries(
+  Object.values(RETICLES)
+    .flat()
+    .map(([name, style, x = {}]) => [
+      name.toLowerCase(),
+      { name, style, bdc: style === 'bdc' ? { dot: x.dot ?? '', ring: x.ring ?? '', arc: x.arc || '', marks: x.marks || '' } : null, units: x.units || '' },
+    ]),
+);
+
+export function reticleInfo(name) {
+  return (
+    RETICLE_INFO[
+      String(name || '')
+        .trim()
+        .toLowerCase()
+    ] || null
+  );
+}
+
 export const SCOPES = [
   ...RAW.map(([maker, model, mag, tubeMm, focalPlane, units, click, elev, source, note]) => {
     const top = Number(String(mag).match(/-(\d+(?:\.\d+)?)x/)?.[1]);
@@ -213,7 +332,7 @@ export const SCOPES = [
     note: `${note} DNT doesn't publish the zeroing step size, so turret units here only set the units your DOPE is saved in.`,
     calibratedMag: '',
   })),
-].map((s, i) => ({ id: `s${i}`, ...s }));
+].map((s, i) => ({ id: `s${i}`, ...s, reticles: (RETICLES[`${s.maker}|${s.model}|${s.mag}|${s.units}`] || []).map(([name, style]) => ({ name, style })) }));
 
 export function scopeLabel(s) {
   return `${s.maker} ${s.model} ${s.mag} ${s.units}`;
@@ -259,6 +378,21 @@ export function opticFrom(s) {
     maxElevation: s.elev ?? '',
     tubeMm: s.tubeMm ?? '',
     kind: s.kind,
+    ...(s.kind === 'scope' ? reticleFields(s.reticles?.[0]?.name) : {}),
+  };
+}
+
+/** The optic fields for a reticle the library knows (or a plain one). */
+export function reticleFields(name) {
+  const info = reticleInfo(name);
+  return {
+    reticle: info ? info.name : '',
+    reticleStyle: info ? info.style : 'hash',
+    bdcDot: info?.bdc?.dot ?? '',
+    bdcRing: info?.bdc?.ring ?? '',
+    bdcArc: info?.bdc?.arc ?? '',
+    bdcMarks: info?.bdc?.marks ?? '',
+    ...(info?.units ? { reticleUnits: info.units } : {}),
   };
 }
 
