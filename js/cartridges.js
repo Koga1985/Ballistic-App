@@ -98,6 +98,9 @@ export function estimateMv({ boxMv, boxBarrelIn, gunBarrelIn, caliber, subsonic,
   if (subsonic || !(box > 0) || !(tested > 0) || !(mine > 4) || Math.abs(tested - mine) < 0.5) return null;
   const c = cartridgeFor(caliber);
   const learned = Number(perInchOverride) > 0;
+  // Rimfire and pistol cartridges (fpsPerInch 0) gain speed with barrel
+  // length by no set amount: a 10mm box number is from a 5 in pistol barrel.
+  if (c && c.fpsPerInch === 0 && !learned) return null;
   const perInch = learned ? Math.round(Number(perInchOverride)) : c ? c.fpsPerInch : 25;
   const inches = mine - tested;
   return { mv: Math.round(box + perInch * inches), perInch, inches, guessed: !c && !learned, learned };
@@ -147,7 +150,9 @@ export function mvUnconfirmed(load) {
  * otherwise out to where the bullet slows to about 1,100 fps (rounded down,
  * 300-1500 yd). `transonicYd` is that distance, or null if past 1500.
  */
-export function defaultCardRange(subsonic, transonicYd) {
+export function defaultCardRange(subsonic, transonicYd, cartridge) {
+  if (cartridge === '22 LR' || cartridge === '10mm Auto') return { from: 25, to: 200, step: 25 };
+  if (cartridge === '17 HMR') return { from: 25, to: 300, step: 25 };
   if (subsonic) return { from: 25, to: 300, step: 25 };
   const far = transonicYd === null || transonicYd === undefined ? 1500 : Math.max(300, Math.min(1500, Math.floor(transonicYd / 100) * 100));
   if (far <= 400) return { from: 25, to: far, step: 25 };

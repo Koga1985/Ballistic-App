@@ -5,7 +5,7 @@ import { pointBlank, ethicalRange, zeroCrossings } from './hunting.js';
 import { airProperties, standardAt } from './atmosphere.js';
 import { degToClock } from './weather.js';
 import { radTo, rangeToM, mToRange } from './units.js';
-import { defaultCardRange } from './cartridges.js';
+import { defaultCardRange, cartridgeFor } from './cartridges.js';
 import { tip } from './ui-settings.js';
 import {
   S,
@@ -218,7 +218,7 @@ function spanIn(saved, fallback) {
 /** The range card span for a load: what you set for it, or one that suits it. */
 export function cardSpan(gun, load) {
   const subsonic = num(load?.muzzleVelocity) < 1125;
-  const yd = defaultCardRange(subsonic, subsonic ? null : transonicYd(gun, load));
+  const yd = defaultCardRange(subsonic, subsonic ? null : transonicYd(gun, load), cartridgeFor(gun?.caliber)?.name);
   const def = ru() === 'm' ? { from: niceM(yd.from), to: niceM(yd.to), step: niceM(yd.step) } : yd;
   return spanIn(load?.card, def);
 }

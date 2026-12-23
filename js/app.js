@@ -501,6 +501,11 @@ app.addEventListener('change', async (e) => {
     else rerender();
     return;
   }
+  if (el.name === 'optic.kind') {
+    const form = el.closest('form');
+    if (form) form.dataset.optic = el.value;
+    return;
+  }
   if (el.dataset.action === 'progress-load') {
     ui.progressLoad = el.value;
     rerender();
@@ -1002,22 +1007,24 @@ app.addEventListener('click', async (e) => {
       const top = num(document.querySelector('[data-sh="top"]').value);
       const bolt = num(document.querySelector('[data-sh="bolt"]').value);
       const tubeMm = num(form.elements['optic.tubeMm'].value);
+      const dot = form.elements['optic.kind']?.value === 'dot';
       if (!(top > 0) || !(bolt > 0)) {
         toast('Enter both measurements.', true);
         break;
       }
-      if (!(tubeMm > 0)) {
+      if (!dot && !(tubeMm > 0)) {
         toast('Pick the main tube size first.', true);
         break;
       }
-      const tubeIn = tubeMm / 25.4;
+      // For a red dot the measurement is to the dot's center already.
+      const tubeIn = dot ? 0 : tubeMm / 25.4;
       const shIn = readLen(top) - tubeIn / 2 + readLen(bolt) / 2;
       if (!(shIn > 0.5 && shIn < 6)) {
         toast(`That gives ${fmtLen(shIn, 2)}, which looks wrong: check the measurements.`, true);
         break;
       }
       form.elements.sightHeight.value = fmtIn(showLen(shIn), 2);
-      toast(`Sight height ${fmtLen(shIn, 2)} (center of bore to center of scope). Save to keep it.`);
+      toast(`Sight height ${fmtLen(shIn, 2)} (center of bore to center of ${dot ? 'the dot' : 'scope'}). Save to keep it.`);
       break;
     }
     case 'lib-pick': {

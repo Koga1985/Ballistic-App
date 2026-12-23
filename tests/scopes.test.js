@@ -42,6 +42,7 @@ test('search finds the Sig Tango-DMR and fills the optic', () => {
     calibratedMag: '',
     maxElevation: 45,
     tubeMm: 34,
+    kind: 'scope',
   });
   assert.equal(searchScopes('dmr moa')[0].click, 0.25);
   assert.ok(searchScopes('zco').length >= 1);
@@ -74,6 +75,7 @@ test('red dots are in the library, with MOA holds and no tube or magnification',
   assert.equal(mro.clickValue, 0.5);
   assert.equal(mro.maxElevation, 70);
   assert.equal(mro.tubeMm, '');
+  assert.equal(mro.kind, 'dot');
   assert.equal(opticFrom(searchScopes('compm5')[0]).reticleUnits, 'MOA');
   assert.ok(!searchScopes('lpvo').some((s) => s.kind === 'dot'));
 });

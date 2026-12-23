@@ -71,7 +71,11 @@ screen like an app, works offline, and keeps everything on the phone.
   makers' published figures. Search by the item number on the box (81489,
   SB308G, P308TA1...). Where a maker doesn't state its test barrel the
   card says so. Rimfire and 10mm velocities vary a lot by gun (10mm box
-  numbers are from a 5 in pistol barrel): chronograph your velocity.
+  numbers are from a 5 in pistol barrel), so the app doesn't estimate them
+  for your barrel length: chronograph your velocity. Range cards for 22 LR
+  and 10mm default to 25–200 yd, 17 HMR to 25–300 yd. The load library
+  shows your rifle's caliber buttons first, with the rest under
+  *More calibers*.
 - **Wind brackets:** holds at several wind speeds (Settings, default
   5/10/15 mph) under the solution and as range card columns.
 - **Phone level:** tap *Level* with the phone screen-up along the barrel to
@@ -225,7 +229,9 @@ the Rifles tab). After setup the Shoot tab opens in **Trigger view**.
    (about 70 scopes, LPVOs and red dots: e.g. "tango dmr",
    "nightforce 5-25 mil", "lpvo", "red dot", "eotech") to fill in the turrets, click
    value, focal plane, elevation travel and tube size from the maker's
-   published specs. For a scope that isn't listed, type its name and tap
+   published specs. Picking a red dot sets *Optic type* to red dot, which
+   hides the scope-only fields and makes the sight height helper measure
+   from the center of the dot window. For a scope that isn't listed, type its name and tap
    **Look up specs**: it opens a web search for the spec sheet. The
    **Sight height helper** works it out from two measurements and the tube
    size. Sight height is from the center of the bore

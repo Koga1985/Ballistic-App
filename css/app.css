@@ -1830,3 +1830,18 @@ body.touring main {
   color: var(--muted);
   font-style: italic;
 }
+
+/* Optic type: hide scope-only fields for a red dot, and the reverse. */
+.scope-only,
+.dot-only {
+  display: contents;
+}
+form[data-optic='dot'] .scope-only,
+form[data-optic='scope'] .dot-only,
+form:not([data-optic]) .dot-only {
+  display: none;
+}
+.more-cals summary {
+  cursor: pointer;
+  margin: 0.4rem 0;
+}

@@ -110,3 +110,16 @@ test('library factory entries give a load with the box velocity and its test bar
   assert.equal(fields.diameter, 0.224);
   assert.ok(fields.muzzleVelocity > 3000);
 });
+
+test('rimfire and pistol cartridges: no barrel-length guess, and shorter range cards', () => {
+  // 10mm box numbers are from a 5 in pistol barrel; a carbine gains by no set amount.
+  assert.equal(estimateMv({ boxMv: 1275, boxBarrelIn: 5, gunBarrelIn: 16, caliber: '10mm Auto' }), null);
+  assert.equal(estimateMv({ boxMv: 1235, boxBarrelIn: 18, gunBarrelIn: 22, caliber: '22 LR' }), null);
+  // A centerfire rifle still gets its estimate.
+  assert.ok(estimateMv({ boxMv: 2700, boxBarrelIn: 24, gunBarrelIn: 16, caliber: '308 Win' }).mv < 2700);
+  assert.deepEqual(defaultCardRange(false, 60, '22 LR'), { from: 25, to: 200, step: 25 });
+  assert.deepEqual(defaultCardRange(false, 150, '10mm Auto'), { from: 25, to: 200, step: 25 });
+  assert.deepEqual(defaultCardRange(false, 250, '17 HMR'), { from: 25, to: 300, step: 25 });
+  assert.deepEqual(defaultCardRange(true, null, '22 LR'), { from: 25, to: 200, step: 25 });
+  assert.deepEqual(defaultCardRange(false, 1000, '308 Win'), defaultCardRange(false, 1000));
+});

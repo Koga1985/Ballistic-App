@@ -217,6 +217,7 @@ export function opticFrom(s) {
     calibratedMag: s.calibratedMag,
     maxElevation: s.elev ?? '',
     tubeMm: s.tubeMm ?? '',
+    kind: s.kind,
   };
 }
 

@@ -156,7 +156,7 @@ export function viewGunForm(id) {
   if (id !== 'new' && !existing) return '<div class="card">Rifle not found.</div>';
   const g = existing || store.newGun();
   const o = g.optic;
-  return `<form class="card" data-form="gun" data-id="${esc(id)}">
+  return `<form class="card" data-form="gun" data-id="${esc(id)}" data-optic="${o.kind === 'dot' ? 'dot' : 'scope'}">
     <h2>${existing ? 'Edit rifle' : 'New rifle'}</h2>
     <div class="grid">
       ${field('Name', 'name', g.name, 'placeholder="e.g. Tikka CTR 6.5"')}
@@ -174,10 +174,14 @@ export function viewGunForm(id) {
     </div>
     <h3>Optic</h3>
     <div class="lib-box">
-      <label class="full">Scope library<input data-scope-search aria-label="Search the scope library" placeholder="Search: tango dmr, nightforce 5-25 mil, razor 1-10…" autocomplete="off"></label>
-      <div id="scope-results"><p class="hint">Fills in the turrets, click value, focal plane, elevation travel and tube size. Works offline.</p></div>
+      <label class="full">Scope library<input data-scope-search aria-label="Search the scope library" placeholder="Search: tango dmr, nightforce 5-25 mil, lpvo, red dot…" autocomplete="off"></label>
+      <div id="scope-results">${scopeResultsHtml('')}</div>
     </div>
     <div class="grid">
+      ${select('Optic type', 'optic.kind', o.kind === 'dot' ? 'dot' : 'scope', [
+        ['scope', 'Scope / LPVO'],
+        ['dot', 'Red dot (1x)'],
+      ])}
       <label class="span-all">Scope<div class="inline"><input name="optic.name" value="${esc(o.name ?? '')}" placeholder="e.g. Sig Sauer Tango-DMR 3-18x44"><button class="btn small" type="button" data-action="scope-lookup">Look up specs</button></div><small class="muted">Not in the library? Look up opens a web search for its spec sheet.</small></label>
       ${select('Turret units', 'optic.turretUnits', o.turretUnits, [
         ['MIL', 'MIL (MRAD)'],
@@ -188,13 +192,16 @@ export function viewGunForm(id) {
         ['MIL', 'MIL'],
         ['MOA', 'MOA'],
       ])}
+      <div class="scope-only">
       ${select(`Focal plane ${tip('focalPlane')}`, 'optic.focalPlane', o.focalPlane, [
         ['FFP', 'First (FFP)'],
         ['SFP', 'Second (SFP)'],
       ])}
       ${field('SFP calibrated power', 'optic.calibratedMag', o.calibratedMag, NUM, 'Only for SFP')}
+      </div>
       ${field('Elevation travel (turret units)', 'optic.maxElevation', o.maxElevation, NUM, 'Optional: warns when a shot needs more')}
       ${field(`Elevation tracking (%) ${tip('tracking')}`, 'optic.elevationTracking', o.elevationTracking, NUM, '100 = moves what it says. From a tall-target test; blank if untested')}
+      <div class="scope-only">
       ${select('Main tube', 'optic.tubeMm', o.tubeMm, [
         ['', 'Not set'],
         ['25.4', '1 in'],
@@ -203,12 +210,14 @@ export function viewGunForm(id) {
         ['35', '35 mm'],
         ['36', '36 mm'],
       ])}
+      </div>
     </div>
     <details class="mover" id="sh-helper">
       <summary>Sight height helper</summary>
-      <p class="hint">With the scope mounted, measure from the top of the scope tube (above the bolt) down to the top of the bolt body, and the bolt's diameter. Sight height = that − half the tube + half the bolt.</p>
+      <p class="hint scope-only">With the scope mounted, measure from the top of the scope tube (above the bolt) down to the top of the bolt body, and the bolt's diameter. Sight height = that − half the tube + half the bolt.</p>
+      <p class="hint dot-only">With the red dot mounted, measure from the center of its window (the middle of the glass, where the dot sits) down to the top of the bolt body, and the bolt's diameter. Sight height = that + half the bolt.</p>
       <div class="grid">
-        <label>Top of tube to top of bolt (${lenLabel()})<input data-sh="top" ${NUM}></label>
+        <label><span class="scope-only">Top of tube to top of bolt</span><span class="dot-only">Center of the dot window to top of bolt</span> (${lenLabel()})<input data-sh="top" ${NUM}></label>
         <label>Bolt diameter (${lenLabel()})<input data-sh="bolt" ${NUM} value="${metric() ? '1.78' : '0.70'}"></label>
       </div>
       <button class="btn small" type="button" data-action="sight-height">Work out sight height</button>
@@ -280,6 +289,16 @@ function otherScopesHtml(g) {
     <button class="btn small" type="button" data-action="scope-add">Keep this scope and add another</button>`;
 }
 
+const chip = ([label, q]) => `<button type="button" class="btn small" data-action="lib-cartridge" data-q="${esc(q)}">${esc(label)}</button>`;
+
+/** The library shortcuts for this rifle's caliber, with the rest folded away. */
+export function caliberChips(cart) {
+  const mine = cart ? CARTRIDGES.filter(([, q]) => sameCartridge(cart, searchLibrary(q, 80).find((x) => x.kind === 'factory')?.cartridge)) : [];
+  const rest = CARTRIDGES.filter((c) => !mine.includes(c));
+  return `${mine.length ? `<div class="chips">${mine.map(chip).join('')}</div>` : ''}
+      <details class="more-cals"${mine.length ? '' : ' open'}><summary>${mine.length ? 'More calibers' : 'Calibers'}</summary><div class="chips">${rest.map(chip).join('')}</div></details>`;
+}
+
 export function viewLoadForm(gunId, loadId) {
   const gun = store.findGun(state, gunId);
   if (!gun) return '<div class="card">Rifle not found.</div>';
@@ -290,7 +309,7 @@ export function viewLoadForm(gunId, loadId) {
   const mismatch = existing ? diameterMismatch(gun, l) : null;
   return `<div class="card">
       <h2>Bullet library</h2>
-      <div class="chips">${CARTRIDGES.map(([label, q]) => `<button type="button" class="btn small" data-action="lib-cartridge" data-q="${esc(q)}">${esc(label)}</button>`).join('')}</div>
+      ${caliberChips(cart)}
       <input data-lib-search aria-label="Search the bullet library" placeholder="Search: 6.5 147, berger 30, 308 175 gold medal…" autocomplete="off">
       <div id="lib-results" class="lib-results">${libResultsHtml('', gun)}</div>
       ${cart && factoryFor(cart.name).length > 1 ? `<a class="btn small" href="#addloads/${gun.id}">Add several ${esc(cart.name)} loads at once</a>` : ''}
@@ -465,7 +484,16 @@ export function fillScopeForm(entry) {
   const notes = [`Filled in from ${entry.maker}'s published specs.`];
   if (!entry.elev) notes.push('Elevation travel is not confirmed for this scope: check the manual and enter it.');
   if (entry.note) notes.push(entry.note);
-  notes.push('Sight height depends on your rings or mount: measure it (the helper below uses the tube size).');
+  const kindEl = form.elements['optic.kind'];
+  if (kindEl) {
+    kindEl.value = entry.kind === 'dot' ? 'dot' : 'scope';
+    form.dataset.optic = kindEl.value;
+  }
+  notes.push(
+    entry.kind === 'dot'
+      ? 'Sight height depends on your mount: measure it (the helper below works from the center of the dot window).'
+      : 'Sight height depends on your rings or mount: measure it (the helper below uses the tube size).',
+  );
   toast(notes.join(' '));
 }
 
@@ -654,11 +682,15 @@ export function factoryVelocity(entry, gun) {
     };
   const why = entry.subsonic
     ? 'Subsonic loads change little with barrel length.'
-    : !entry.barrelIn
-      ? "The maker doesn't give the test barrel, so it isn't adjusted for yours."
-      : !(Number(gun?.barrelLength) > 0)
-        ? "Set the rifle's barrel length to get an estimate for your barrel."
-        : '';
+    : cartridgeFor(gun?.caliber)?.fpsPerInch === 0 && Number(gun?.barrelLength) > 0
+      ? `Barrel length changes ${esc(cartridgeFor(gun.caliber).name)} speed a lot, and not by a set amount${
+          entry.barrelIn && entry.barrelIn < 10 ? ` (this box number is from a ${entry.barrelIn} in pistol barrel, so a carbine is usually faster)` : ''
+        }, so it isn't adjusted for yours.`
+      : !entry.barrelIn
+        ? "The maker doesn't give the test barrel, so it isn't adjusted for yours."
+        : !(Number(gun?.barrelLength) > 0)
+          ? "Set the rifle's barrel length to get an estimate for your barrel."
+          : '';
   return { mv: entry.muzzleVelocity, source: 'box', note: `Box velocity ${entry.muzzleVelocity} fps (${barrelNote(entry)}). ${why} Chronograph your rifle.` };
 }
 
