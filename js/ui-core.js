@@ -273,6 +273,7 @@ export function sampleGun() {
   Object.assign(gun, {
     name: 'Sample 6.5 Creedmoor',
     caliber: '6.5 Creedmoor',
+    action: 'bolt',
     barrelLength: 24,
     twist: 8,
     sightHeight: 1.75,

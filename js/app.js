@@ -513,6 +513,16 @@ app.addEventListener('change', async (e) => {
     else rerender();
     return;
   }
+  if (el.name === 'action' && el.closest('form[data-form="gun"]')) {
+    const form = el.closest('form');
+    form.dataset.gunAction = el.value;
+    const sh = form.elements.sightHeight;
+    const bolt = document.querySelector('[data-sh="bolt"]');
+    if (bolt && el.value === 'ar' && ['0.70', '1.78'].includes(bolt.value)) bolt.value = '';
+    if (el.value === 'ar' && sh && Math.abs(readLen(num(sh.value)) - 1.5) < 0.01)
+      toast('ARs usually sit 2.5–2.8 in above the bore (a riser mount), not 1.5: measure it with the helper below.');
+    return;
+  }
   if (el.name === 'optic.reticleStyle') {
     const form = el.closest('form');
     if (form) form.dataset.reticle = el.value;

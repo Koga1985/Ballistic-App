@@ -238,6 +238,10 @@ the Rifles tab). After setup the Shoot tab opens in **Trigger view**.
    red dot the app also draws your dot and ring with the aim point, and says
    the hold in dot terms where it can ("put the bottom of the ring on the
    target"). The library fills in the dot and ring size.
+   **Action:** mark each rifle as a bolt gun, AR-style, other semi-auto or
+   lever / single shot. On an AR the checkup warns when the sight height looks
+   like a bolt gun's (ARs on a riser mount are usually 2.5–2.8 in), and the
+   sight height helper measures at the barrel instead of the bolt.
    **Reticles:** picking a scope fills in its reticle (for example EBR-7C
    MRAD, PR2-MIL, MIL-XT, MSR BDC6, JM-1 BDC) and its style: plain marks,
    Christmas tree, BDC or duplex. The Shoot tab draws that style at the

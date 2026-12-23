@@ -1900,3 +1900,13 @@ form[data-optic='digital'] .bdc-only {
 .reticle .rt-bdc-dot {
   fill: var(--text);
 }
+
+/* Bolt gun or AR: the sight height helper measures at the bolt or the barrel. */
+.ar-only,
+.not-ar {
+  display: contents;
+}
+form:not([data-gun-action='ar']) .ar-only,
+form[data-gun-action='ar'] .not-ar {
+  display: none;
+}

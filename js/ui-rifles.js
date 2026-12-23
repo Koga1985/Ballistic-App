@@ -53,6 +53,7 @@ import { rerender } from './app.js';
 function gunSpecs(g) {
   const o = g.optic;
   const line1 = [
+    store.ACTIONS[g.action] || '',
     g.caliber,
     Number(g.barrelLength) > 0 ? `${fmtLen(Number(g.barrelLength), 0)} barrel` : '',
     g.twist ? `1:${g.twist} ${g.twistDir === 'L' ? 'LH' : 'RH'}` : '',
@@ -163,7 +164,7 @@ export function viewGunForm(id) {
   if (id !== 'new' && !existing) return '<div class="card">Rifle not found.</div>';
   const g = existing || store.newGun();
   const o = g.optic;
-  return `<form class="card" data-form="gun" data-id="${esc(id)}" data-optic="${['dot', 'digital'].includes(o.kind) ? o.kind : 'scope'}" data-reticle="${esc(o.reticleStyle || 'hash')}">
+  return `<form class="card" data-form="gun" data-id="${esc(id)}" data-optic="${['dot', 'digital'].includes(o.kind) ? o.kind : 'scope'}" data-reticle="${esc(o.reticleStyle || 'hash')}" data-gun-action="${esc(g.action || '')}">
     <h2>${existing ? 'Edit rifle' : 'New rifle'}</h2>
     <div class="grid">
       ${field('Name', 'name', g.name, 'placeholder="e.g. Tikka CTR 6.5"')}
@@ -172,6 +173,13 @@ export function viewGunForm(id) {
       ${field('Model', 'model', g.model)}
       ${ufield('Barrel length', 'len', 'barrelLength', g.barrelLength, NUM)}
       ${field('Twist (in per turn)', 'twist', g.twist, NUM, 'e.g. 8 for 1:8')}
+      ${select(`Action ${tip('gunAction')}`, 'action', g.action || '', [
+        ['', 'Not set'],
+        ['bolt', 'Bolt action'],
+        ['ar', 'AR-style (AR-15 / AR-10)'],
+        ['semi', 'Other semi-auto'],
+        ['other', 'Lever / single shot / other'],
+      ])}
       ${select('Twist direction', 'twistDir', g.twistDir, [
         ['R', 'Right hand'],
         ['L', 'Left hand'],
@@ -250,11 +258,12 @@ export function viewGunForm(id) {
     </div>
     <details class="mover" id="sh-helper">
       <summary>Sight height helper</summary>
-      <p class="hint scope-only">With the scope mounted, measure from the top of the scope tube (above the bolt) down to the top of the bolt body, and the bolt's diameter. Sight height = that − half the tube + half the bolt.</p>
+      <p class="hint scope-only not-ar">With the scope mounted, measure from the top of the scope tube (above the bolt) down to the top of the bolt body, and the bolt's diameter. Sight height = that − half the tube + half the bolt.</p>
+      <p class="hint scope-only ar-only">On an AR the bolt is inside the upper, so measure at the barrel instead: from the top of the scope tube down to the top of the barrel just in front of the handguard (or at the gas block), and the barrel's diameter there. Sight height = that − half the tube + half the barrel. Most ARs with a riser mount come out at 2.5–2.8 in.</p>
       <p class="hint dot-only">With the red dot mounted, measure from the center of its window (the middle of the glass, where the dot sits) down to the top of the bolt body, and the bolt's diameter. Sight height = that + half the bolt.</p>
       <div class="grid">
-        <label><span class="scope-only">Top of tube to top of bolt</span><span class="dot-only">Center of the dot window to top of bolt</span> (${lenLabel()})<input data-sh="top" ${NUM}></label>
-        <label>Bolt diameter (${lenLabel()})<input data-sh="bolt" ${NUM} value="${metric() ? '1.78' : '0.70'}"></label>
+        <label><span class="scope-only not-ar">Top of tube to top of bolt</span><span class="scope-only ar-only">Top of tube to top of barrel</span><span class="dot-only">Center of the dot window to top of bolt</span> (${lenLabel()})<input data-sh="top" ${NUM}></label>
+        <label><span class="not-ar">Bolt diameter</span><span class="ar-only">Barrel diameter there</span> (${lenLabel()})<input data-sh="bolt" ${NUM} value="${g.action === 'ar' ? '' : metric() ? '1.78' : '0.70'}" placeholder="${metric() ? '1.9' : '0.75'}"></label>
       </div>
       <button class="btn small" type="button" data-action="sight-height">Work out sight height</button>
     </details>

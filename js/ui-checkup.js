@@ -21,12 +21,20 @@ export function checkupItems(gun) {
     add('caliber-unknown', 'tip', `The app doesn't recognise the caliber "${g.caliber}", so it can't check bullets against it.`, gunHref('caliber'));
   if (!(Number(g.barrelLength) > 0))
     add('barrel', 'check', "No barrel length: factory velocities can't be estimated for your barrel.", gunHref('barrelLength'));
+  if (!g.action) add('action', 'tip', 'Bolt gun or AR? Set the action: it changes the sight height checks and how the helper measures.', gunHref('action'));
   if (!(Number(g.sightHeight) > 0)) add('sight', 'fix', 'No sight height.', gunHref('sightHeight'));
+  else if (g.action === 'ar' && Number(g.sightHeight) < 2)
+    add(
+      'sight-ar',
+      'fix',
+      `Sight height is ${Number(g.sightHeight)} in on an AR. With the scope on a riser mount it is usually 2.5–2.8 in: measure it, every close-range hold depends on it.`,
+      gunHref('sightHeight'),
+    );
   else if (Number(g.sightHeight) === 1.5)
     add(
       'sight-default',
       'check',
-      'Sight height is 1.5 in, the default. Measure it (an AR is often 2.5–2.8 in): it changes every close-range hold.',
+      `Sight height is 1.5 in, the default. Measure it${g.action === 'bolt' ? ' (a bolt gun is usually 1.5–2.2 in)' : ' (an AR is often 2.5–2.8 in)'}: it changes every close-range hold.`,
       gunHref('sightHeight'),
     );
   const holdsOnly = g.optic?.kind === 'dot' || g.optic?.kind === 'digital';

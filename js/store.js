@@ -85,6 +85,7 @@ export function newGun() {
     make: '',
     model: '',
     caliber: '',
+    action: '', // 'bolt' | 'ar' (AR-15 / AR-10 style) | 'semi' (other semi-auto) | 'other'; '' = not set
     barrelLength: '',
     twist: '',
     twistDir: 'R',
@@ -526,6 +527,8 @@ export function loadLabel(load) {
   else if (load.bullet) parts.push(load.bullet);
   return parts.join(' ') || 'Unnamed load';
 }
+
+export const ACTIONS = { bolt: 'Bolt action', ar: 'AR-style', semi: 'Semi-auto', other: 'Lever / single shot / other' };
 
 export function gunLabel(gun) {
   return gun.name || [gun.make, gun.model].filter(Boolean).join(' ') || gun.caliber || 'Unnamed rifle';

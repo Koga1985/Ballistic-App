@@ -94,6 +94,10 @@ export const TERMS = {
     title: 'Turret tracking',
     text: 'Many scopes move a bit more or less than the turret says. Shoot a tall target: dial a large amount (say 10 MIL) at 100 yd and measure how far the group moved. The calculator on the rifle screen works out the percentage, and the app scales every click by it.',
   },
+  gunAction: {
+    title: 'Bolt gun or AR',
+    text: "Which kind of rifle it is. An AR's scope sits much higher above the bore (usually 2.5–2.8 in on a riser mount, against about 1.5–2.2 in on a bolt gun), which changes every hold inside about 200 yd; the checkup warns when an AR's sight height looks like a bolt gun's. The sight height helper measures at the bolt on a bolt gun and at the barrel on an AR, where the bolt is hidden in the upper. ARs are often zeroed at 50 yd, which crosses again near 200 yd: the range card shows both crossings.",
+  },
   reticleStyle: {
     title: 'Reticle and reticle style',
     text: "The app draws your reticle by its style, at its MIL or MOA spacing, and marks where to put the target. Plain marks: hash marks on the crosshair. Christmas tree: rows of hold marks below the center with wind dots that widen as they go down (EBR-7C, MIL-XT, PR2, Tremor 3, DEV-L...): hold elevation on the rows and wind on the dots. BDC: holdover marks for a particular load (MSR BDC6, AR-BDC3, JM-1): enter the marks from your manual's subtension chart and the app says which mark to hold on. BDC marks match your load only roughly; trust the app's number over the mark's yardage label. On a second focal plane scope, all reticle holds are right only at the calibrated power. The drawing is simplified, not an exact copy of the maker's reticle.",

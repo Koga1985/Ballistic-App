@@ -261,3 +261,17 @@ test('handload recipes survive a reload and get ids; loads can point at one', ()
   assert.deepEqual(store.normalize({}).recipes, []);
   assert.equal(store.newLoad().recipeId, '');
 });
+
+test('a rifle records its action: bolt gun or AR', () => {
+  assert.equal(store.newGun().action, '');
+  const s = store.normalize({
+    guns: [
+      { name: 'AR', action: 'ar', loads: [] },
+      { name: 'old', loads: [] },
+    ],
+  });
+  assert.equal(s.guns[0].action, 'ar');
+  assert.equal(s.guns[1].action, '', 'rifles saved before the field existed are "not set"');
+  assert.equal(store.ACTIONS.bolt, 'Bolt action');
+  assert.equal(store.ACTIONS.ar, 'AR-style');
+});
