@@ -156,7 +156,7 @@ export function viewGunForm(id) {
   if (id !== 'new' && !existing) return '<div class="card">Rifle not found.</div>';
   const g = existing || store.newGun();
   const o = g.optic;
-  return `<form class="card" data-form="gun" data-id="${esc(id)}" data-optic="${o.kind === 'dot' ? 'dot' : 'scope'}">
+  return `<form class="card" data-form="gun" data-id="${esc(id)}" data-optic="${['dot', 'digital'].includes(o.kind) ? o.kind : 'scope'}">
     <h2>${existing ? 'Edit rifle' : 'New rifle'}</h2>
     <div class="grid">
       ${field('Name', 'name', g.name, 'placeholder="e.g. Tikka CTR 6.5"')}
@@ -178,29 +178,37 @@ export function viewGunForm(id) {
       <div id="scope-results">${scopeResultsHtml('')}</div>
     </div>
     <div class="grid">
-      ${select('Optic type', 'optic.kind', o.kind === 'dot' ? 'dot' : 'scope', [
+      ${select('Optic type', 'optic.kind', ['dot', 'digital'].includes(o.kind) ? o.kind : 'scope', [
         ['scope', 'Scope / LPVO'],
         ['dot', 'Red dot (1x)'],
+        ['digital', 'Digital / night vision'],
       ])}
       <label class="span-all">Scope<div class="inline"><input name="optic.name" value="${esc(o.name ?? '')}" placeholder="e.g. Sig Sauer Tango-DMR 3-18x44"><button class="btn small" type="button" data-action="scope-lookup">Look up specs</button></div><small class="muted">Not in the library? Look up opens a web search for its spec sheet.</small></label>
       ${select('Turret units', 'optic.turretUnits', o.turretUnits, [
         ['MIL', 'MIL (MRAD)'],
         ['MOA', 'MOA'],
       ])}
-      ${field('Click value', 'optic.clickValue', o.clickValue, `${NUM} required`, '0.1 MIL, 0.25 MOA, 0.125 MOA ...')}
+      <div class="turret-only">${field('Click value', 'optic.clickValue', o.clickValue, NUM, '0.1 MIL, 0.25 MOA, 0.125 MOA ...')}</div>
       ${select('Reticle units', 'optic.reticleUnits', o.reticleUnits, [
         ['MIL', 'MIL'],
         ['MOA', 'MOA'],
       ])}
-      <div class="scope-only">
+      <div class="dot-only">
+      ${field('Dot size (MOA)', 'optic.dotMoa', o.dotMoa, NUM, 'e.g. 2. Draws the dot to scale')}
+      ${field('Ring size (MOA)', 'optic.ringMoa', o.ringMoa, NUM, 'e.g. 65 or 68. Blank if it has no ring')}
+      </div>
+      <div class="turret-only">
       ${select(`Focal plane ${tip('focalPlane')}`, 'optic.focalPlane', o.focalPlane, [
         ['FFP', 'First (FFP)'],
         ['SFP', 'Second (SFP)'],
       ])}
       ${field('SFP calibrated power', 'optic.calibratedMag', o.calibratedMag, NUM, 'Only for SFP')}
       </div>
+      <div class="turret-only">
       ${field('Elevation travel (turret units)', 'optic.maxElevation', o.maxElevation, NUM, 'Optional: warns when a shot needs more')}
       ${field(`Elevation tracking (%) ${tip('tracking')}`, 'optic.elevationTracking', o.elevationTracking, NUM, '100 = moves what it says. From a tall-target test; blank if untested')}
+      </div>
+      <p class="hint span-all hold-only">Holds for this optic are shown as ${metric() ? 'centimeters' : 'inches'} at the target (hold high, hold right), not as turret clicks. Turret units set the units your DOPE is saved in.</p>
       <div class="scope-only">
       ${select('Main tube', 'optic.tubeMm', o.tubeMm, [
         ['', 'Not set'],
@@ -421,19 +429,19 @@ export function loadFromFactory(entry, gun) {
 export function scopeResultsHtml(query) {
   ui.scopeResults = searchScopes(query);
   if (!String(query).trim())
-    return '<p class="hint">Scopes, LPVOs and red dots. Fills in the turrets, click value, focal plane, elevation travel and tube size. Works offline. Try "lpvo" or "red dot".</p>';
+    return '<p class="hint">Scopes, LPVOs, red dots and digital night vision scopes. Fills in the turrets, click value, focal plane, elevation travel and tube size. Works offline. Try "lpvo" or "red dot".</p>';
   if (!ui.scopeResults.length)
     return '<p class="hint">Not in the library. Type the name in Scope and tap <b>Look up specs</b>, then copy the numbers from the spec sheet.</p>';
   return `<ul class="lib-list">${ui.scopeResults
     .map(
       (s, i) => `<li><button type="button" data-action="scope-pick" data-idx="${i}">
-        <span class="lib-kind">${s.kind === 'dot' ? 'Dot' : s.units}</span>
+        <span class="lib-kind">${s.kind === 'dot' ? 'Dot' : s.kind === 'digital' ? 'Digital' : s.units}</span>
         <b>${esc(`${s.maker} ${s.model} ${s.kind === 'dot' ? '' : s.mag}`)}</b>
         <small>${[
-          s.kind === 'dot' ? 'red dot, 1x' : s.focalPlane,
-          `${s.click} ${s.units}/click`,
-          s.elev ? `${s.elev} ${s.units} elevation` : 'elevation travel not confirmed',
-          s.kind === 'dot' ? esc(s.note) : `${s.tubeMm} mm tube`,
+          s.kind === 'dot' ? 'red dot, 1x' : s.kind === 'digital' ? 'digital day/night, zeroed in its menu' : s.focalPlane,
+          s.kind === 'digital' ? '' : `${s.click} ${s.units}/click`,
+          s.kind === 'digital' ? '' : s.elev ? `${s.elev} ${s.units} elevation` : 'elevation travel not confirmed',
+          s.kind === 'dot' ? esc(s.note) : s.kind === 'digital' ? '' : `${s.tubeMm} mm tube`,
         ]
           .filter(Boolean)
           .join(' · ')}</small>
@@ -486,13 +494,15 @@ export function fillScopeForm(entry) {
   if (entry.note) notes.push(entry.note);
   const kindEl = form.elements['optic.kind'];
   if (kindEl) {
-    kindEl.value = entry.kind === 'dot' ? 'dot' : 'scope';
+    kindEl.value = ['dot', 'digital'].includes(entry.kind) ? entry.kind : 'scope';
     form.dataset.optic = kindEl.value;
   }
   notes.push(
     entry.kind === 'dot'
       ? 'Sight height depends on your mount: measure it (the helper below works from the center of the dot window).'
-      : 'Sight height depends on your rings or mount: measure it (the helper below uses the tube size).',
+      : entry.kind === 'digital'
+        ? 'Sight height depends on your rings: measure it from the center of the bore to the center of the scope body.'
+        : 'Sight height depends on your rings or mount: measure it (the helper below uses the tube size).',
   );
   toast(notes.join(' '));
 }

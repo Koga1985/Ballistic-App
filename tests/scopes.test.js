@@ -7,9 +7,11 @@ test('every scope entry is complete and sensible', () => {
     const label = scopeLabel(s);
     assert.ok(['MIL', 'MOA'].includes(s.units), label);
     assert.ok(['FFP', 'SFP'].includes(s.focalPlane), label);
-    assert.ok(['scope', 'dot'].includes(s.kind), label);
+    assert.ok(['scope', 'dot', 'digital'].includes(s.kind), label);
     if (s.kind === 'dot') assert.ok(s.tubeMm === null && s.mag === '1x', label);
+    else if (s.kind === 'digital') assert.ok(s.tubeMm === null && s.click === '' && s.elev === null, `${label}: no unpublished numbers`);
     else assert.ok([25.4, 30, 34, 35, 36].includes(s.tubeMm), label);
+    if (s.kind === 'digital') continue;
     if (s.units === 'MIL') assert.ok([0.05, 0.1, 0.2].includes(s.click), label);
     else assert.ok([0.125, 0.25, 0.5, ...(s.kind === 'dot' ? [1] : [])].includes(s.click), label);
     if (s.elev !== null) {
@@ -43,6 +45,8 @@ test('search finds the Sig Tango-DMR and fills the optic', () => {
     maxElevation: 45,
     tubeMm: 34,
     kind: 'scope',
+    dotMoa: '',
+    ringMoa: '',
   });
   assert.equal(searchScopes('dmr moa')[0].click, 0.25);
   assert.ok(searchScopes('zco').length >= 1);
@@ -78,4 +82,24 @@ test('red dots are in the library, with MOA holds and no tube or magnification',
   assert.equal(mro.kind, 'dot');
   assert.equal(opticFrom(searchScopes('compm5')[0]).reticleUnits, 'MOA');
   assert.ok(!searchScopes('lpvo').some((s) => s.kind === 'dot'));
+});
+
+test('red dots carry their dot and ring size; the DNT ZULUS HD is a digital scope', () => {
+  const eo = searchScopes('eotech exps3')[0];
+  assert.equal(opticFrom(eo).dotMoa, 1);
+  assert.equal(opticFrom(eo).ringMoa, 68);
+  const mro = searchScopes('trijicon mro')[0];
+  assert.equal(opticFrom(mro).dotMoa, 2);
+  assert.equal(opticFrom(mro).ringMoa, '');
+  const z = searchScopes('zulus');
+  assert.deepEqual(
+    z.map((s) => `${s.model} ${s.mag}`),
+    ['ZULUS HD V2 3-12x', 'ZULUS HD V2 5-20x', 'ZULUS HD V2 LRF 3-12x'],
+  );
+  assert.ok(searchScopes('dnt night vision').length === 3);
+  const o = opticFrom(z[0]);
+  assert.equal(o.kind, 'digital');
+  assert.equal(o.name, 'DNT Optics ZULUS HD V2 3-12x');
+  assert.equal(o.clickValue, '');
+  assert.equal(o.maxElevation, '');
 });

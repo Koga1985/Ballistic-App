@@ -369,6 +369,7 @@ export const dialElev = (gun, rad) => radTo(gun.optic.turretUnits, rad) / tracki
  * and hold in reticle units (a true angle: tracking only affects the dial).
  */
 export function travelSplit(gun, rad) {
+  if (holdOptic(gun)) return null;
   const o = gun?.optic || {};
   const max = num(o.maxElevation);
   const e = dialElev(gun, rad);
@@ -379,8 +380,50 @@ export function travelSplit(gun, rad) {
   return { dial: max, hold: radTo(rtu, restRad), tu, rtu };
 }
 
-/** Elevation for a card cell: "12.3", or "45.0+2.3" (dial the top, then hold the rest). */
-export function cardElev(gun, rad, d) {
+/** A red dot or a digital scope: no turret to dial in a string, so holds are shown as a length at the target. */
+export const holdOptic = (gun) => gun?.optic?.kind === 'dot' || gun?.optic?.kind === 'digital';
+/** The unit holds are shown in for those optics: inches, or cm in metric. */
+export const holdUnit = () => (metric() ? 'cm' : 'in');
+/** An angle as a length at the target (+ = high / right), in holdUnit(). */
+export function holdLen(rad, rangeM) {
+  const m = Math.tan(rad) * rangeM;
+  return metric() ? m * 100 : m / 0.0254;
+}
+/** A hold length for a card: 0.1 below 10, whole numbers above. */
+export const fmtHold = (v) => fmt(v, Math.abs(v) >= 10 ? 0 : 1);
+/** A wind cell (signed): reticle units, or a length at the target for a hold optic. */
+export function windCell(gun, rad, rangeM, rd) {
+  return holdOptic(gun) ? fmtHold(holdLen(rad, rangeM)) : fmt(radTo(gun.optic.reticleUnits || gun.optic.turretUnits, rad), rd);
+}
+
+/**
+ * A red dot hold in the dot's own terms, or ''. upMoa: how far to hold high
+ * (negative = low). With a ring: "bottom of the ring on the target"; else in
+ * dot widths when that is a handy count.
+ */
+export function dotPhrase(optic, upMoa) {
+  if (optic?.kind !== 'dot') return '';
+  const a = Math.abs(upMoa);
+  const dot = num(optic.dotMoa);
+  const ring = num(optic.ringMoa);
+  const below = upMoa > 0; // holding high puts the target below the dot
+  if (a < Math.max(dot > 0 ? dot / 2 : 0.5, 0.5)) return 'Dot on the target.';
+  if (ring > 0) {
+    const f = a / (ring / 2);
+    if (f >= 0.85 && f <= 1.15) return `Put the ${below ? 'bottom' : 'top'} of the ring on the target.`;
+    if (f >= 0.4 && f <= 0.6) return `Put the target halfway between the dot and the ${below ? 'bottom' : 'top'} of the ring.`;
+    if (f > 0.6 && f < 1.3) return `Put the target ${fmt(f * 100, 0)}% of the way from the dot to the ${below ? 'bottom' : 'top'} of the ring.`;
+  }
+  if (dot > 0 && a / dot <= 8) {
+    const n = Math.round((a / dot) * 2) / 2;
+    return `Put the target about ${n} dot width${n === 1 ? '' : 's'} ${below ? 'below' : 'above'} the dot.`;
+  }
+  return '';
+}
+
+/** Elevation for a card cell: "12.3", or "45.0+2.3" (dial the top, then hold the rest); "↑6.2" (a hold) for a red dot. */
+export function cardElev(gun, rad, d, rangeM) {
+  if (holdOptic(gun) && rangeM > 0) return `${rad >= 0 ? '↑' : '↓'}${fmtHold(Math.abs(holdLen(rad, rangeM)))}`;
   const sp = travelSplit(gun, rad);
   return sp ? `${fmt(sp.dial, d)}+${fmt(sp.hold, sp.rtu === 'MIL' ? 1 : 2)}` : fmt(dialElev(gun, rad), d);
 }

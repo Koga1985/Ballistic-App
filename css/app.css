@@ -1845,3 +1845,25 @@ form:not([data-optic]) .dot-only {
   cursor: pointer;
   margin: 0.4rem 0;
 }
+
+.reticle .rd-dot {
+  fill: #e5484d;
+}
+.reticle .rd-ring {
+  fill: none;
+  stroke: #e5484d;
+  stroke-width: 2.5;
+}
+
+/* Turret fields don't apply to a red dot or a digital scope. */
+.turret-only,
+.hold-only {
+  display: contents;
+}
+form[data-optic='dot'] .turret-only,
+form[data-optic='digital'] .turret-only,
+form[data-optic='scope'] .hold-only,
+form:not([data-optic]) .hold-only,
+form[data-optic='digital'] .dot-only {
+  display: none;
+}

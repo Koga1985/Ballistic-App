@@ -50,3 +50,33 @@ export function reticleSvg({ units, elev, wind }) {
       : `Put the target ${Math.abs(ty).toFixed(1)} ${units} ${ty < 0 ? 'below' : 'above'} and ${Math.abs(tx).toFixed(1)} ${units} ${tx < 0 ? 'left' : 'right'} of center`
   }">${out.join('')}</svg>`;
 }
+
+/**
+ * A red dot (and ring, if it has one) with the hold marked: where to put the
+ * target in the window. Sizes and holds in MOA.
+ */
+export function dotSvg({ dotMoa, ringMoa, elev, wind }) {
+  const dot = Number(dotMoa) > 0 ? Number(dotMoa) : 2;
+  const ring = Number(ringMoa) > 0 ? Number(ringMoa) : 0;
+  const tx = -(wind || 0);
+  const ty = -(elev || 0);
+  const need = Math.max(Math.abs(tx), Math.abs(ty), ring / 2);
+  const span = Math.max(8, need * 1.3 + 2);
+  const size = 300;
+  const c = size / 2;
+  const k = (c - 12) / span;
+  const out = [`<circle cx="${c}" cy="${c}" r="${c - 2}" class="rt-ring"/>`];
+  if (ring) out.push(`<circle cx="${c}" cy="${c}" r="${(ring / 2) * k}" class="rd-ring"/>`);
+  out.push(`<circle cx="${c}" cy="${c}" r="${Math.max(2.5, (dot / 2) * k)}" class="rd-dot"/>`);
+  out.push(`<text x="${c}" y="${size - 18}" class="rt-num">${Math.round(span)} MOA to the edge</text>`);
+  const hx = c + tx * k;
+  const hy = c - ty * k;
+  out.push(`<circle cx="${hx}" cy="${hy}" r="9" class="rt-hold"/>`);
+  out.push(`<circle cx="${hx}" cy="${hy}" r="2.5" class="rt-hold-dot"/>`);
+  const centered = Math.max(Math.abs(tx), Math.abs(ty)) < dot / 2;
+  return `<svg viewBox="0 0 ${size} ${size}" class="reticle" role="img" aria-label="${
+    centered
+      ? 'Dot on the target'
+      : `Put the target ${Math.abs(ty).toFixed(1)} MOA ${ty < 0 ? 'below' : 'above'} and ${Math.abs(tx).toFixed(1)} MOA ${tx < 0 ? 'left' : 'right'} of the dot`
+  }">${out.join('')}</svg>`;
+}

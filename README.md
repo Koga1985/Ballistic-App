@@ -230,8 +230,14 @@ the Rifles tab). After setup the Shoot tab opens in **Trigger view**.
    "nightforce 5-25 mil", "lpvo", "red dot", "eotech") to fill in the turrets, click
    value, focal plane, elevation travel and tube size from the maker's
    published specs. Picking a red dot sets *Optic type* to red dot, which
-   hides the scope-only fields and makes the sight height helper measure
-   from the center of the dot window. For a scope that isn't listed, type its name and tap
+   hides the turret fields and makes the sight height helper measure
+   from the center of the dot window. With a red dot, or a digital day/night
+   scope such as the DNT ZULUS HD (*Digital / night vision*), the Shoot tab,
+   Talk, range cards and stage cards give holds as inches (cm in metric) at
+   the target instead of turret clicks: "hold 6 in high, 2 in right". For a
+   red dot the app also draws your dot and ring with the aim point, and says
+   the hold in dot terms where it can ("put the bottom of the ring on the
+   target"). The library fills in the dot and ring size. For a scope that isn't listed, type its name and tap
    **Look up specs**: it opens a web search for the spec sheet. The
    **Sight height helper** works it out from two measurements and the tube
    size. Sight height is from the center of the bore

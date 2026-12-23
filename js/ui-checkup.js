@@ -29,9 +29,10 @@ export function checkupItems(gun) {
       'Sight height is 1.5 in, the default. Measure it (an AR is often 2.5–2.8 in): it changes every close-range hold.',
       gunHref('sightHeight'),
     );
-  if (!(Number(g.optic?.maxElevation) > 0))
+  const holdsOnly = g.optic?.kind === 'dot' || g.optic?.kind === 'digital';
+  if (!holdsOnly && !(Number(g.optic?.maxElevation) > 0))
     add('travel', 'tip', "No scope elevation travel: the app can't tell you when a shot needs more than the turret has.", gunHref('optic.maxElevation'));
-  if (!(Number(g.optic?.clickValue) > 0)) add('click', 'fix', 'No click value for the scope.', gunHref('optic.clickValue'));
+  if (g.optic?.kind !== 'digital' && !(Number(g.optic?.clickValue) > 0)) add('click', 'fix', 'No click value for the scope.', gunHref('optic.clickValue'));
   if (!g.loads.length) add('noloads', 'fix', 'No loads yet.', `#load/${g.id}/new`);
   (g.zeroShifts || []).forEach((z, i) => {
     const can = z.suppressor;

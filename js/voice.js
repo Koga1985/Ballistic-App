@@ -157,8 +157,18 @@ const say = (n, d) => {
  * The words to speak for a solution: range first (so a mishearing is
  * caught), then elevation with clicks, then wind.
  */
-export function spokenSolution({ range, rangeUnit, units, elev, elevClicks, wind, windClicks, windMph, windClock, holdOnly, overHold, overUnits }) {
+export function spokenSolution({ range, rangeUnit, units, elev, elevClicks, wind, windClicks, windMph, windClock, holdOnly, overHold, overUnits, lenHold }) {
   const d = 1;
+  if (lenHold) {
+    // A red dot or digital scope: holds as a length at the target.
+    const word = lenHold.unit === 'cm' ? 'centimeters' : 'inches';
+    const dd = (v) => (Math.abs(v) >= 10 ? 0 : 1);
+    const p = [`${Math.round(range)} ${rangeUnit === 'm' ? 'meters' : 'yards'}`];
+    if (windMph !== undefined) p.push(windMph ? `Wind ${say(windMph, 0)} from ${windClock} o'clock` : 'no wind');
+    p.push(Math.abs(lenHold.up) < 0.5 ? 'Dot on, no elevation hold' : `Hold ${say(lenHold.up, dd(lenHold.up))} ${word} ${lenHold.up > 0 ? 'high' : 'low'}`);
+    p.push(Math.abs(lenHold.right) < 0.5 ? 'No wind hold' : `Hold ${say(lenHold.right, dd(lenHold.right))} ${word} ${lenHold.right > 0 ? 'right' : 'left'}`);
+    return `${p.join('. ')}.`;
+  }
   const unitWord = units === 'MIL' ? (Math.abs(elev) === 1 ? 'mil' : 'mils') : 'M O A';
   const parts = [`${Math.round(range)} ${rangeUnit === 'm' ? 'meters' : 'yards'}`];
   if (windMph !== undefined) parts.push(windMph ? `Wind ${say(windMph, 0)} from ${windClock} o'clock` : 'no wind');

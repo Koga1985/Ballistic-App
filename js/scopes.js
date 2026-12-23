@@ -38,6 +38,9 @@ const SRC = {
   leuM4: 'https://www.leupold.com/mark-4hd-1-4-5x24-m1c3-sfp-hpr-1-riflescope',
   leuM5x: 'https://www.leupold.com/mark-5hd-7-35x56-m1c3-ffp-pr2-moa-riflescope',
   leuVxf: 'https://www.leupold.com/vx-freedom-3-9x40-cds-duplex-riflescope',
+  dntZhd312: 'https://us.dntoptics.com/products/zhd312-v2-zulus-hd-v2-3-12x-digital-night-vision-scope',
+  dntZhd520: 'https://us.dntoptics.com/products/zhd520-v2-zulus-hd-v2-5-20x-digital-night-vision-scope',
+  dntZhd312r: 'https://us.dntoptics.com/products/zhd312r-v2-zulus-hd-v2-3-12x-digital-night-vision-scope-with-laser-rangefinder-and-ballistic-calculator',
   nfNx832: 'https://www.nightforceoptics.com/riflescopes/nx8/nx8-4-32x50-f1',
   nfNx832f2: 'https://www.nightforceoptics.com/riflescopes/nx8/nx8-4-32x50-f2',
   nfNxs: 'https://www.nightforceoptics.com/content/files/downloads/0120_NF_NXS_Family_Sales_Sheet.pdf',
@@ -146,6 +149,22 @@ const RAW_DOTS = [
   ['Vortex', 'SPARC II', '', 'MOA', 1, 90, SRC.vxSparc2],
 ];
 
+// Digital day/night scopes: no turrets (zeroed by moving the reticle in the
+// menu), so the app shows holds as a length at the target. DNT doesn't
+// publish the size of a zeroing step, so no click value is given.
+// [maker, model, mag, source, note]
+const RAW_DIGITAL = [
+  ['DNT Optics', 'ZULUS HD V2', '3-12x', SRC.dntZhd312, 'Digital day/night scope with an 850 nm infrared illuminator. Zeroed in its menu, no turrets.'],
+  ['DNT Optics', 'ZULUS HD V2', '5-20x', SRC.dntZhd520, 'Digital day/night scope with an 850 nm infrared illuminator. Zeroed in its menu, no turrets.'],
+  [
+    'DNT Optics',
+    'ZULUS HD V2 LRF',
+    '3-12x',
+    SRC.dntZhd312r,
+    'Digital day/night scope with a built-in laser rangefinder (5–1100 yd). Zeroed in its menu, no turrets.',
+  ],
+];
+
 export const SCOPES = [
   ...RAW.map(([maker, model, mag, tubeMm, focalPlane, units, click, elev, source, note]) => {
     const top = Number(String(mag).match(/-(\d+(?:\.\d+)?)x/)?.[1]);
@@ -177,6 +196,22 @@ export const SCOPES = [
     source,
     note: [reticle, note].filter(Boolean).join('. '),
     calibratedMag: '',
+    dotMoa: Number(String(reticle).match(/(\d+(?:\.\d+)?) MOA dot/)?.[1]) || '',
+    ringMoa: Number(String(reticle).match(/(\d+(?:\.\d+)?) MOA (?:ring|circle)/)?.[1]) || '',
+  })),
+  ...RAW_DIGITAL.map(([maker, model, mag, source, note]) => ({
+    kind: 'digital',
+    maker,
+    model,
+    mag,
+    tubeMm: null,
+    focalPlane: 'FFP',
+    units: 'MOA',
+    click: '',
+    elev: null,
+    source,
+    note: `${note} DNT doesn't publish the zeroing step size, so turret units here only set the units your DOPE is saved in.`,
+    calibratedMag: '',
   })),
 ].map((s, i) => ({ id: `s${i}`, ...s }));
 
@@ -198,7 +233,11 @@ export function searchScopes(query, limit = 30) {
   if (!words.length) return [];
   return SCOPES.filter((s) => {
     const alias = `${s.maker === 'Zero Compromise' ? 'zco' : ''} ${s.maker === 'Schmidt & Bender' ? 's&b sb' : ''} ${/^1-/.test(s.mag) ? 'lpvo' : ''} ${
-      s.kind === 'dot' ? 'red dot reddot reflex holographic' : `scope ${s.focalPlane} ${s.tubeMm}mm`
+      s.kind === 'dot'
+        ? 'red dot reddot reflex holographic'
+        : s.kind === 'digital'
+          ? 'digital night vision nightvision nv day/night infrared ir'
+          : `scope ${s.focalPlane} ${s.tubeMm}mm`
     }`;
     const hay = ` ${norm(`${s.maker} ${s.model} ${s.mag.replace(/x/g, ' x ')} ${s.mag} ${s.units} ${alias}`)} `;
     return words.every((w) => hay.includes(` ${w}`) || hay.includes(w.replace(/x$/, '')));
@@ -209,10 +248,12 @@ export function searchScopes(query, limit = 30) {
 export function opticFrom(s) {
   return {
     name: s.kind === 'dot' ? `${s.maker} ${s.model}` : `${s.maker} ${s.model} ${s.mag}`,
+    dotMoa: s.dotMoa ?? '',
+    ringMoa: s.ringMoa ?? '',
     turretUnits: s.units,
     clickValue: s.click,
     // A dot's size and rings are in MOA whatever the turret moves in.
-    reticleUnits: s.kind === 'dot' ? 'MOA' : s.units,
+    reticleUnits: s.kind === 'dot' || s.kind === 'digital' ? 'MOA' : s.units,
     focalPlane: s.focalPlane,
     calibratedMag: s.calibratedMag,
     maxElevation: s.elev ?? '',
