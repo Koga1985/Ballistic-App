@@ -55,7 +55,11 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   await go('shoot');
   await fullView();
   const sol = await text('#solution');
-  expect(errors, /MSR BDC6/.test(sol) && /BDC: hold elevation on the marks/.test(sol), `BDC solution: ${sol.slice(0, 300)}`);
+  expect(
+    errors,
+    /MSR BDC6/.test(sol) && /BDC: hold on the marks, dial only to zero/.test(sol) && !/Hold [\d.]+ MOA high\./.test(sol),
+    `BDC solution: ${sol.slice(0, 300)}`,
+  );
   expect(errors, /Put the target (on|between) the /.test(sol), 'says which mark');
   expect(errors, (await page.$$('#solution .rt-bdc-ring')).length === 1, 'semicircle drawn');
   expect(errors, !(await page.$('#solution [data-action=hold-elev]')), 'no dial/hold toggle for a BDC');

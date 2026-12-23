@@ -499,11 +499,7 @@ function solutionBody() {
         ${rstyle === 'bdc' ? markRangesHtml(gun, load) : ''}
         ${rstyle === 'bdc' && !String(o.bdcMarks || '').trim() ? `<p class="small muted">Enter the BDC holdover marks on the rifle page to see them here.</p>` : ''}
         <p class="small muted">${holdElev ? 'Holding elevation and wind in the reticle.' : split ? `Dial U ${fmt(elev, d)} ${tu} (top of the turret), then hold ${fmt(split.hold, rd)} ${rtu} over, plus wind${lead ? ' and lead' : ''}.` : `Dial ${row.elevRad >= 0 ? 'U' : 'D'} ${fmt(Math.abs(elev), d)} ${tu}, then hold wind${lead ? ' and lead' : ''}.`}</p>
-        ${
-          rstyle === 'bdc'
-            ? `<p class="small muted">BDC: hold elevation on the marks, dial only to zero. Hold ${fmt(Math.abs(elevHold), rd)} ${rtu} ${elevHold >= 0 ? 'high' : 'low'}.</p>`
-            : `<label class="check small"><input type="checkbox" data-action="hold-elev" ${holdElev ? 'checked' : ''}> Hold elevation too (no dialing)</label>`
-        }
+        ${rstyle === 'bdc' ? '' : `<label class="check small"><input type="checkbox" data-action="hold-elev" ${holdElev ? 'checked' : ''}> Hold elevation too (no dialing)</label>`}
       </div>
     </div>`;
 
