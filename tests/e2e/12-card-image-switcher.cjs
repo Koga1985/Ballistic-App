@@ -6,7 +6,11 @@ const fs = require('fs');
   const ctx = await browser.newContext({ ...devices['Pixel 7'] });
   await ctx.addInitScript(() => {
     navigator.canShare = () => true;
-    navigator.share = async (d) => { const f = d.files[0]; const b = new Uint8Array(await f.arrayBuffer()); window.__shared = { name: f.name, type: f.type, b64: btoa(Array.from(b, (x) => String.fromCharCode(x)).join('')) }; };
+    navigator.share = async (d) => {
+      const f = d.files[0];
+      const b = new Uint8Array(await f.arrayBuffer());
+      window.__shared = { name: f.name, type: f.type, b64: btoa(Array.from(b, (x) => String.fromCharCode(x)).join('')) };
+    };
   });
   const page = await ctx.newPage();
   const errors = [];
@@ -41,7 +45,10 @@ const fs = require('fs');
   console.log('after switch, still quick:', await page.evaluate(() => !!document.getElementById('quick-sol')), await page.inputValue('#quick-profile'));
   expect(errors, await page.evaluate(() => !!document.getElementById('quick-sol')), 'switching load stays in Trigger view');
   await page.screenshot({ path: out('r9-quick.png') });
-  console.log('manifest shortcuts:', (await (await page.request.get(BASE + 'manifest.webmanifest')).json()).shortcuts.map((s) => s.url));
+  console.log(
+    'manifest shortcuts:',
+    (await (await page.request.get(BASE + 'manifest.webmanifest')).json()).shortcuts.map((s) => s.url),
+  );
   console.log('ERRORS:', errors.length ? errors : 'none');
   await browser.close();
   finish(errors);

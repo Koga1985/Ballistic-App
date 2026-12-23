@@ -12,10 +12,10 @@ test('every suppressor entry is complete, sourced and unique', () => {
     const label = `${c.maker} ${c.model}`;
     assert.ok(!keys.has(c.key), `duplicate ${label}`);
     keys.add(c.key);
-    assert.ok([0.224, 0.308, 0.36, 0.458].includes(c.maxBore), `${label} bore ${c.maxBore}`);
+    assert.ok([0.224, 0.308, 0.36, 0.452, 0.458].includes(c.maxBore), `${label} bore ${c.maxBore}`);
     assert.match(c.lengthIn, /^\d+(\.\d+)?(–\d+(\.\d+)?)?$/, `${label} length`);
     for (const n of c.lengthIn.split('–').map(Number)) assert.ok(n > 3 && n < 12, `${label} length ${n}`);
-    for (const n of c.weightOz.match(/\d+(\.\d+)?/g).map(Number)) assert.ok(n > 5 && n < 30, `${label} weight ${n}`);
+    for (const n of c.weightOz.match(/\d+(\.\d+)?/g).map(Number)) assert.ok(n >= 2 && n < 30, `${label} weight ${n}`);
     assert.ok(c.rating && c.mount, label);
     assert.match(c.source, /^https:\/\//, label);
   }
@@ -25,7 +25,7 @@ test('every suppressor entry is complete, sourced and unique', () => {
 test('search finds cans by maker, model or caliber words', () => {
   assert.deepEqual(
     searchSuppressors('nomad').map((c) => c.model),
-    ['Nomad-30', 'Nomad-Ti'],
+    ['Nomad-30', 'Nomad-Ti', 'Nomad-L', 'Nomad LTi XC'],
   );
   assert.equal(searchSuppressors('ultra 9')[0].model, 'Ultra 9 (Gen2)');
   assert.equal(searchSuppressors('omega 36')[0].model, 'Omega 36M');
@@ -141,4 +141,18 @@ test('dopeNear: only DOPE from the setup picked now, unless asked', async () => 
   assert.equal(dopeNear(l, 600, 2).id, 'b', 'without a rifle, no filtering');
   assert.equal(dopeSetup(l.dope[0]), 'Can on');
   assert.equal(dopeSetup(l.dope[1]), '');
+});
+
+test('the bigger library covers rimfire and big-bore cans, with the right bore checks', () => {
+  assert.ok(SUPPRESSORS.length >= 35);
+  const byKey = (q) => searchSuppressors(q)[0];
+  assert.equal(byKey('sparrow').maxBore, 0.224);
+  assert.equal(byKey('mustang22').maxBore, 0.224);
+  assert.equal(byKey('primal').maxBore, 0.458);
+  // A 22 LR can is not for a 308; a 458 can takes 458 SOCOM and 8.6 BLK.
+  assert.ok(suppressorMismatch({ ...byKey('sparrow'), name: 'Sparrow 22' }, 0.308));
+  assert.equal(suppressorMismatch({ ...byKey('primal'), name: 'Primal' }, 0.458), null);
+  assert.equal(suppressorMismatch({ ...byKey('primal'), name: 'Primal' }, 0.338), null);
+  assert.equal(suppressorMismatch({ ...byKey('obsidian45'), name: 'Obsidian45' }, 0.452), null);
+  assert.ok(suppressorMismatch({ ...byKey('obsidian45'), name: 'Obsidian45' }, 0.458));
 });

@@ -3,27 +3,57 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
 const fs = require('fs');
 (async () => {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ ...devices['Pixel 7'], geolocation: { latitude: 39.74, longitude: -104.99 }, permissions: ['geolocation'], acceptDownloads: true });
+  const ctx = await browser.newContext({
+    ...devices['Pixel 7'],
+    geolocation: { latitude: 39.74, longitude: -104.99 },
+    permissions: ['geolocation'],
+    acceptDownloads: true,
+  });
   // Pretend to be Android's share sheet.
   await ctx.addInitScript(() => {
     window.__shared = [];
     navigator.canShare = (d) => !!d?.files;
-    navigator.share = async (d) => { window.__shared.push(d.files[0].name); };
+    navigator.share = async (d) => {
+      window.__shared.push(d.files[0].name);
+    };
   });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror ' + e.message));
   page.on('dialog', (d) => d.accept());
-  await page.route('https://api.open-meteo.com/**', (r) => r.fulfill({ json: { elevation: 1609, current: { time: 'now', temperature_2m: 45, relative_humidity_2m: 30, surface_pressure: 836.2, wind_speed_10m: 9, wind_direction_10m: 250, wind_gusts_10m: 16 } } }));
+  await page.route('https://api.open-meteo.com/**', (r) =>
+    r.fulfill({
+      json: {
+        elevation: 1609,
+        current: {
+          time: 'now',
+          temperature_2m: 45,
+          relative_humidity_2m: 30,
+          surface_pressure: 836.2,
+          wind_speed_10m: 9,
+          wind_direction_10m: 250,
+          wind_gusts_10m: 16,
+        },
+      },
+    }),
+  );
   await page.goto(BASE + '#gun/new');
   const f = (n, v) => page.fill(`[name="${n}"]`, String(v));
-  await f('name', 'Tikka'); await page.click('button[type=submit]');
+  await f('name', 'Tikka');
+  await page.click('button[type=submit]');
   await page.waitForSelector('[data-form="load"]');
-  await f('weight', 140); await f('bc', 0.326); await f('muzzleVelocity', 2710); await f('diameter', 0.264);
+  await f('weight', 140);
+  await f('bc', 0.326);
+  await f('muzzleVelocity', 2710);
+  await f('diameter', 0.264);
   await page.click('button[type=submit]');
   await page.goto(BASE + '#dope');
-  await f('range', 600); await f('elev', 3.9); await page.click('button:has-text("Save entry")');
-  await f('range', 800); await f('elev', 5.7); await page.click('button:has-text("Save entry")');
+  await f('range', 600);
+  await f('elev', 3.9);
+  await page.click('button:has-text("Save entry")');
+  await f('range', 800);
+  await f('elev', 5.7);
+  await page.click('button:has-text("Save entry")');
   await page.click('#tabs a[data-tab=shoot]');
   console.log('banner on shoot:', await page.isVisible('.banner'));
   await page.screenshot({ path: out('b1-banner.png') });
@@ -52,7 +82,8 @@ const fs = require('fs');
   console.log('dope after restore:', await page.$$eval('.dope-entry', (x) => x.length));
   expect(errors, (await page.$$eval('.dope-entry', (x) => x.length)) === 2, 'restore point brings back the deleted DOPE entry');
   // Delete the whole load, then merge the backup file back in
-  await page.goto(BASE + '#guns'); await page.click('.rifle-link');
+  await page.goto(BASE + '#guns');
+  await page.click('.rifle-link');
   await page.click('.load-links a[href^="#load/"] >> nth=0');
   await page.click('[data-action=delete-load]');
   await page.goto(BASE + '#settings');
@@ -81,7 +112,7 @@ const fs = require('fs');
   await page.waitForTimeout(500);
   console.log('offline weather toast:', await page.textContent('#toast'), '| lat:', await page.inputValue('[data-bind="cond.latitude"]'));
   await page.screenshot({ path: out('b3-offline.png') });
-  await page.goto(BASE + '#card'); 
+  await page.goto(BASE + '#card');
   console.log('card offline rows:', await page.$$eval('.card-table tbody tr', (r) => r.length));
   expect(errors, (await page.$$eval('.card-table tbody tr', (r) => r.length)) > 5, 'range card works offline');
   console.log('ERRORS', errors);

@@ -3,12 +3,21 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
 (async () => {
   const browser = await chromium.launch();
   const ctx = await browser.newContext({ ...devices['Pixel 7'] });
-  await ctx.addInitScript(() => { window.__opened = []; window.open = (u) => { window.__opened.push(u); return null; }; });
+  await ctx.addInitScript(() => {
+    window.__opened = [];
+    window.open = (u) => {
+      window.__opened.push(u);
+      return null;
+    };
+  });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror ' + e.message));
   page.on('console', (m) => m.type() === 'error' && !/ERR_|Failed to load resource/.test(m.text()) && errors.push('console ' + m.text()));
-  page.on('dialog', (d) => { errors.push('dialog ' + d.message()); d.accept(); });
+  page.on('dialog', (d) => {
+    errors.push('dialog ' + d.message());
+    d.accept();
+  });
   const txt = async (sel) => (await page.textContent(sel)).replace(/\s+/g, ' ').trim();
   await page.goto(BASE + '#gun/new');
   await page.fill('[name=name]', 'AR-10');
@@ -16,7 +25,19 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   console.log('results:', await txt('#scope-results'));
   await page.click('[data-action=scope-pick] >> nth=0');
   const v = async (n) => page.inputValue(`[name="${n}"]`);
-  console.log('filled:', await v('optic.name'), '|', await v('optic.turretUnits'), await v('optic.clickValue'), await v('optic.reticleUnits'), await v('optic.focalPlane'), 'elev', await v('optic.maxElevation'), 'tube', await v('optic.tubeMm'));
+  console.log(
+    'filled:',
+    await v('optic.name'),
+    '|',
+    await v('optic.turretUnits'),
+    await v('optic.clickValue'),
+    await v('optic.reticleUnits'),
+    await v('optic.focalPlane'),
+    'elev',
+    await v('optic.maxElevation'),
+    'tube',
+    await v('optic.tubeMm'),
+  );
   console.log('toast:', await txt('#toast'));
   // sight height helper: 2.0 in top-of-tube to top-of-bolt, 0.70 bolt -> 2.0 - 0.669 + 0.35 = 1.68
   await page.click('#sh-helper summary');

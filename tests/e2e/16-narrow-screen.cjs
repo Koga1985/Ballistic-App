@@ -28,7 +28,18 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
     const l = g.loads[0];
     g.optic.maxElevation = 6;
     l.truing = [{ at: new Date().toISOString(), kind: 'mv', from: 2650, to: l.muzzleVelocity }];
-    l.dope = [{ id: 'd1', rangeM: 548.6, elev: 3.6, wind: 0.4, units: 'MIL', confirmed: true, date: '2026-12-01', notes: 'confirmed three hits on a 12 inch plate in gusting wind' }];
+    l.dope = [
+      {
+        id: 'd1',
+        rangeM: 548.6,
+        elev: 3.6,
+        wind: 0.4,
+        units: 'MIL',
+        confirmed: true,
+        date: '2026-12-01',
+        notes: 'confirmed three hits on a 12 inch plate in gusting wind',
+      },
+    ];
     g.shots = [{ id: 's1', at: new Date().toISOString(), date: new Date().toISOString().slice(0, 10), loadId: l.id, rangeM: 300, hit: true, cold: true }];
     localStorage.setItem('ballistic-app/v1', JSON.stringify(s));
   });
@@ -38,12 +49,31 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
     const s = JSON.parse(localStorage.getItem('ballistic-app/v1'));
     const g = s.guns[0];
     const l = g.loads[0];
-    if (!g.loads.some((x) => x.id === 'heavy')) g.loads.push({ ...JSON.parse(JSON.stringify(l)), id: 'heavy', name: 'Heavy match load with a long name', weight: 147, dope: [] });
+    if (!g.loads.some((x) => x.id === 'heavy'))
+      g.loads.push({ ...JSON.parse(JSON.stringify(l)), id: 'heavy', name: 'Heavy match load with a long name', weight: 147, dope: [] });
     g.shots = [];
     let n = 0;
-    for (const [date, yd, hits, misses] of [['2026-09-01', 300, 3, 2], ['2026-10-01', 600, 1, 4], ['2026-11-01', 300, 5, 0], ['2026-11-20', 800, 2, 3], ['2026-12-01', 1000, 1, 4]]) {
+    for (const [date, yd, hits, misses] of [
+      ['2026-09-01', 300, 3, 2],
+      ['2026-10-01', 600, 1, 4],
+      ['2026-11-01', 300, 5, 0],
+      ['2026-11-20', 800, 2, 3],
+      ['2026-12-01', 1000, 1, 4],
+    ]) {
       for (let i = 0; i < hits + misses; i++) {
-        g.shots.push({ id: 'p' + n++, at: `${date}T10:${String(n % 60).padStart(2, '0')}:00.000Z`, date, loadId: l.id, rangeM: yd * 0.9144, targetId: `t${n}`, target: 'Steel plate ' + i, hit: i < hits, cold: i === 0, logged: true, ...(i < hits ? {} : i % 2 ? { missV: 'high' } : { missH: 'left' }) });
+        g.shots.push({
+          id: 'p' + n++,
+          at: `${date}T10:${String(n % 60).padStart(2, '0')}:00.000Z`,
+          date,
+          loadId: l.id,
+          rangeM: yd * 0.9144,
+          targetId: `t${n}`,
+          target: 'Steel plate ' + i,
+          hit: i < hits,
+          cold: i === 0,
+          logged: true,
+          ...(i < hits ? {} : i % 2 ? { missV: 'high' } : { missH: 'left' }),
+        });
       }
     }
     localStorage.setItem('ballistic-app/v1', JSON.stringify(s));
@@ -53,7 +83,39 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   const st = await page.evaluate(() => JSON.parse(localStorage.getItem('ballistic-app/v1')));
   const g = st.guns[0],
     l = g.loads[0];
-  const routes = ['shoot', 'quick', 'shoot/1400', 'card', 'minicard', 'guns', `rifle/${g.id}`, `gun/${g.id}`, `load/${g.id}/${l.id}`, `dope/${g.id}/${l.id}`, `log/${g.id}`, `shots/${g.id}`, `progress/${g.id}`, `cards/${g.id}`, `ammo/${g.id}/${l.id}`, `chrono/${g.id}/${l.id}`, `dev/${g.id}`, `sharegun/${g.id}`, 'settings', 'fieldtest', `addloads/${g.id}`, 'checkup', 'compare', 'safety', 'privacy', 'shareapp', 'help', 'setup', 'timer', 'stagecard', 'map'];
+  const routes = [
+    'shoot',
+    'quick',
+    'shoot/1400',
+    'card',
+    'minicard',
+    'guns',
+    `rifle/${g.id}`,
+    `gun/${g.id}`,
+    `load/${g.id}/${l.id}`,
+    `dope/${g.id}/${l.id}`,
+    `log/${g.id}`,
+    `shots/${g.id}`,
+    `progress/${g.id}`,
+    `cards/${g.id}`,
+    `ammo/${g.id}/${l.id}`,
+    `chrono/${g.id}/${l.id}`,
+    `dev/${g.id}`,
+    `sharegun/${g.id}`,
+    'settings',
+    'fieldtest',
+    `addloads/${g.id}`,
+    'checkup',
+    'compare',
+    'safety',
+    'privacy',
+    'shareapp',
+    'help',
+    'setup',
+    'timer',
+    'stagecard',
+    'map',
+  ];
   await page.goto(BASE + `#dope/${g.id}/${l.id}`);
   await page.waitForTimeout(150);
   expect(errors, !!(await page.$('[data-action=undo-truing]')), 'test data shows the long "Undo the last change" button');
@@ -72,7 +134,13 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
         .filter((x) => x.getBoundingClientRect().right > w + 1 && !x.closest('.table-wrap, .leaflet-container, .minicard-page, .print-only'))
         .filter((x) => getComputedStyle(x).position !== 'fixed');
       // report the innermost offenders
-      return [window.innerWidth, bad.filter((x) => !bad.some((y) => y !== x && x.contains(y))).slice(0, 3).map((x) => x.outerHTML.slice(0, 100))];
+      return [
+        window.innerWidth,
+        bad
+          .filter((x) => !bad.some((y) => y !== x && x.contains(y)))
+          .slice(0, 3)
+          .map((x) => x.outerHTML.slice(0, 100)),
+      ];
     });
     if (wide[0] !== 360 || wide[1].length) {
       errors.push(`${r.split('/')[0]}: wider than the screen (viewport ${wide[0]}): ${wide[1].join(' | ')}`);

@@ -70,7 +70,11 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   const p2 = await (await browser.newContext({ ...devices['Pixel 7'] })).newPage();
   await p2.goto(BASE);
   await p2.evaluate(() => {
-    const s = { guns: [{ id: 'g', name: 'Mine', loads: [{ id: 'l', name: 'L', bc: 0.3, muzzleVelocity: 2700, weight: 140 }] }], selection: { gunId: 'g', loadId: 'l' }, meta: { safetyAck: '2026-12-01' } };
+    const s = {
+      guns: [{ id: 'g', name: 'Mine', loads: [{ id: 'l', name: 'L', bc: 0.3, muzzleVelocity: 2700, weight: 140 }] }],
+      selection: { gunId: 'g', loadId: 'l' },
+      meta: { safetyAck: '2026-12-01' },
+    };
     localStorage.setItem('ballistic-app/v1', JSON.stringify(s));
   });
   await p2.reload();

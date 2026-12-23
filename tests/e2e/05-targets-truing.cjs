@@ -11,10 +11,12 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   const f = (n, v) => page.fill(`[name="${n}"]`, String(v));
   const txt = async (sel) => (await page.textContent(sel)).replace(/\s+/g, ' ').trim();
   await page.goto(BASE + '#gun/new');
-  await f('name', 'AR-10'); await f('twist', 10);
+  await f('name', 'AR-10');
+  await f('twist', 10);
   // tall target calculator
   await page.click('summary:has-text("Tall-target")');
-  await page.fill('[data-tt=dialed]', '10'); await page.fill('[data-tt=measured]', '34.92');
+  await page.fill('[data-tt=dialed]', '10');
+  await page.fill('[data-tt=measured]', '34.92');
   await page.click('[data-action=tall-target]');
   console.log('tracking field:', await page.inputValue('[name="optic.elevationTracking"]'), '|', await txt('#toast'));
   await page.click('button[type=submit]');
@@ -35,7 +37,11 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   // Shoot: targets
   await page.goto(BASE + '#shoot');
   await page.fill('[data-bind="shot.wind"]', '8');
-  for (const [r, a, n] of [[350, 0, 'Plate'], [520, 6, 'Ram'], [700, -4, 'Bonus']]) {
+  for (const [r, a, n] of [
+    [350, 0, 'Plate'],
+    [520, 6, 'Ram'],
+    [700, -4, 'Bonus'],
+  ]) {
     await page.fill('[data-bind="shot.range"]', String(r));
     await page.fill('[data-bind="shot.look"]', String(a));
     if (await page.$('details#targets, #targets details:not([open])')) await page.click('#targets summary');
@@ -54,7 +60,16 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   const elevSolution = async () => (await page.textContent('#solution .val')).trim();
   await page.click('.tgt-main:has-text("Ram")');
   await page.waitForTimeout(300);
-  console.log('after tap Ram: range', await page.inputValue('[data-bind="shot.range"]'), 'angle', await page.inputValue('[data-bind="shot.look"]'), 'solution', await elevSolution(), 'tracking note:', (await page.$$eval('.warn', (w) => w.map((x) => x.textContent))).filter((t) => t.includes('tracking')));
+  console.log(
+    'after tap Ram: range',
+    await page.inputValue('[data-bind="shot.range"]'),
+    'angle',
+    await page.inputValue('[data-bind="shot.look"]'),
+    'solution',
+    await elevSolution(),
+    'tracking note:',
+    (await page.$$eval('.warn', (w) => w.map((x) => x.textContent))).filter((t) => t.includes('tracking')),
+  );
   console.log('Ram hold in list:', await txt('.tgt.on .tgt-hold'));
   await page.fill('[data-bind="shot.wind"]', '12');
   await page.waitForTimeout(200);
@@ -67,7 +82,10 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   await page.goto(BASE + '#shoot');
   await page.fill('[data-bind="shot.look"]', '0');
   await page.fill('[data-bind="shot.wind"]', '0');
-  for (const [r, add] of [[500, 0.1], [900, 0.4]]) {
+  for (const [r, add] of [
+    [500, 0.1],
+    [900, 0.4],
+  ]) {
     await page.fill('[data-bind="shot.range"]', String(r));
     await page.click('[data-action=dope-from-shot]');
     await page.waitForSelector('form[data-form=dope]');

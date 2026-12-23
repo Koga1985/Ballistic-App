@@ -2,10 +2,23 @@ const { chromium, devices } = require('playwright');
 const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
 (async () => {
   const browser = await chromium.launch();
-  const ctx = await browser.newContext({ ...devices['Pixel 7'], geolocation: { latitude: 44.5, longitude: -110.5 }, permissions: ['geolocation'], timezoneId: 'America/Denver' });
+  const ctx = await browser.newContext({
+    ...devices['Pixel 7'],
+    geolocation: { latitude: 44.5, longitude: -110.5 },
+    permissions: ['geolocation'],
+    timezoneId: 'America/Denver',
+  });
   await ctx.route(/api\.open-meteo\.com\/v1\/forecast/, (r) =>
-    r.fulfill({ status: 200, contentType: 'application/json', headers: { 'access-control-allow-origin': '*' },
-      body: JSON.stringify({ elevation: 1500, current: { temperature_2m: 10, relative_humidity_2m: 50, surface_pressure: 845, wind_speed_10m: 8, wind_direction_10m: 270, wind_gusts_10m: 12 } }) }));
+    r.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      headers: { 'access-control-allow-origin': '*' },
+      body: JSON.stringify({
+        elevation: 1500,
+        current: { temperature_2m: 10, relative_humidity_2m: 50, surface_pressure: 845, wind_speed_10m: 8, wind_direction_10m: 270, wind_gusts_10m: 12 },
+      }),
+    }),
+  );
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror ' + e.message));
@@ -14,7 +27,10 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   const f = (n, v) => page.fill(`[name="${n}"]`, String(v));
   const txt = async (sel) => (await page.textContent(sel)).replace(/\s+/g, ' ').trim();
   await page.goto(BASE + '#gun/new');
-  await f('name', 'Tikka CTR'); await f('twist', 8); await f('optic.name', 'Match scope'); await f('sightHeight', 1.9);
+  await f('name', 'Tikka CTR');
+  await f('twist', 8);
+  await f('optic.name', 'Match scope');
+  await f('sightHeight', 1.9);
   await page.click('button[type=submit]');
   await page.waitForSelector('[data-lib-search]');
   await page.fill('[data-lib-search]', '6.5 creedmoor 140 match');
@@ -31,17 +47,38 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   // 6. Kestrel
   await page.setInputFiles('[data-action=kestrel]', ROOT + '/tests/kestrel-sample.csv');
   await page.waitForTimeout(300);
-  console.log('kestrel temp/press/hum:', await page.inputValue('[data-bind="cond.temp"]'), await page.inputValue('[data-bind="cond.pressure"]'), await page.inputValue('[data-bind="cond.humidity"]'));
-  console.log('kestrel source:', await txt('#wx'), '|', (await page.$$eval('.hint', (h) => h.map((x) => x.textContent))).find((t) => t.includes('Kestrel, reading')));
+  console.log(
+    'kestrel temp/press/hum:',
+    await page.inputValue('[data-bind="cond.temp"]'),
+    await page.inputValue('[data-bind="cond.pressure"]'),
+    await page.inputValue('[data-bind="cond.humidity"]'),
+  );
+  console.log(
+    'kestrel source:',
+    await txt('#wx'),
+    '|',
+    (await page.$$eval('.hint', (h) => h.map((x) => x.textContent))).find((t) => t.includes('Kestrel, reading')),
+  );
 
   // 1. hit probability
-  if (!(await page.evaluate(() => document.querySelector('details.more').open))) { await page.click('details.more > summary'); await page.waitForTimeout(100); }
+  if (!(await page.evaluate(() => document.querySelector('details.more').open))) {
+    await page.click('details.more > summary');
+    await page.waitForTimeout(100);
+  }
   await page.fill('[data-bind="shot.range"]', '600');
   await page.fill('[data-bind="shot.wind"]', '10');
   await page.click('#wez summary h2');
   await page.waitForTimeout(300);
   console.log('WEZ 12x18 @600:', await txt('#wez-out'));
-  console.log('DBG', await page.evaluate(() => [document.querySelector('details.more').open, document.getElementById('wez').open, !!document.querySelector('[data-wez=rangePm]'), location.hash]));
+  console.log(
+    'DBG',
+    await page.evaluate(() => [
+      document.querySelector('details.more').open,
+      document.getElementById('wez').open,
+      !!document.querySelector('[data-wez=rangePm]'),
+      location.hash,
+    ]),
+  );
   await page.fill('[data-wez=rangePm]', '30');
   await page.waitForTimeout(200);
   console.log('WEZ range ±30:', (await txt('#wez-out')).slice(0, 200));
@@ -80,18 +117,23 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   console.log('hit rates:', (await txt('main')).slice(0, 600));
 
   // 4. ammo: set count, add a lot, log the shots
-  await page.goto(BASE + '#guns'); await page.click('.rifle-link');
+  await page.goto(BASE + '#guns');
+  await page.click('.rifle-link');
   await page.click('a[href^="#ammo/"]');
   await page.waitForSelector('[data-form=ammo-lot]');
-  await f('lot', 'H2231'); await f('count', 60);
+  await f('lot', 'H2231');
+  await f('count', 60);
   await page.click('[data-form=ammo-lot] button[type=submit]');
   await page.waitForTimeout(200);
   await f('lowWarn', 59);
   await page.click('[data-form=ammo-count] button[type=submit]');
   await page.waitForTimeout(200);
   console.log('ammo:', (await txt('main')).slice(0, 300));
-  await page.goBack(); await page.goBack(); await page.goBack();
-  await page.goto(BASE + '#guns'); await page.click('.rifle-link');
+  await page.goBack();
+  await page.goBack();
+  await page.goBack();
+  await page.goto(BASE + '#guns');
+  await page.click('.rifle-link');
   const gunHref = await page.getAttribute('a[href^="#log/"]', 'href');
   await page.goto(BASE + gunHref.replace('#log/', '#shots/'));
   await page.click('[data-action=shots-log]');
@@ -105,15 +147,24 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
 
   // 7. scopes: save DOPE, add another scope, switch
   await page.goto(BASE + '#shoot');
-  const sol400 = async () => { await page.fill('[data-bind="shot.range"]', '400'); await page.fill('[data-bind="shot.look"]', '0'); await page.waitForTimeout(150); return (await txt('#solution .sol')).slice(0, 60); };
+  const sol400 = async () => {
+    await page.fill('[data-bind="shot.range"]', '400');
+    await page.fill('[data-bind="shot.look"]', '0');
+    await page.waitForTimeout(150);
+    return (await txt('#solution .sol')).slice(0, 60);
+  };
   console.log('match scope @400:', await sol400());
   await page.goto(BASE + gunHref.replace('#log/', '#gun/'));
   await page.click('[data-action=scope-add]');
   await page.waitForTimeout(200);
-  await f('optic.name', 'Hunting 3-15'); await page.selectOption('[name="optic.turretUnits"]', 'MOA'); await f('optic.clickValue', 0.25); await f('sightHeight', 1.6); await f('zeroRange', 200);
+  await f('optic.name', 'Hunting 3-15');
+  await page.selectOption('[name="optic.turretUnits"]', 'MOA');
+  await f('optic.clickValue', 0.25);
+  await f('sightHeight', 1.6);
+  await f('zeroRange', 200);
   await page.click('form[data-form=gun] button[type=submit]');
   await page.waitForTimeout(200);
-  console.log('rifle card:', (await txt('.card p.muted')));
+  console.log('rifle card:', await txt('.card p.muted'));
   await page.goto(BASE + '#shoot');
   console.log('hunting scope @400:', await sol400());
   await page.selectOption('[data-action=select-scope]', { index: 1 });

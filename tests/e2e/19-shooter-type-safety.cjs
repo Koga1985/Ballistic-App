@@ -61,7 +61,9 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   expect(errors, await inMore('#shotlog'), 'shot recording under More tools');
   await page.screenshot({ path: out('r14-hunter-shoot.png'), fullPage: true });
   await go('card');
-  const cards = await page.$$eval('#app > .card', (cs) => cs.map((c) => (c.querySelector('#card-table') ? 'TABLE' : c.querySelector('h2')?.textContent.trim() || '')));
+  const cards = await page.$$eval('#app > .card', (cs) =>
+    cs.map((c) => (c.querySelector('#card-table') ? 'TABLE' : c.querySelector('h2')?.textContent.trim() || '')),
+  );
   expect(errors, cards.indexOf('Hunting') >= 0 && cards.indexOf('Hunting') < cards.indexOf('TABLE'), `hunting card before the table: ${cards.join(' | ')}`);
 
   // ---- PRS, from Settings

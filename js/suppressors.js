@@ -34,6 +34,19 @@ const SRC = {
   hyperionK: 'https://www.silencershop.com/cgs-hyperion-k.html',
   gemtechOne: 'https://www.silencershop.com/gemtech-one.html',
   a10warthog: 'https://www.silencershop.com/ab-suppressor-a10-warthog-556.html',
+  sparrow22: 'https://silencerco.com/silencers/sparrow-22/',
+  omega300: 'https://silencerco.com/silencers/omega-300/',
+  sandmanK: 'https://deadairsilencers.com/silencers/sandman-k/',
+  nomadL: 'https://deadairsilencers.com/silencers/nomad-l/',
+  nomadLtiXc: 'https://deadairsilencers.com/silencers/nomad-lti-xc/',
+  primal: 'https://deadairsilencers.com/silencers/primal/',
+  wolfman: 'https://deadairsilencers.com/suppressed-sbr/',
+  obsidian45: 'https://www.ruggedsuppressors.com/obsidian45',
+  mustang22: 'https://www.ruggedsuppressors.com/mustang22',
+  razor556: 'https://www.ruggedsuppressors.com/razor556',
+  socom556rc3: 'https://www.silencershop.com/surefire-socom556-rc3.html',
+  trashPanda: 'https://www.silencershop.com/q-trash-panda-2.html',
+  flow556ti: 'https://huxwrx.com/flow-556-ti',
 };
 
 // [maker, model, max bullet diameter (in), caliber rating, length (in), weight (oz), mount, source, note]
@@ -152,6 +165,59 @@ const RAW = [
     SRC.a10warthog,
     'Barrels 10.5 in or longer. The flush mount adds about 0.2 in and 1.5 oz.',
   ],
+  ['SilencerCo', 'Sparrow 22', 0.224, '.22 LR, .22 WMR, .17 HMR, 5.7x28', '5.08', '6.5', 'Direct thread 1/2x28', SRC.sparrow22],
+  [
+    'SilencerCo',
+    'Omega 300',
+    0.308,
+    '5.56 to .300 Win Mag',
+    '6.98–7.08',
+    '12.6–14.8',
+    'SilencerCo mounts (direct thread, ASR)',
+    SRC.omega300,
+    "SilencerCo's own pages disagree on length and weight.",
+  ],
+  ['Dead Air', 'Sandman-K', 0.308, '.30 cal, up to .300 RUM', '5.4', '12.5', 'KeyMo', SRC.sandmanK],
+  ['Dead Air', 'Nomad-L', 0.308, '.30 cal, up to .300 Norma Mag', '8.4', '18.3', 'Direct thread 5/8x24 (HUB)', SRC.nomadL],
+  ['Dead Air', 'Nomad LTi XC', 0.308, '.30 cal, up to .300 RUM', '8.12', '9.9', 'Not confirmed', SRC.nomadLtiXc, 'Weight is the body alone.'],
+  ['Dead Air', 'Primal', 0.458, '9mm to .458, up to .338 Lapua Mag (458 SOCOM, 450 Bushmaster, 8.6 BLK)', '7.9', '16.4', 'Not confirmed', SRC.primal],
+  [
+    'Dead Air',
+    'Wolfman',
+    0.36,
+    '9mm, 5.56, 300 BLK, .338 ARC, 7.62x39, 350 Legend, .357 Mag',
+    '5.13–7.5',
+    '9.8–14.4',
+    'Not confirmed',
+    SRC.wolfman,
+    'Modular: short or long.',
+  ],
+  [
+    'Rugged',
+    'Obsidian45',
+    0.452,
+    'Pistol up to .45 ACP; 300 BLK subsonic; 350 Legend and 450 Bushmaster from 16 in barrels',
+    '6.7–8.6',
+    '10.7–12.8',
+    'Not confirmed',
+    SRC.obsidian45,
+    'Modular: short or standard. Check Rugged for barrel-length limits.',
+  ],
+  ['Rugged', 'Mustang22', 0.224, '.22 LR', '3.4–5.3', '2.4–3.3', 'Direct thread 1/2x28', SRC.mustang22, 'Modular: short or standard.'],
+  ['Rugged', 'Razor556', 0.224, '5.56 NATO', '6.4', '13.4', 'Rugged mounts', SRC.razor556],
+  ['SureFire', 'SOCOM556-RC3', 0.224, '5.56 NATO', '6.3–6.4', '17', 'SureFire Fast-Attach', SRC.socom556rc3],
+  ['Q', 'Trash Panda', 0.308, '5.56 to .300 Win Mag', '6.91', '11.8', 'Q QD mount', SRC.trashPanda],
+  [
+    'HUXWRX',
+    'FLOW 556 Ti',
+    0.224,
+    '5.56 NATO',
+    '6.8',
+    '11.4',
+    'HUXWRX QD',
+    SRC.flow556ti,
+    'Retailers list different caliber ratings: check HUXWRX before shooting anything but 5.56.',
+  ],
 ];
 
 export const SUPPRESSORS = RAW.map(([maker, model, maxBore, rating, lengthIn, weightOz, mount, source, note]) => ({
@@ -174,7 +240,7 @@ const norm = (s) =>
     .trim();
 
 /** Library cans matching every word typed (maker, model or caliber). */
-export function searchSuppressors(query, limit = 8) {
+export function searchSuppressors(query, limit = 12) {
   const words = norm(query).split(' ').filter(Boolean);
   if (!words.length) return [];
   return SUPPRESSORS.filter((c) => {

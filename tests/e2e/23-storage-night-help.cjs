@@ -56,9 +56,27 @@ const contrastProblems = () =>
     g.loads.push({ ...JSON.parse(JSON.stringify(l)), id: 'heavy', name: 'Heavy', weight: 147, dope: [] });
     g.shots = [];
     let n = 0;
-    for (const [date, yd, hits, misses] of [['2025-03-01', 300, 2, 1], ['2026-09-01', 300, 3, 2], ['2026-10-01', 600, 1, 4], ['2026-11-01', 300, 5, 0], ['2026-12-01', 600, 2, 3]]) {
+    for (const [date, yd, hits, misses] of [
+      ['2025-03-01', 300, 2, 1],
+      ['2026-09-01', 300, 3, 2],
+      ['2026-10-01', 600, 1, 4],
+      ['2026-11-01', 300, 5, 0],
+      ['2026-12-01', 600, 2, 3],
+    ]) {
       for (let i = 0; i < hits + misses; i++) {
-        g.shots.push({ id: 'p' + n++, at: `${date}T10:${String(n % 60).padStart(2, '0')}:00.000Z`, date, loadId: l.id, rangeM: yd * 0.9144, targetId: `t${n}`, target: 'T', hit: i < hits, cold: false, logged: true, ...(i < hits ? {} : { missV: 'high' }) });
+        g.shots.push({
+          id: 'p' + n++,
+          at: `${date}T10:${String(n % 60).padStart(2, '0')}:00.000Z`,
+          date,
+          loadId: l.id,
+          rangeM: yd * 0.9144,
+          targetId: `t${n}`,
+          target: 'T',
+          hit: i < hits,
+          cold: false,
+          logged: true,
+          ...(i < hits ? {} : { missV: 'high' }),
+        });
       }
     }
     localStorage.setItem('ballistic-app/v1', JSON.stringify(s));
@@ -89,8 +107,15 @@ const contrastProblems = () =>
   }
   // The chart line and bars are drawn in the night colours, not the day ones.
   await go(`progress/${gid}`);
-  const marks = await page.evaluate(() => [getComputedStyle(document.querySelector('.chart .series')).stroke, getComputedStyle(document.querySelector('.m-fill')).backgroundColor]);
-  expect(errors, marks.every((c) => /^rgb\((2[0-5]\d|1\d\d), (\d|[1-5]\d), (\d|[1-5]\d)\)$/.test(c)), `chart marks are red at night: ${marks}`);
+  const marks = await page.evaluate(() => [
+    getComputedStyle(document.querySelector('.chart .series')).stroke,
+    getComputedStyle(document.querySelector('.m-fill')).backgroundColor,
+  ]);
+  expect(
+    errors,
+    marks.every((c) => /^rgb\((2[0-5]\d|1\d\d), (\d|[1-5]\d), (\d|[1-5]\d)\)$/.test(c)),
+    `chart marks are red at night: ${marks}`,
+  );
   await page.screenshot({ path: out('r17-night-progress.png'), fullPage: true });
   // The walkthrough and the safety note, at night.
   await page.evaluate(() => {
@@ -138,7 +163,11 @@ const contrastProblems = () =>
   await go('settings');
   const st = await text();
   expect(errors, /Storage used: .* MB of about 5\.0 MB/.test(st), 'storage used line');
-  expect(errors, /Free up space/.test(st) && /Delete 3 recorded shots older than a year/.test(st), `free-space buttons: ${st.slice(st.indexOf('Backup'), st.indexOf('Backup') + 600)}`);
+  expect(
+    errors,
+    /Free up space/.test(st) && /Delete 3 recorded shots older than a year/.test(st),
+    `free-space buttons: ${st.slice(st.indexOf('Backup'), st.indexOf('Backup') + 600)}`,
+  );
   // Room again: the next change saves and says so.
   await page.evaluate(() => (window.__full = false));
   await page.click('[data-action=free-shots]');

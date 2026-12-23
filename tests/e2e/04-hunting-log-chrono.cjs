@@ -9,13 +9,20 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   page.on('dialog', (d) => d.accept());
   const f = (n, v) => page.fill(`[name="${n}"]`, String(v));
   await page.goto(BASE + '#gun/new');
-  await f('name', 'Tikka CTR'); await f('twist', 8); await f('barrelLife', 3000); await f('roundsBeforeLog', 400);
-  await f('shift_0_name', 'Suppressor'); await f('shift_0_up', 1); await f('shift_0_right', -0.5);
+  await f('name', 'Tikka CTR');
+  await f('twist', 8);
+  await f('barrelLife', 3000);
+  await f('roundsBeforeLog', 400);
+  await f('shift_0_name', 'Suppressor');
+  await f('shift_0_up', 1);
+  await f('shift_0_right', -0.5);
   await page.click('button[type=submit]');
   await page.waitForSelector('[data-lib-search]');
   await page.fill('[data-lib-search]', '6.5 creedmoor 143');
   await page.click('[data-action=lib-pick] >> nth=0');
-  await f('vitalIn', 6); await f('minVelocity', 1800); await f('minEnergy', 1000);
+  await f('vitalIn', 6);
+  await f('minVelocity', 1800);
+  await f('minEnergy', 1000);
   await page.click('button[type=submit]');
   // Shoot: setup + lead + reticle
   await page.goto(BASE + '#shoot');
@@ -44,15 +51,20 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   console.log('struck rows:', await page.$$eval('tr.beyond', (r) => r.length));
   await page.screenshot({ path: out('d2-card.png'), fullPage: true });
   // Log
-  await page.goto(BASE + '#guns'); await page.click('.rifle-link');
+  await page.goto(BASE + '#guns');
+  await page.click('.rifle-link');
   await page.click('a[href^="#log/"]');
-  await f('rounds', 60); await page.click('button:has-text("Add")');
-  await page.selectOption('[name=type]', 'clean'); await page.click('button:has-text("Add")');
-  await f('rounds', 20); await page.click('button:has-text("Add")');
+  await f('rounds', 60);
+  await page.click('button:has-text("Add")');
+  await page.selectOption('[name=type]', 'clean');
+  await page.click('button:has-text("Add")');
+  await f('rounds', 20);
+  await page.click('button:has-text("Add")');
   console.log('log stats:', (await page.textContent('.stats')).replace(/\s+/g, ' ').trim());
   await page.screenshot({ path: out('d3-log.png'), fullPage: true });
   // Chrono
-  await page.goto(BASE + '#guns'); await page.click('.rifle-link');
+  await page.goto(BASE + '#guns');
+  await page.click('.rifle-link');
   await page.click('a[href^="#chrono/"]');
   await page.setInputFiles('[data-action=chrono-file]', ROOT + '/tests/e2e/fixtures/xero.csv');
   await page.waitForTimeout(200);
@@ -68,7 +80,20 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   await page.screenshot({ path: out('d4-chrono.png'), fullPage: true });
   const st = await page.evaluate(() => JSON.parse(localStorage.getItem('ballistic-app/v1')));
   const l = st.guns[0].loads[0];
-  console.log('load MV', l.muzzleVelocity, 'mvTempF', l.mvTempF, 'sens', l.mvTempSensitivity, 'sessions', l.chrono.length, 'log', st.guns[0].log.length, 'shift', st.guns[0].zeroShifts);
+  console.log(
+    'load MV',
+    l.muzzleVelocity,
+    'mvTempF',
+    l.mvTempF,
+    'sens',
+    l.mvTempSensitivity,
+    'sessions',
+    l.chrono.length,
+    'log',
+    st.guns[0].log.length,
+    'shift',
+    st.guns[0].zeroShifts,
+  );
   // DOPE with setup
   await page.goto(BASE + '#shoot');
   await page.click('[data-action=dope-from-shot]');

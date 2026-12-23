@@ -125,7 +125,9 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   await page.screenshot({ path: out('r12-compare.png'), fullPage: true });
 
   // ---- backup reminder right after saving DOPE
-  await setDb(`const now = new Date().toISOString(); s.meta.lastBackupAt = now; s.meta.lastChangeAt = now; s.selection = { gunId: 'blk', loadId: 'sup' }; s.settings.quickView = false;`);
+  await setDb(
+    `const now = new Date().toISOString(); s.meta.lastBackupAt = now; s.meta.lastChangeAt = now; s.selection = { gunId: 'blk', loadId: 'sup' }; s.settings.quickView = false;`,
+  );
   await go('shoot');
   expect(errors, !/Back up your data/.test(await text()), 'no reminder right after a backup');
   await page.click('[data-action=dope-from-shot]');

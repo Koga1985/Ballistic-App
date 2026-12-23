@@ -6,7 +6,13 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   await ctx.addInitScript(() => {
     window.__copied = null;
     navigator.share = undefined;
-    Object.defineProperty(navigator, 'clipboard', { value: { writeText: async (t) => { window.__copied = t; } } });
+    Object.defineProperty(navigator, 'clipboard', {
+      value: {
+        writeText: async (t) => {
+          window.__copied = t;
+        },
+      },
+    });
   });
   const page = await ctx.newPage();
   const errors = [];
@@ -17,11 +23,21 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   const db = () => page.evaluate(() => JSON.parse(localStorage.getItem('ballistic-app/v1')));
   // Change saved data, then reload so the app reads it (a hash change alone would save the app's old copy over it).
   const setDb = async (fn) => {
-    await page.evaluate((src) => { const s = JSON.parse(localStorage.getItem('ballistic-app/v1')); new Function('s', src)(s); localStorage.setItem('ballistic-app/v1', JSON.stringify(s)); }, fn);
+    await page.evaluate((src) => {
+      const s = JSON.parse(localStorage.getItem('ballistic-app/v1'));
+      new Function('s', src)(s);
+      localStorage.setItem('ballistic-app/v1', JSON.stringify(s));
+    }, fn);
     await page.reload();
     await page.waitForTimeout(150);
   };
-  const view = async (on) => { const b = await page.$(`[data-action=quick-view][data-on="${on}"]`); if (b) { await b.click(); await page.waitForTimeout(150); } };
+  const view = async (on) => {
+    const b = await page.$(`[data-action=quick-view][data-on="${on}"]`);
+    if (b) {
+      await b.click();
+      await page.waitForTimeout(150);
+    }
+  };
 
   await page.goto(BASE);
   await page.click('[data-action=sample-load]');
@@ -35,7 +51,11 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   await view(1);
   const quick = await txt('#app');
   console.log('quick:', quick.slice(0, 260));
-  expect(errors, /U 6\.0/.test(quick) && /top of turret/.test(quick) && /hold over \d+\.\d MIL/.test(quick), 'trigger view: dial 6.0, top of turret, then hold over');
+  expect(
+    errors,
+    /U 6\.0/.test(quick) && /top of turret/.test(quick) && /hold over \d+\.\d MIL/.test(quick),
+    'trigger view: dial 6.0, top of turret, then hold over',
+  );
   await view(0);
   const full = await txt('#solution');
   console.log('full:', full.slice(0, 300));
@@ -45,16 +65,25 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   await page.waitForTimeout(200);
   const lastRow = await page.evaluate(() => [...document.querySelectorAll('.card-table tbody tr')].map((r) => r.children[1].textContent.trim()));
   console.log('card elev column:', lastRow.join(' '));
-  expect(errors, lastRow.some((x) => /^6\.0\+\d+\.\d$/.test(x)) && lastRow.some((x) => /^\d+\.\d$/.test(x)), 'range card shows 6.0+x past the turret and plain values before');
+  expect(
+    errors,
+    lastRow.some((x) => /^6\.0\+\d+\.\d$/.test(x)) && lastRow.some((x) => /^\d+\.\d$/.test(x)),
+    'range card shows 6.0+x past the turret and plain values before',
+  );
 
   // ---- 5. ammo temperature
-  await setDb("s.guns[0].optic.maxElevation = ''; const l = s.guns[0].loads[0]; l.mvTempF = 59; l.mvTempSensitivity = 1.5; s.conditions.tempF = 59; s.conditions.pressureInHg = 29.92;");
+  await setDb(
+    "s.guns[0].optic.maxElevation = ''; const l = s.guns[0].loads[0]; l.mvTempF = 59; l.mvTempSensitivity = 1.5; s.conditions.tempF = 59; s.conditions.pressureInHg = 29.92;",
+  );
   await page.goto(BASE + '#shoot/800');
   await page.reload();
   await page.waitForTimeout(200);
   await view(0);
   const before = await txt('#solution');
-  await page.evaluate(() => { const d = document.querySelector('details[data-remember=conditions]'); d.open = true; });
+  await page.evaluate(() => {
+    const d = document.querySelector('details[data-remember=conditions]');
+    d.open = true;
+  });
   await page.fill('[data-bind="cond.ammoTemp"]', '99');
   await page.dispatchEvent('[data-bind="cond.ammoTemp"]', 'change');
   await page.waitForTimeout(250);
@@ -66,7 +95,7 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   expect(errors, mv(after) - mv(before) === 60, 'ammo 40 °F warmer than air at 1.5 fps/°F → +60 fps');
   expect(errors, /ammo 99/.test(await txt('#cond-sum')), 'conditions summary shows the ammo temperature');
   // older than 12 hours: ignored
-  await setDb("s.conditions.ammoTempAt = new Date(Date.now() - 13 * 3600e3).toISOString();");
+  await setDb('s.conditions.ammoTempAt = new Date(Date.now() - 13 * 3600e3).toISOString();');
   await page.reload();
   await page.waitForTimeout(200);
   expect(errors, mv(await txt('#solution')) === mv(before), 'ammo temp older than 12 hours is ignored');
@@ -100,7 +129,11 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   await page.waitForTimeout(200);
   const corrected = await txt('#solution');
   console.log('corrected:', corrected.slice(0, 380));
-  expect(errors, /Cold-bore correction applied/.test(corrected) && /0\.20 MIL high and 0\.10 MIL left/.test(corrected), 'first shot of the day gets the cold-bore correction (avg 0.2 high, 0.1 left)');
+  expect(
+    errors,
+    /Cold-bore correction applied/.test(corrected) && /0\.20 MIL high and 0\.10 MIL left/.test(corrected),
+    'first shot of the day gets the cold-bore correction (avg 0.2 high, 0.1 left)',
+  );
   const el = (t) => Number((t.match(/Elevation [UD] (\d+\.\d)/) || [])[1]);
   console.log('elev plain/corrected:', el(plain), el(corrected));
   expect(errors, Math.abs(el(plain) - el(corrected) - 0.2) < 0.051, 'dial is 0.2 MIL less for a cold bore that lands 0.2 high');
@@ -132,7 +165,11 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   await page.waitForTimeout(150);
   const report = await page.evaluate(() => window.__copied);
   console.log(report);
-  expect(errors, /OK   Weather at your spot/.test(report || '') && /FAIL Compass\n\s+Reads 12 degrees/.test(report || '') && /App v\d+/.test(report || ''), 'report lists marks and notes');
+  expect(
+    errors,
+    /OK   Weather at your spot/.test(report || '') && /FAIL Compass\n\s+Reads 12 degrees/.test(report || '') && /App v\d+/.test(report || ''),
+    'report lists marks and notes',
+  );
   await page.screenshot({ path: out('r10-fieldtest.png'), fullPage: true });
 
   // ---- 6. map stylesheet loads with the map only

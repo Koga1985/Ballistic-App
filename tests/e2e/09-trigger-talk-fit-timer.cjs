@@ -7,7 +7,13 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
     window.__said = [];
     window.__heard = 'six hundred wind ten from nine o clock';
     class FakeRec {
-      start() { setTimeout(() => { const alt = [{ transcript: window.__heard }]; this.onresult?.({ results: [alt] }); this.onend?.(); }, 50); }
+      start() {
+        setTimeout(() => {
+          const alt = [{ transcript: window.__heard }];
+          this.onresult?.({ results: [alt] });
+          this.onend?.();
+        }, 50);
+      }
     }
     window.webkitSpeechRecognition = FakeRec;
     window.SpeechRecognition = FakeRec;
@@ -24,13 +30,21 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
 
   // 3. banded BC via library (Sierra 168)
   await page.goto(BASE + '#gun/new');
-  await f('name', 'M24'); await f('twist', 11.25); await f('caliber', '308 Win');
+  await f('name', 'M24');
+  await f('twist', 11.25);
+  await f('caliber', '308 Win');
   await page.click('button[type=submit]');
   await page.waitForSelector('[data-lib-search]');
   await page.fill('[data-lib-search]', 'sierra 168');
   console.log('library row:', (await txt('#lib-results')).slice(0, 160));
   await page.click('[data-action=lib-pick] >> nth=0');
-  console.log('bands filled:', await page.inputValue('[name=band_0_bc]'), await page.inputValue('[name=band_0_fps]'), await page.inputValue('[name=band_3_bc]'), await page.inputValue('[name=dragModel]'));
+  console.log(
+    'bands filled:',
+    await page.inputValue('[name=band_0_bc]'),
+    await page.inputValue('[name=band_0_fps]'),
+    await page.inputValue('[name=band_3_bc]'),
+    await page.inputValue('[name=dragModel]'),
+  );
   await f('muzzleVelocity', 2650);
   await page.click('form[data-form=load] button[type=submit]');
   await page.waitForTimeout(200);
@@ -41,7 +55,7 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   await page.fill('[data-bind="shot.wind"]', '10');
   await page.click('[data-action=wind-clock][data-deg="270"]');
   await page.waitForTimeout(200);
-  console.log('facts @1000 wind from 9:', (await txt('#solution .facts')));
+  console.log('facts @1000 wind from 9:', await txt('#solution .facts'));
   const el1 = await txt('#solution .big .val');
   await page.uncheck('[data-bind="shot.aeroJump"]');
   await page.waitForTimeout(200);
@@ -53,7 +67,11 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   await page.waitForTimeout(400);
   console.log('after talk range/wind:', await page.inputValue('[data-bind="shot.range"]'), await page.inputValue('[data-bind="shot.wind"]'));
   console.log('said:', await page.evaluate(() => window.__said.at(-1)));
-  expect(errors, /^600 yards\. Wind 10 from 9 o'clock\. Up [\d.]+ mils/.test(await page.evaluate(() => window.__said.at(-1))), 'Talk speaks the range, wind and dial');
+  expect(
+    errors,
+    /^600 yards\. Wind 10 from 9 o'clock\. Up [\d.]+ mils/.test(await page.evaluate(() => window.__said.at(-1))),
+    'Talk speaks the range, wind and dial',
+  );
   await page.evaluate(() => (window.__heard = 'fifteen thousand'));
   await page.click('[data-action=talk]');
   await page.waitForTimeout(300);
@@ -76,12 +94,18 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   await page.waitForSelector('#solution');
 
   // 2. DOPE + fit
-  for (const [r, e] of [[300, 1.6], [500, 3.4], [700, 5.7], [900, 8.4]]) {
+  for (const [r, e] of [
+    [300, 1.6],
+    [500, 3.4],
+    [700, 5.7],
+    [900, 8.4],
+  ]) {
     await page.goto(BASE + '#shoot');
     await page.fill('[data-bind="shot.range"]', String(r));
     await page.click('[data-action=dope-from-shot]');
     await page.waitForSelector('form[data-form=dope]');
-    await page.fill('[name=range]', String(r)); await page.fill('[name=elev]', String(e));
+    await page.fill('[name=range]', String(r));
+    await page.fill('[name=elev]', String(e));
     await page.click('form[data-form=dope] button[type=submit]');
     await page.waitForTimeout(150);
   }
@@ -94,30 +118,38 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   console.log('history:', (await txt('.log-list')).slice(0, 200));
   await page.click('[data-action=undo-truing]');
   await page.waitForTimeout(200);
-  console.log('after undo:', (await page.$$eval('.card', (c) => c.map((x) => x.textContent))).find((t) => t.includes('Truing history')) ? 'history still shown' : 'history gone');
-  await page.goto(BASE + '#guns'); await page.click('.rifle-link');
+  console.log(
+    'after undo:',
+    (await page.$$eval('.card', (c) => c.map((x) => x.textContent))).find((t) => t.includes('Truing history')) ? 'history still shown' : 'history gone',
+  );
+  await page.goto(BASE + '#guns');
+  await page.click('.rifle-link');
   console.log('load line:', await txt('.load-list li'));
 
   // 6. stage timer
   await page.goto(BASE + '#shoot');
   await page.fill('[data-bind="shot.range"]', '400');
   await page.$eval('#targets details', (d) => (d.open = true));
-  await page.fill('[data-target-stage]', 'Stage 1'); await page.fill('[data-target-name]', 'A');
+  await page.fill('[data-target-stage]', 'Stage 1');
+  await page.fill('[data-target-name]', 'A');
   await page.click('[data-action=target-save]');
   await page.fill('[data-bind="shot.range"]', '650');
   await page.$eval('#targets details', (d) => (d.open = true));
-  await page.fill('[data-target-stage]', 'Stage 1'); await page.fill('[data-target-name]', 'B');
+  await page.fill('[data-target-stage]', 'Stage 1');
+  await page.fill('[data-target-name]', 'B');
   await page.click('[data-action=target-save]');
   await page.goto(BASE + '#timer');
-  await page.fill('[data-timer=delayMin]', '0.2'); await page.fill('[data-timer=delayMax]', '0.3'); await page.fill('[data-timer=par]', '20');
+  await page.fill('[data-timer=delayMin]', '0.2');
+  await page.fill('[data-timer=delayMax]', '0.3');
+  await page.fill('[data-timer=par]', '20');
   await page.click('[data-action=timer-start]');
   await page.waitForSelector('[data-action=timer-shot]');
-  console.log('running:', (await txt('#timer-live')));
+  console.log('running:', await txt('#timer-live'));
   await page.waitForTimeout(400);
   await page.click('[data-action=timer-shot][data-hit="0"]');
   await page.waitForTimeout(300);
   await page.click('[data-action=timer-shot][data-hit="1"]');
-  console.log('after miss+hit:', (await txt('#timer-live')));
+  console.log('after miss+hit:', await txt('#timer-live'));
   await page.click('[data-action=timer-shot][data-hit="1"]');
   await page.click('[data-action=timer-stop]');
   await page.waitForTimeout(200);

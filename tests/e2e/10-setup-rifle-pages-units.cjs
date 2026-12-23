@@ -5,13 +5,23 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   const ctx = await browser.newContext({ ...devices['Pixel 7'] });
   await ctx.addInitScript(() => {
     window.__wake = 0;
-    Object.defineProperty(navigator, 'wakeLock', { value: { request: async () => { window.__wake++; return { addEventListener() {}, release: async () => {} }; } } });
+    Object.defineProperty(navigator, 'wakeLock', {
+      value: {
+        request: async () => {
+          window.__wake++;
+          return { addEventListener() {}, release: async () => {} };
+        },
+      },
+    });
   });
   const page = await ctx.newPage();
   const errors = [];
   page.on('pageerror', (e) => errors.push('pageerror ' + e.message));
   page.on('console', (m) => m.type() === 'error' && !/ERR_|Failed to load resource/.test(m.text()) && errors.push('console ' + m.text()));
-  page.on('dialog', (d) => { errors.push('unexpected dialog: ' + d.message()); d.accept(); });
+  page.on('dialog', (d) => {
+    errors.push('unexpected dialog: ' + d.message());
+    d.accept();
+  });
   const f = (n, v) => page.fill(`[name="${n}"]`, String(v));
   const txt = async (sel) => (await page.textContent(sel)).replace(/\s+/g, ' ').trim();
   const shot = (n) => page.screenshot({ path: out(`r9-${n}.png`), fullPage: true });
@@ -24,7 +34,12 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   console.log('sample shoot:', (await txt('#solution')).slice(0, 140));
   console.log('wake lock requests:', await page.evaluate(() => window.__wake));
   expect(errors, (await page.evaluate(() => window.__wake)) >= 1, 'screen kept on for the Shoot tab');
-  console.log('more open?', await page.evaluate(() => document.querySelector('details.more').open), 'cond open?', await page.evaluate(() => document.querySelector('details[data-remember=conditions]').open));
+  console.log(
+    'more open?',
+    await page.evaluate(() => document.querySelector('details.more').open),
+    'cond open?',
+    await page.evaluate(() => document.querySelector('details[data-remember=conditions]').open),
+  );
   await page.click('details.more > summary');
   await page.waitForTimeout(100);
   await page.reload();
@@ -54,7 +69,9 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   // real setup
   await page.goto(BASE);
   await page.click('text=Set up my rifle');
-  await f('name', 'Tikka T3x'); await f('caliber', '6.5 Creedmoor'); await f('twist', 8);
+  await f('name', 'Tikka T3x');
+  await f('caliber', '6.5 Creedmoor');
+  await f('twist', 8);
   await page.click('form[data-form=gun] button[type=submit]');
   await page.waitForSelector('[data-lib-search]');
   await page.fill('[data-lib-search]', '6.5 creedmoor 147 eld match');
@@ -72,7 +89,13 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   expect(errors, await page.evaluate(() => !!document.getElementById('quick-sol')), 'Trigger view is the default after setup');
 
   // metric units
-  await page.evaluate(() => { const s = JSON.parse(localStorage.getItem('ballistic-app/v1')); s.settings.rangeUnit = 'm'; s.settings.tempUnit = 'C'; localStorage.setItem('ballistic-app/v1', JSON.stringify(s)); location.reload(); });
+  await page.evaluate(() => {
+    const s = JSON.parse(localStorage.getItem('ballistic-app/v1'));
+    s.settings.rangeUnit = 'm';
+    s.settings.tempUnit = 'C';
+    localStorage.setItem('ballistic-app/v1', JSON.stringify(s));
+    location.reload();
+  });
   await page.waitForTimeout(400);
   const gid = await page.evaluate(() => JSON.parse(localStorage.getItem('ballistic-app/v1')).guns[0].id);
   await page.goto(BASE + '#gun/' + gid);
@@ -84,7 +107,11 @@ const { BASE, ROOT, out, expect, finish } = require('./helpers.cjs');
   await page.click('form[data-form=gun] button[type=submit]');
   await page.waitForTimeout(100);
   console.log('zero stored yd:', await page.evaluate(() => JSON.parse(localStorage.getItem('ballistic-app/v1')).guns[0].zeroRange));
-  expect(errors, Math.abs((await page.evaluate(() => JSON.parse(localStorage.getItem('ballistic-app/v1')).guns[0].zeroRange)) - 109.36) < 0.01, '100 m zero is stored as 109.36 yd');
+  expect(
+    errors,
+    Math.abs((await page.evaluate(() => JSON.parse(localStorage.getItem('ballistic-app/v1')).guns[0].zeroRange)) - 109.36) < 0.01,
+    '100 m zero is stored as 109.36 yd',
+  );
   console.log('rifle page metric:', (await txt('main')).slice(0, 200));
   console.log('ERRORS:', errors.length ? errors : 'none');
   await browser.close();

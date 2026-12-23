@@ -27,7 +27,16 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
     const g = s.guns[0];
     const a = g.loads[0];
     a.card = { from: 100, to: 600, step: 100, unit: 'yd' };
-    g.loads.push({ ...JSON.parse(JSON.stringify(a)), id: 'heavy', name: 'Heavy', weight: 147, bc: 0.351, muzzleVelocity: 2650, card: { from: 200, to: 800, step: 200, unit: 'yd' }, dope: [] });
+    g.loads.push({
+      ...JSON.parse(JSON.stringify(a)),
+      id: 'heavy',
+      name: 'Heavy',
+      weight: 147,
+      bc: 0.351,
+      muzzleVelocity: 2650,
+      card: { from: 200, to: 800, step: 200, unit: 'yd' },
+      dope: [],
+    });
     localStorage.setItem('ballistic-app/v1', JSON.stringify(s));
   });
   await page.reload();
@@ -46,7 +55,8 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   expect(errors, (await firstCol(0)).join(',') === '100,200,300,400,500,600', `first load uses its span: ${await firstCol(0)}`);
   expect(errors, (await firstCol(1)).join(',') === '200,400,600,800', `second load uses its span: ${await firstCol(1)}`);
   // Different bullets, different holds at 600.
-  const at600 = async (i) => page.$$eval(`.load-card >> nth=${i} >> .card-table tbody tr`, (rs) => rs.find((r) => r.cells[0].textContent === '600').cells[1].textContent);
+  const at600 = async (i) =>
+    page.$$eval(`.load-card >> nth=${i} >> .card-table tbody tr`, (rs) => rs.find((r) => r.cells[0].textContent === '600').cells[1].textContent);
   expect(errors, (await at600(0)) !== (await at600(1)), `holds differ at 600: ${await at600(0)} vs ${await at600(1)}`);
   const hints = await page.$$eval('.hint', (h) => h.filter((x) => /Wind columns/.test(x.textContent)).length);
   expect(errors, hints === 1, `column explanation once: ${hints}`);

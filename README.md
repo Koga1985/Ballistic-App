@@ -59,13 +59,18 @@ screen like an app, works offline, and keeps everything on the phone.
   itself after 12 hours.
 - **Bullet library (offline):** search ("6.5 147", "308 175 gold medal")
   and tap to fill in the bullet, weight, diameter and BC, plus the box
-  velocity for factory ammo. One-tap shortcuts for .308, 5.56, .223,
-  300 BLK (supersonic and subsonic), 6mm ARC, 6.5 Creedmoor and 350 Legend.
-  Hornady, Berger, Sierra and Barnes bullets and factory loads from
-  Hornady, Federal, Barnes, Sierra, SIG Sauer, Winchester, Browning,
-  Magtech and Sellier & Bellot, from the makers' published figures. Search
-  by the item number on the box (81489, SB308G, WM193K...). Chronograph your
-  velocity.
+  velocity for factory ammo. About 140 factory loads in 24 calibers, with
+  one-tap shortcuts: 22 LR, 17 HMR, 10mm, 5.56/.223 (and 223 Wylde),
+  300 BLK (supersonic and subsonic), 22 ARC, 338 ARC, 6mm ARC, 7.62x39,
+  224 Valkyrie, 6.5 Grendel, 6.8 SPC, 350 Legend, 400 Legend,
+  450 Bushmaster, 458 SOCOM, .308, 6.5 Creedmoor, .243, 22 Creedmoor,
+  8.6 BLK, .270 and 30-06. Hornady, Berger, Sierra and Barnes bullets and
+  factory loads from Hornady, Federal, CCI, Winchester, Barnes, Sierra,
+  SIG Sauer, Underwood, Browning, Magtech and Sellier & Bellot, from the
+  makers' published figures. Search by the item number on the box (81489,
+  SB308G, P308TA1...). Where a maker doesn't state its test barrel the
+  card says so. Rimfire and 10mm velocities vary a lot by gun (10mm box
+  numbers are from a 5 in pistol barrel): chronograph your velocity.
 - **Wind brackets:** holds at several wind speeds (Settings, default
   5/10/15 mph) under the solution and as range card columns.
 - **Phone level:** tap *Level* with the phone screen-up along the barrel to
@@ -94,8 +99,9 @@ screen like an app, works offline, and keeps everything on the phone.
   chronograph string with the can on): the Shoot tab uses it, and truing
   from DOPE shot with that setup takes it back out, so the load keeps its
   own velocity.
-- **Suppressor library:** pick a can for a setup (SilencerCo, SureFire,
-  Dead Air, Thunder Beast, HUXWRX, Rugged, Silencer Central, CGS) to fill
+- **Suppressor library:** about 37 cans, rimfire to big bore. Pick one for
+  a setup (SilencerCo, SureFire, Dead Air, Thunder Beast, HUXWRX, Rugged,
+  Q, Silencer Central, CGS, Gemtech, AB Suppressor) to fill
   in its length, weight, caliber rating and mount, from the makers'
   published specs (sources in `js/suppressors.js`). It warns when the
   rifle's bullets are too wide for the can. It doesn't change a hold:
@@ -215,7 +221,8 @@ or **Try it with sample data** (a made-up 6.5 Creedmoor you can remove from
 the Rifles tab). After setup the Shoot tab opens in **Trigger view**.
 
 1. **Rifles → Add a rifle.** Under *Optic*, search the **scope library**
-   (e.g. "tango dmr", "nightforce 5-25 mil") to fill in the turrets, click
+   (about 70 scopes, LPVOs and red dots: e.g. "tango dmr",
+   "nightforce 5-25 mil", "lpvo", "red dot", "eotech") to fill in the turrets, click
    value, focal plane, elevation travel and tube size from the maker's
    published specs. For a scope that isn't listed, type its name and tap
    **Look up specs**: it opens a web search for the spec sheet. The

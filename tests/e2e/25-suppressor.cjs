@@ -18,7 +18,7 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   await f('name', 'Bergara HMR');
   await f('caliber', '6.5 Creedmoor');
   await page.click('.can-find >> nth=0');
-  await page.fill('[data-can-search="0"]', 'nomad ti');
+  await page.fill('[data-can-search="0"]', 'nomadti');
   await page.waitForTimeout(100);
   expect(errors, (await page.$$('#can-results-0 [data-action=can-pick]')).length === 1, 'search finds the Nomad-Ti');
   await page.click('#can-results-0 [data-action=can-pick]');
@@ -53,7 +53,11 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   await page.fill('[data-bind="shot.wind"]', '0');
   await page.waitForTimeout(150);
   const opt = await page.$$eval('[data-action=select-shift] option', (o) => o.map((x) => x.textContent));
-  expect(errors, opt.some((x) => /Nomad-Ti on .*\+25 fps/.test(x)), `setup option shows +25 fps: ${opt}`);
+  expect(
+    errors,
+    opt.some((x) => /Nomad-Ti on .*\+25 fps/.test(x)),
+    `setup option shows +25 fps: ${opt}`,
+  );
   const mvNow = async () => (await page.evaluate(() => document.body.innerText.match(/MV (\d+) fps/)?.[1])) || '';
   const before = await mvNow();
   await page.selectOption('[data-action=select-shift]', { index: 1 });
@@ -95,7 +99,14 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   // DOPE shot with the can shows bold with the can picked, grey and named without it.
   await page.evaluate(() => {
     const st = JSON.parse(localStorage.getItem('ballistic-app/v1'));
-    st.guns[0].loads[0].dope.push({ id: 'dcan', date: '2026-12-01', rangeM: 300 * 0.9144, elev: '1.7', units: 'MIL', setup: { name: 'Nomad-Ti on', upIn: 0.8, rightIn: 0, mvFps: 25 } });
+    st.guns[0].loads[0].dope.push({
+      id: 'dcan',
+      date: '2026-12-01',
+      rangeM: 300 * 0.9144,
+      elev: '1.7',
+      units: 'MIL',
+      setup: { name: 'Nomad-Ti on', upIn: 0.8, rightIn: 0, mvFps: 25 },
+    });
     localStorage.setItem('ballistic-app/v1', JSON.stringify(st));
   });
   await page.reload();
@@ -104,7 +115,8 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   expect(errors, nd === 1, `seeded DOPE kept (${nd})`);
   await page.goto(BASE + '#card');
   await page.waitForTimeout(200);
-  const row300 = async () => (await page.$$eval('.card-table tbody tr', (rs) => rs.map((r) => [...r.cells].map((c) => c.innerHTML)))).find((c) => c[0] === '300');
+  const row300 = async () =>
+    (await page.$$eval('.card-table tbody tr', (rs) => rs.map((r) => [...r.cells].map((c) => c.innerHTML)))).find((c) => c[0] === '300');
   let r = await row300();
   expect(errors, r && /<b>1\.7<\/b>/.test(r[r.length - 1]), `card, can picked: bold DOPE (${r && r[r.length - 1]})`);
   await page.goto(BASE + '#shoot');

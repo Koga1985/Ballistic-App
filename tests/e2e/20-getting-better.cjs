@@ -100,9 +100,21 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
   expect(errors, /67%.*first-round hits.*20\/30/.test(t), `first-round tile: ${t.slice(0, 300)}`);
   const advice = await page.$$eval('.advice li', (ls) => ls.map((l) => l.dataset.key + ': ' + l.textContent.replace(/\s+/g, ' ').trim()));
   expect(errors, advice[0]?.startsWith('elev:') && /go high/.test(advice[0]) && /600–699 yd/.test(advice[0]), `elevation advice first: ${advice[0]}`);
-  expect(errors, advice.some((a) => a.startsWith('distance:') && /600–699/.test(a)), `practice at 600: ${advice.join(' | ')}`);
-  expect(errors, advice.some((a) => a.startsWith('confident:') && /399 yd/.test(a)), 'confident to 399 yd');
-  expect(errors, advice.some((a) => a.startsWith('trend:') && /Up/.test(a)), 'trend up');
+  expect(
+    errors,
+    advice.some((a) => a.startsWith('distance:') && /600–699/.test(a)),
+    `practice at 600: ${advice.join(' | ')}`,
+  );
+  expect(
+    errors,
+    advice.some((a) => a.startsWith('confident:') && /399 yd/.test(a)),
+    'confident to 399 yd',
+  );
+  expect(
+    errors,
+    advice.some((a) => a.startsWith('trend:') && /Up/.test(a)),
+    'trend up',
+  );
   // Trend chart: one dot per day, a table, and a readout on tap.
   expect(errors, (await page.$$('.chart .dot')).length === 6, 'six days on the chart');
   await page.click('.chart rect.hit[data-i="5"]', { timeout: 5000 });
