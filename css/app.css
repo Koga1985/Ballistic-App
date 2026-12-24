@@ -1958,3 +1958,16 @@ form[data-gun-action='ar'] .not-ar {
   color: #f97316;
   font-weight: 700;
 }
+
+.mover-on {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 10px;
+  padding: 8px 10px;
+  border: 2px solid var(--accent);
+  border-radius: 8px;
+  font-size: 0.9rem;
+}

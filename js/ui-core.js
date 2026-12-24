@@ -39,6 +39,9 @@ export const ui = {
 };
 
 export let state = store.load();
+// A moving target is for the shot at hand: never carried over to the next
+// time the app opens (a lead left on from a hunt throws every hold off).
+if (state.shot) state.shot.targetMph = 0;
 export const app = document.getElementById('app');
 export const tabs = document.getElementById('tabs');
 

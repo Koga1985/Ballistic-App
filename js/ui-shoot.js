@@ -129,6 +129,14 @@ function mismatchHtml(gun, load) {
   );
 }
 
+/** Shown whenever lead is in the hold, with a one-tap way to turn it off. */
+function moverBanner(lead) {
+  if (!lead) return '';
+  const sh = state.shot;
+  return `<div class="mover-on" role="status"><span><b>Moving target on: ${fmt(num(sh.targetMph) || 0, 0)} mph ${sh.targetDir === 'L' ? '←' : '→'}</b>, the hold includes lead.</span>
+    <button class="btn small" data-action="target-speed" data-mph="0">Target is still</button></div>`;
+}
+
 /** Moving target lead: up front for hunters, under More tools for others. */
 function moverHtml() {
   const sh = state.shot;
@@ -229,7 +237,7 @@ export function powerRow(gun) {
 function quickSolHtml() {
   const s = dialNow();
   if (s.error) return `<p class="bad">${esc(s.error)}</p>`;
-  return powerRow(s.gun) + quickSolBody(s);
+  return powerRow(s.gun) + moverBanner(s.lead) + quickSolBody(s);
 }
 
 function quickSolBody(s) {
@@ -239,7 +247,6 @@ function quickSolBody(s) {
   if (num(load.minVelocity) > 0 && row.velocityFps < num(load.minVelocity)) warn.push('Below minimum velocity');
   if (res.shift) warn.push(res.shift.name);
   if (res.coldBore) warn.push('Cold-bore correction in');
-  if (lead) warn.push('Hold includes lead');
   if (s.hold) {
     const lu = holdUnit();
     const phrase = dotPhrase(gun.optic, radTo('MOA', row.elevRad));
@@ -487,14 +494,16 @@ function solutionBody() {
   const holdElev = !!state.shot.holdElev || rstyle === 'bdc';
   const bdcText = rstyle === 'bdc' ? bdcPhrase(bdc, elevHold) : '';
   const leadHtml = lead
-    ? `<div class="lead"><b>Lead ${dirLabel(lead, 'R', 'L')} ${fmt(Math.abs(leadHold), rd)} ${rtu}</b> (${fmt((Math.abs(Math.tan(lead)) * rangeM) / 0.3048, 1)} ft ahead, ${fmt(Math.abs(tMph), 0)} mph target).
+    ? `${moverBanner(lead)}<div class="lead"><b>Lead ${dirLabel(lead, 'R', 'L')} ${fmt(Math.abs(leadHold), rd)} ${rtu}</b> (${fmt((Math.abs(Math.tan(lead)) * rangeM) / 0.3048, 1)} ft ahead, ${fmt(Math.abs(tMph), 0)} mph target).
         Wind + lead: <b>${dirLabel(row.windRad + lead, 'R', 'L')} ${fmt(Math.abs(totalWind), rd)} ${rtu}</b> — hold it, don't dial it.</div>`
     : '';
   const reticle = `<div class="reticle-box">
       ${reticleSvg({ units: rtu, elev: holdElev ? elevHold : split ? split.hold : 0, wind: totalWind, style: rstyle, bdc })}
       <div class="reticle-side">
         <div class="lbl">What you see in the scope</div>
-        <p class="small aim-words"><b>${esc(aimWords(rtu, totalWind, holdElev ? elevHold : split ? split.hold : 0, rtu === 'MOA' ? 0.15 : 0.05))}</b></p>
+        <p class="small aim-words"><b>${esc(aimWords(rtu, totalWind, holdElev ? elevHold : split ? split.hold : 0, rtu === 'MOA' ? 0.15 : 0.05))}</b>${
+          lead ? `<br><span class="warn-text">Includes lead for the moving target.</span>` : ''
+        }</p>
         ${o.reticle ? `<p class="small"><b>${esc(o.reticle)}</b> <span class="muted">(simplified)</span></p>` : ''}
         ${bdcText ? `<p class="over-hold small">${esc(bdcText)}</p>` : ''}
         ${rstyle === 'bdc' ? markRangesHtml(gun, load) : ''}
@@ -530,6 +539,11 @@ function solutionBody() {
       ${o.kind === 'dot' ? dotSvg({ dotMoa: o.dotMoa, ringMoa: o.ringMoa, elev: upMoa, wind: radTo('MOA', row.windRad + lead) }) : reticleSvg({ units: rtu, elev: elevHold, wind: totalWind })}
       <div class="reticle-side">
         <div class="lbl">What you see in the ${o.kind === 'dot' ? 'sight' : 'scope'}</div>
+        <p class="small aim-words"><b>${esc(
+          o.kind === 'dot'
+            ? aimWords('MOA', radTo('MOA', row.windRad + lead), upMoa, (num(o.dotMoa) || 2) / 2).replace('Crosshair', 'Dot')
+            : aimWords(rtu, totalWind, elevHold, rtu === 'MOA' ? 0.15 : 0.05),
+        )}</b>${lead ? `<br><span class="warn-text">Includes lead for the moving target.</span>` : ''}</p>
         <p class="small muted">${o.kind === 'dot' ? 'Holding elevation and wind with the dot: no dialing during a string.' : 'Holding elevation and wind in the reticle: no turrets to dial.'}${o.kind === 'dot' && !num(o.dotMoa) ? ' Enter the dot size on the rifle page to draw it to scale.' : ''}</p>
       </div>
     </div>`
