@@ -134,7 +134,10 @@ const { BASE, out, expect, finish } = require('./helpers.cjs');
       const w = document.documentElement.clientWidth;
       const bad = [...document.querySelectorAll('#app *, #tabs, header')]
         .filter((x) => x.getBoundingClientRect().right > w + 1 && !x.closest('.table-wrap, .leaflet-container, .minicard-page, .print-only'))
-        .filter((x) => getComputedStyle(x).position !== 'fixed');
+        .filter((x) => getComputedStyle(x).position !== 'fixed')
+        // An <svg> clips its own drawing (the reticle picture draws past its
+        // edge on purpose): only the <svg> box itself has to fit.
+        .filter((x) => !x.ownerSVGElement);
       // report the innermost offenders
       return [
         window.innerWidth,

@@ -107,12 +107,33 @@ test('zero shift: impact moving up 1 in at 100 yd takes ~0.28 MIL off every hold
   assert.equal(applyZeroShift(rows, null), rows);
 });
 
-test('reticle puts the target below and left for an up-and-right hold', () => {
-  const svg = reticleSvg({ units: 'MIL', elev: 2, wind: 1 });
-  assert.match(svg, /below and 1\.0 MIL left/);
-  const m = svg.match(/<circle cx="([\d.]+)" cy="([\d.]+)" r="9"/);
-  assert.ok(Number(m[1]) < 150 && Number(m[2]) > 150);
-  assert.match(reticleSvg({ units: 'MOA', elev: 0, wind: 0 }), /Hold center/);
+test('reticle picture: the crosshair sits right of and above the target for a right, up hold', async () => {
+  const { dotSvg, aimWords } = await import('../js/reticle.js');
+  const bdc = { dot: 1, ring: 10, marks: '2, 5, 8' };
+  const moved = (svg) =>
+    svg
+      .match(/translate\(([-\d.e]+) ([-\d.e]+)\)/)
+      .slice(1)
+      .map(Number);
+  for (const svg of [
+    reticleSvg({ units: 'MIL', elev: 2, wind: 1 }),
+    reticleSvg({ units: 'MIL', elev: 2, wind: 1, style: 'tree' }),
+    reticleSvg({ units: 'MOA', elev: 6, wind: 3, style: 'bdc', bdc }),
+    reticleSvg({ units: 'MOA', elev: 6, wind: 3, style: 'duplex' }),
+    dotSvg({ dotMoa: 2, elev: 6, wind: 3 }),
+  ]) {
+    const [dx, dy] = moved(svg);
+    assert.ok(dx > 0, 'reticle moved right of the target');
+    assert.ok(dy < 0, 'reticle moved above the target');
+    // The target stays in the middle.
+    assert.match(svg, /<circle cx="150" cy="150" r="2.2" class="rt-target-dot"/);
+  }
+  const [lx] = moved(reticleSvg({ units: 'MIL', elev: 0, wind: -1 }));
+  assert.ok(lx < 0, 'left hold: reticle left of the target');
+  assert.match(reticleSvg({ units: 'MIL', elev: 2, wind: 1 }), /aria-label="Crosshair 2\.0 MIL above and 1\.0 MIL right of the target"/);
+  assert.equal(aimWords('MIL', -0.7, 0, 0.05), 'Crosshair 0.7 MIL left of the target');
+  assert.match(reticleSvg({ units: 'MOA', elev: 0, wind: 0 }), /Crosshair on the target/);
+  assert.match(dotSvg({ dotMoa: 2, elev: 0, wind: 0 }), /Dot on the target/);
 });
 
 test('BC truing recovers the BC behind a long-range DOPE entry', async () => {

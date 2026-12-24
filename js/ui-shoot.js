@@ -5,7 +5,7 @@ import { leadRad } from './hunting.js';
 import { muzzleVelocityFps } from './solver.js';
 import { diameterMismatch } from './cartridges.js';
 import { mvBadge, mismatchText, canWarning } from './ui-rifles.js';
-import { reticleSvg, dotSvg, bdcPhrase, bdcShort, bdcPoints } from './reticle.js';
+import { reticleSvg, dotSvg, bdcPhrase, bdcShort, bdcPoints, aimWords } from './reticle.js';
 import { airProperties } from './atmosphere.js';
 import { sunTimes, legalLight } from './sun.js';
 import { errorBudget, hitProbability } from './wez.js';
@@ -493,7 +493,8 @@ function solutionBody() {
   const reticle = `<div class="reticle-box">
       ${reticleSvg({ units: rtu, elev: holdElev ? elevHold : split ? split.hold : 0, wind: totalWind, style: rstyle, bdc })}
       <div class="reticle-side">
-        <div class="lbl">Put the target on the circle</div>
+        <div class="lbl">What you see in the scope</div>
+        <p class="small aim-words"><b>${esc(aimWords(rtu, totalWind, holdElev ? elevHold : split ? split.hold : 0, rtu === 'MOA' ? 0.15 : 0.05))}</b></p>
         ${o.reticle ? `<p class="small"><b>${esc(o.reticle)}</b> <span class="muted">(simplified)</span></p>` : ''}
         ${bdcText ? `<p class="over-hold small">${esc(bdcText)}</p>` : ''}
         ${rstyle === 'bdc' ? markRangesHtml(gun, load) : ''}
@@ -528,7 +529,7 @@ function solutionBody() {
     ? `<div class="reticle-box">
       ${o.kind === 'dot' ? dotSvg({ dotMoa: o.dotMoa, ringMoa: o.ringMoa, elev: upMoa, wind: radTo('MOA', row.windRad + lead) }) : reticleSvg({ units: rtu, elev: elevHold, wind: totalWind })}
       <div class="reticle-side">
-        <div class="lbl">Put the target on the circle</div>
+        <div class="lbl">What you see in the ${o.kind === 'dot' ? 'sight' : 'scope'}</div>
         <p class="small muted">${o.kind === 'dot' ? 'Holding elevation and wind with the dot: no dialing during a string.' : 'Holding elevation and wind in the reticle: no turrets to dial.'}${o.kind === 'dot' && !num(o.dotMoa) ? ' Enter the dot size on the rifle page to draw it to scale.' : ''}</p>
       </div>
     </div>`

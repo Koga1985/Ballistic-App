@@ -448,12 +448,13 @@ textarea:focus {
   font-size: 11px;
   text-anchor: middle;
 }
-.reticle .rt-hold {
+/* The target, fixed in the middle of the picture. */
+.reticle .rt-target {
   fill: none;
   stroke: var(--accent);
-  stroke-width: 3;
+  stroke-width: 2.5;
 }
-.reticle .rt-hold-dot {
+.reticle .rt-target-dot {
   fill: var(--accent);
 }
 .reticle-side .lbl {

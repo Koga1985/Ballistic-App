@@ -98,8 +98,10 @@ screen like an app, works offline, and keeps everything on the phone.
 - **Small DOPE cards:** print real-size cards for a scope cap, the stock,
   a wrist coach or an index card, for today's conditions or with columns for
   density altitudes 0 / 2,500 / 5,000 / 7,500 ft. Print at 100% scale.
-- **Reticle picture:** a plain MIL/MOA grid showing where to put the
-  target: wind (and lead) only when you dial elevation, or everything held.
+- **Reticle picture:** what you see in the scope, with the target in the
+  middle and the reticle moved by the hold, so the crosshair sits where you
+  point it (right of the target for a right hold), plus the hold in words:
+  wind (and lead) only when you dial elevation, or everything held.
 - **Moving targets:** lead from target speed and time of flight, combined
   with the wind hold.
 - **Hunting:** per-load vital zone and minimum velocity / energy. The Card
