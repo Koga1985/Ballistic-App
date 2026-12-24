@@ -792,6 +792,17 @@ app.addEventListener('click', async (e) => {
       rerender();
       break;
     }
+    case 'wind-clear':
+      sh.windMph = 0;
+      sh.windZonesOn = false;
+      ui.windCarried = null;
+      persist();
+      rerender();
+      break;
+    case 'wind-ok':
+      ui.windCarried = null;
+      rerender();
+      break;
     case 'wind-clock':
       sh.windFromDeg = Number(btn.dataset.deg);
       rerender();

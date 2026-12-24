@@ -13,6 +13,7 @@ import { rerender } from './app.js';
 export const ui = {
   pendingDope: null, // prefilled DOPE entry when coming from the Shoot screen
   pendingImport: null, // a backup file read and waiting for merge / replace
+  windCarried: null, // the wind found set when the app opened, until checked or changed
   storagePersisted: null, // true when Chrome promised not to clear our data
   offlineReady: false, // service worker installed, app cached
   undoCopy: null,
@@ -42,11 +43,32 @@ export let state = store.load();
 // A moving target is for the shot at hand: never carried over to the next
 // time the app opens (a lead left on from a hunt throws every hold off).
 if (state.shot) state.shot.targetMph = 0;
+// Same for the up/down angle, unless a saved target (which carries its own
+// angle) is still picked: yesterday's ridge shouldn't bend today's holds.
+if (state.shot && !state.shot.targetId) state.shot.lookAngleDeg = 0;
+
+/** The wind settings in one string, to notice when they change. */
+export function windSig(sh = state.shot) {
+  return JSON.stringify([Number(sh.windMph) || 0, Number(sh.windFromDeg) || 0, !!sh.windZonesOn, sh.windZonesOn ? sh.windZones : null]);
+}
+if (state.shot && windSet(state.shot)) ui.windCarried = windSig(state.shot);
+// Data saved before windAt existed: don't let the first save stamp it "just now".
+if (state.shot && state.shot.windSig === undefined) state.shot.windSig = windSig(state.shot);
+
+/** True when any wind is set (one value, or by distance). */
+export function windSet(sh = state.shot) {
+  return (Number(sh.windMph) || 0) > 0 || (!!sh.windZonesOn && (sh.windZones || []).some((z) => (Number(z.mph) || 0) > 0));
+}
 export const app = document.getElementById('app');
 export const tabs = document.getElementById('tabs');
 
 /** Save, and say so when storage is full: never lose a change silently. */
 export function persist() {
+  // When the wind was last changed, for "set yesterday: check it".
+  if (state.shot && state.shot.windSig !== windSig()) {
+    state.shot.windSig = windSig();
+    state.shot.windAt = new Date().toISOString();
+  }
   const r = store.save(state);
   const was = ui.saveFailed;
   ui.saveFailed = r === 'failed';

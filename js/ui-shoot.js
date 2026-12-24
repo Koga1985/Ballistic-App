@@ -61,6 +61,8 @@ import {
   holdLen,
   fmtHold,
   dotPhrase,
+  windSig,
+  windSet,
 } from './ui-core.js';
 import { cardTable } from './ui-cards.js';
 import { tip, tourStrip, welcomeNote } from './ui-settings.js';
@@ -127,6 +129,29 @@ function mismatchHtml(gun, load) {
       ? `<p class="small ${measured ? 'muted' : 'warn-text'}">On the zero of ${esc(store.loadLabel(zw.zeroLoad))}${measured ? ', with your measured impact' : ': impact at 100 yd not measured yet'}.</p>`
       : '')
   );
+}
+
+/**
+ * Above the hold: wind left from an earlier session (until checked or
+ * changed), and weather more than 3 hours old.
+ */
+function checkBanners() {
+  const out = [];
+  const sh = state.shot;
+  if (ui.windCarried && ui.windCarried === windSig(sh) && windSet(sh)) {
+    const what = sh.windZonesOn
+      ? 'Wind by distance'
+      : `Wind ${windLabel(num(sh.windMph) || 0)} ${S().windUnit} from ${degToClock(num(sh.windFromDeg) || 0)} o'clock`;
+    const when = sh.windAt ? `set ${ago(sh.windAt)}` : 'from an earlier session';
+    out.push(`<div class="mover-on check-on" role="status"><span><b>${esc(what)}</b>, ${esc(when)}: check it.</span>
+      <span class="row tight"><button class="btn small" data-action="wind-clear">Clear</button><button class="btn small" data-action="wind-ok">Still right</button></span></div>`);
+  }
+  const c = state.conditions;
+  if ((c.source === 'weather' || c.source === 'kestrel') && c.fetchedAt && Date.now() - new Date(c.fetchedAt) > 3 * 3600 * 1000) {
+    out.push(`<div class="mover-on check-on" role="status"><span><b>Weather from ${esc(ago(c.fetchedAt))}</b>: temperature and pressure may have changed.</span>
+      <button class="btn small" data-action="weather">Refresh</button></div>`);
+  }
+  return out.join('');
 }
 
 /** Shown whenever lead is in the hold, with a one-tap way to turn it off. */
@@ -237,7 +262,7 @@ export function powerRow(gun) {
 function quickSolHtml() {
   const s = dialNow();
   if (s.error) return `<p class="bad">${esc(s.error)}</p>`;
-  return powerRow(s.gun) + moverBanner(s.lead) + quickSolBody(s);
+  return powerRow(s.gun) + checkBanners() + moverBanner(s.lead) + quickSolBody(s);
 }
 
 function quickSolBody(s) {
@@ -247,6 +272,16 @@ function quickSolBody(s) {
   if (num(load.minVelocity) > 0 && row.velocityFps < num(load.minVelocity)) warn.push('Below minimum velocity');
   if (res.shift) warn.push(res.shift.name);
   if (res.coldBore) warn.push('Cold-bore correction in');
+  // Short forms of the full view's warnings that change the hold.
+  const look = num(state.shot.lookAngleDeg) || 0;
+  if (Math.abs(look) >= 1) warn.push(`Shot angle ${fmt(Math.abs(look), 0)}° ${look > 0 ? 'up' : 'down'}`);
+  const o = gun.optic;
+  if (!holdOptic(gun) && o.focalPlane === 'SFP') {
+    if (retScale(gun) !== 1) warn.push(`SFP at ${o.powerNow}×: holds converted`);
+    else if (!num(o.calibratedMag)) warn.push('SFP: holds true only at the calibrated power');
+  }
+  if (state.shot.windZonesOn) warn.push('Wind by distance');
+  if (state.shot.coriolis && !res.coriolisApplied) warn.push('Coriolis needs your location and direction');
   if (s.hold) {
     const lu = holdUnit();
     const phrase = dotPhrase(gun.optic, radTo('MOA', row.elevRad));
@@ -410,7 +445,7 @@ function bandBcAt(bands, fps) {
 
 function solutionHtml() {
   const g = selected().gun;
-  return (g ? powerRow(g) : '') + solutionBody();
+  return (g ? powerRow(g) : '') + checkBanners() + solutionBody();
 }
 
 function solutionBody() {
@@ -464,6 +499,9 @@ function solutionBody() {
       );
   }
   if (state.shot.coriolis && !res.coriolisApplied) warn.push('Coriolis is on but needs your latitude and shot direction.');
+  const lookDeg = num(state.shot.lookAngleDeg) || 0;
+  if (Math.abs(lookDeg) >= 1)
+    warn.push(`Shot angle ${fmt(Math.abs(lookDeg), 0)}° ${lookDeg > 0 ? 'up' : 'down'}: the hold is for that angle. Set it to 0 for a level shot.`);
 
   const minV = num(load.minVelocity);
   const minE = num(load.minEnergy);
